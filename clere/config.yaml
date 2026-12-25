@@ -1,0 +1,31 @@
+name: Clere
+version: "2.0.0"
+slug: clere
+description: Multi-device E-Ink (Kindle, Kobo, PocketBook, Boox) and full-color Tablet/Wall Kiosk dashboard studio with drag-and-drop visual editor.
+url: https://github.com/Jayk423/clere
+arch:
+  - amd64
+  - aarch64
+image: ghcr.io/jayk423/clere
+init: false
+ingress: true
+ingress_port: 8087
+panel_icon: mdi:tablet-dashboard
+panel_title: Clere
+homeassistant_api: true
+ports:
+  8087/tcp: 8087
+ports_description:
+  8087/tcp: Direct HTTP port for E-Ink displays, tablets, and external browsers
+environment:
+  DASHBOARD_CONFIG_PATH: /data/config/config.json
+  DASHBOARD_OUTPUT_DIR: /data/output
+  DASHBOARD_MEDIA_DIR: /data/media
+  DASHBOARD_FRONTEND_DIR: /app/frontend
+  HOME_ASSISTANT_URL: http://supervisor/core
+options:
+  gemini_api_key: ""
+  studio_password: ""
+schema:
+  gemini_api_key: password?
+  studio_password: password?

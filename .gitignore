@@ -1,0 +1,30 @@
+# Python / virtualenvs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# SSH keys & local secrets
+.agents/
+*.env
+!*.env.example
+*.key
+*.pem
+id_ed25519*
+
+# Local runtime state & uploads
+config.json
+media/
+*.sqlite3
+*.log
+*.tmp
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Built Kindle ARM binary (rebuilt via scripts/build_kindle_client.sh)
+kindle-client/bin/

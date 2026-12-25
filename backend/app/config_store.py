@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .schemas import DashboardConfig, build_default_config, build_default_tablet_pages, ensure_default_devices
+
+
+def get_config_path() -> Path:
+    return Path(
+        os.environ.get("DASHBOARDS_CONFIG_PATH")
+        or os.environ.get("INKYCAL_CONFIG_PATH")
+        or "/etc/dashboards/config.json"
+    )
+
+
+def get_output_dir() -> Path:
+    return Path(
+        os.environ.get("DASHBOARDS_OUTPUT_DIR")
+        or os.environ.get("INKYCAL_OUTPUT_DIR")
+        or "/var/www/dashboards"
+    )
+
+
+class ConfigStore:
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or get_config_path()
+
+    def load(self) -> DashboardConfig:
+        if not self.path.exists():
+            cfg = ensure_default_devices(build_default_config())
+            try:
+                self.save(cfg)
+            except OSError:
+                pass
+            return cfg
+        raw = json.loads(self.path.read_text(encoding="utf-8"))
+        cfg = DashboardConfig.model_validate(raw)
+        if not cfg.tablet_pages:
+            cfg.tablet_pages = build_default_tablet_pages(cfg.location)
+        # Home Assistant Add-on zero-config auto-wiring via SUPERVISOR_TOKEN
+        sup_tok = os.environ.get("SUPERVISOR_TOKEN", "").strip()
+        if sup_tok and not (cfg.home_assistant.token or "").strip():
+            cfg.home_assistant.url = os.environ.get("HOME_ASSISTANT_URL", "http://supervisor/core").strip() or "http://supervisor/core"
+            cfg.home_assistant.token = sup_tok
+        return ensure_default_devices(cfg)
+
+    def save(self, config: DashboardConfig) -> DashboardConfig:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.exists():
+            backup_dir = self.path.parent / "backups"
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            shutil.copy2(self.path, backup_dir / f"config-{ts}.json")
+            backups = sorted(backup_dir.glob("config-*.json"))
+            for old in backups[:-15]:
+                old.unlink(missing_ok=True)
+
+        tmp_path = self.path.with_suffix(".json.tmp")
+        payload = json.dumps(config.model_dump(mode="json"), indent=2)
+        tmp_path.write_text(payload + "\n", encoding="utf-8")
+        os.replace(tmp_path, self.path)
+        return config

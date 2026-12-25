@@ -1,0 +1,17 @@
+{
+  "name": "Clere Kiosk",
+  "short_name": "Clere",
+  "description": "Full-screen tablet and wall display kiosk powered by Clere.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

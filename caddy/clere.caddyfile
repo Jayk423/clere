@@ -1,0 +1,28 @@
+# Plain-HTTP endpoint for legacy E-Ink clients (e.g. Kindle Paperwhite 1)
+# scripts/deploy.sh substitutes {{SERVER_HOST}} and {{SERVER_PORT}} from deploy.env.
+http://{{SERVER_HOST}}:{{SERVER_PORT}} {
+    bind {{SERVER_HOST}}
+
+    handle_path /action/stream {
+        rewrite * /api/kindle/stream
+        reverse_proxy 127.0.0.1:8087 {
+            flush_interval -1
+        }
+    }
+
+    handle_path /action/* {
+        rewrite * /api/kindle{uri}
+        reverse_proxy 127.0.0.1:8087
+    }
+
+    handle {
+        root * /var/www/clere
+        file_server
+        header /inkycal.png {
+            Cache-Control "no-store, no-cache, must-revalidate"
+        }
+        header /meta.json {
+            Cache-Control "no-store, no-cache, must-revalidate"
+        }
+    }
+}

@@ -1,0 +1,36 @@
+[Unit]
+Description=Clere — Multi-Device E-Ink & Tablet Kiosk Dashboard Studio (FastAPI + Chromium Renderer)
+After=network.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=clere
+Group=clere
+WorkingDirectory=/opt/clere/backend
+Environment="DASHBOARDS_HOST=127.0.0.1"
+Environment="DASHBOARDS_PORT=8087"
+Environment="DASHBOARDS_CONFIG_PATH=/etc/clere/config.json"
+Environment="DASHBOARDS_OUTPUT_DIR=/var/www/clere"
+Environment="DASHBOARDS_MEDIA_DIR=/var/lib/clere/photos"
+Environment="DASHBOARDS_SSH_KEY=/var/lib/clere/.ssh/id_ed25519"
+Environment="HOME=/var/lib/clere"
+ExecStart=/opt/clere/.venv/bin/python /opt/clere/backend/run.py
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=5s
+
+# Resource caps tuned for Raspberry Pi 5 with brief Chromium screenshot bursts
+MemoryHigh=384M
+MemoryMax=768M
+CPUQuota=80%
+
+# Hardening
+ProtectSystem=full
+ProtectHome=true
+NoNewPrivileges=true
+PrivateTmp=true
+ReadWritePaths=/var/www/clere /etc/clere /var/lib/clere
+
+[Install]
+WantedBy=multi-user.target

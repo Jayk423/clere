@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Clere</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./style.css?v=58">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M26 10.5V9.5A4.5 4.5 0 0 0 21.5 5H10.5A4.5 4.5 0 0 0 6 9.5V22.5A4.5 4.5 0 0 0 10.5 27H21.5A4.5 4.5 0 0 0 26 22.5V21.5" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="13.5" y="14.25" width="14" height="3.5" rx="1.75" fill="var(--accent)"/>
+      </svg>
+      <div>
+        <h1 class="brand-title">Clere</h1>
+        <div class="brand-sub" id="status-line">Multi-Device · Loading…</div>
+      </div>
+    </div>
+
+    <div class="device-picker" id="device-picker">
+      <button type="button" class="device-picker-btn" id="btn-device-picker" aria-controls="device-picker-menu" aria-expanded="false" aria-label="Switch target device" title="Switch target device">
+        <span class="dp-icon" id="dp-active-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
+        </span>
+        <span class="dp-label-wrap">
+          <span class="dp-name" id="dp-active-name">Primary E-Ink Display</span>
+          <span class="dp-meta" id="dp-active-meta">E-Ink · 758×1024</span>
+        </span>
+        <svg class="dp-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="device-picker-menu hidden" id="device-picker-menu" role="region" aria-label="Configured Devices"></div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="undo-group" role="group" aria-label="Undo and Redo">
+        <button type="button" class="btn-icon" id="btn-undo" title="Undo (Cmd/Ctrl+Z)" aria-label="Undo" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+        <button type="button" class="btn-icon" id="btn-redo" title="Redo (Cmd/Ctrl+Y or Shift+Cmd/Ctrl+Z)" aria-label="Redo" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+        </button>
+      </div>
+      <span class="sync-pill" id="sync-pill" role="status" aria-live="polite">Ready</span>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-data" title="Bypass 5-minute cache and fetch fresh live data">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Refresh
+      </button>
+      <a class="btn btn-secondary btn-sm" id="btn-open-kindle" href="./kindle/" target="_blank" rel="noopener" title="Open live E-Ink display viewer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        Live E-Ink
+      </a>
+      <a class="btn btn-secondary btn-sm hidden" id="btn-open-kiosk" href="./kiosk/" target="_blank" rel="noopener" title="Open live full-color Tablet Kiosk view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        Live Kiosk
+      </a>
+      <button type="button" class="btn btn-secondary" id="btn-device">
+        <span class="dev-dot" id="topbar-dev-dot"></span>
+        <span id="topbar-dev-label">Devices</span>
+      </button>
+      <button type="button" class="btn btn-secondary" id="btn-save">Save</button>
+      <button type="button" class="btn btn-primary" id="btn-render">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Render Now
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Sidebar: Pages & Widget Palette Tabs -->
+    <aside class="sidebar" aria-label="Pages and Widgets">
+      <div class="insp-pill-tabs sidebar-pill-tabs" id="sidebar-tablist" role="tablist" aria-label="Sidebar panel">
+        <button type="button" class="insp-pill-tab sidebar-tab-btn active" role="tab" aria-selected="true" aria-controls="sidebar-pane-pages" tabindex="0" data-sidebar-tab="pages" title="Pages">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+          <span class="ipt-label">Pages</span>
+        </button>
+        <button type="button" class="insp-pill-tab sidebar-tab-btn" role="tab" aria-selected="false" aria-controls="sidebar-pane-widgets" tabindex="-1" data-sidebar-tab="widgets" title="Widgets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="ipt-label">Widgets</span>
+        </button>
+      </div>
+
+      <section class="panel-section" id="sidebar-pane-pages" role="tabpanel" data-sidebar-pane="pages">
+        <div class="section-header">
+          <h2>Pages</h2>
+          <button type="button" class="btn-icon" id="btn-add-page" title="Add Page" aria-label="Add Page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+        <div id="page-list" class="page-list"></div>
+        <div id="page-link-bar" class="page-link-bar hidden"></div>
+        <div id="page-sharing-slot" class="page-sharing-slot"></div>
+      </section>
+
+      <section class="panel-section hidden" id="sidebar-pane-widgets" role="tabpanel" data-sidebar-pane="widgets">
+        <div class="section-header">
+          <h2 class="lbl-help">Add Widget<span class="help-tip-slot" data-help="Click any widget to add it, or drag it onto the canvas (drop on an existing card to replace it)." data-help-label="Add Widget"></span></h2>
+        </div>
+        <div class="palette-search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="widget-search" placeholder="Filter widgets…" aria-label="Filter widgets" autocomplete="off">
+        </div>
+        <div class="palette-grid" id="widget-palette">
+          <div class="palette-cat" data-cat="time-weather">Time &amp; Weather</div>
+          <button type="button" class="palette-btn" draggable="true" data-cat="time-weather" data-add="clock" data-ai-enriched="1" title="Includes optional AI Literary Clock mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg><span>Clock / Face</span><svg class="ai-sparkle" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="time-weather" data-add="date"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Date</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="time-weather" data-add="weather"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg><span>Weather</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="time-weather" data-add="hourly_weather"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><line x1="3" y1="21" x2="21" y2="21"/></svg><span>Hourly Weather</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="time-weather" data-add="sun_moon_aqi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg><span>Sun / Moon / AQI</span></button>
+
+          <div class="palette-cat" data-cat="productivity">Productivity &amp; Planning</div>
+          <button type="button" class="palette-btn" draggable="true" data-cat="productivity" data-add="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="13" y2="18"/></svg><span>Calendar (iCal)</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="productivity" data-add="mini_calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="22"/><line x1="15" y1="10" x2="15" y2="22"/><line x1="3" y1="16" x2="21" y2="16"/></svg><span>Mini Calendar</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="productivity" data-add="todos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>To-Do List</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="productivity" data-add="habits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg><span>Habit Tracker</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="productivity" data-add="workday"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg><span>Workday / FY</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="productivity" data-add="countdown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg><span>Countdown</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="productivity" data-add="qrcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h1"/></svg><span>QR Code</span></button>
+
+          <div class="palette-cat" data-cat="news-culture">News, Markets &amp; Culture</div>
+          <button type="button" class="palette-btn" draggable="true" data-cat="news-culture" data-add="feeds" data-ai-enriched="1" title="Includes optional AI TL;DR article summaries"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5"/></svg><span>News / RSS</span><svg class="ai-sparkle" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="news-culture" data-add="stocks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg><span>Stocks / Crypto</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="news-culture" data-add="sports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg><span>Sports Scores</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="news-culture" data-add="on_this_day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>On This Day</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="news-culture" data-add="local_events"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span>Local Events</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="news-culture" data-add="quote" data-ai-enriched="1" title="Includes optional AI Trivia, Riddle, Word &amp; Daily Fact modes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg><span>Quote / Note</span><svg class="ai-sparkle" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg></button>
+
+          <div class="palette-cat" data-cat="smart-home">Smart Home &amp; System</div>
+          <button type="button" class="palette-btn" draggable="true" data-cat="smart-home" data-add="home_assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>Home Assistant</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="smart-home" data-add="philips_hue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg><span>Philips Hue</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="smart-home" data-add="ha_camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg><span>HA Camera</span></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="smart-home" data-add="uptime"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Uptime Strip</span></button>
+
+          <div class="palette-cat" data-cat="ai-media">AI &amp; Media</div>
+          <button type="button" class="palette-btn" draggable="true" data-cat="ai-media" data-add="photo" data-ai-enriched="1" title="Includes optional AI E-Ink Art, Weather Art &amp; Daily Comic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><span>Photo / Art</span><svg class="ai-sparkle" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="ai-media" data-add="ai_briefing" data-ai-only="1" title="AI Daily Briefing (configure Gemini API key in Devices &amp; Settings → AI)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span>AI Briefing</span><svg class="ai-sparkle" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg></button>
+          <button type="button" class="palette-btn" draggable="true" data-cat="ai-media" data-add="ai_prompt" data-ai-only="1" title="AI Custom Prompt (configure Gemini API key in Settings → AI)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg><span>AI Prompt</span><svg class="ai-sparkle" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg></button>
+
+          <div class="palette-cat hidden" data-cat="tablet-only" data-device-only="tablet">Tablet Interactive</div>
+          <button type="button" class="palette-btn hidden" draggable="true" data-cat="tablet-only" data-add="kiosk_launcher" data-device-only="tablet" title="Navigation buttons for Home Assistant controls &amp; web apps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg><span>Launcher</span></button>
+          <button type="button" class="palette-btn hidden" draggable="true" data-cat="tablet-only" data-add="kiosk_games" data-device-only="tablet" title="Interactive tablet games: Wordle, Connections, 2048, Minesweeper, Snake &amp; Brick Breaker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.5" cy="13" r="1" fill="currentColor"/></svg><span>Games</span></button>
+        </div>
+        <div id="widget-search-empty" class="muted hidden" style="font-size:12px;text-align:center;padding:14px 6px;">No matching widgets</div>
+      </section>
+    </aside>
+
+    <!-- Center Stage: Device Frame with Combined Live HTML + Interactive Grid -->
+    <main class="stage">
+      <div class="stage-frame-row" id="stage-frame-row">
+        <button type="button" class="stage-page-nav stage-page-prev" id="btn-stage-prev-page" aria-label="Previous Page" title="Previous Page ([)">
+          <svg viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="spn-portrait">
+              <path class="spn-page" d="M16 6h12l5 5v23a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2v-4.5M14 12.5V8a2 2 0 0 1 2-2" stroke-width="1.75"/>
+              <polyline class="spn-page" points="28 6 28 11 33 11" stroke-width="1.75"/>
+              <polyline class="spn-chev" points="19 15.5 11 21 19 26.5" stroke-width="2.5"/>
+            </g>
+            <g class="spn-landscape">
+              <path class="spn-page" d="M13 11h20l5 5v13a2 2 0 0 1-2 2H13a2 2 0 0 1-2-2v-1M11 14v-1a2 2 0 0 1 2-2" stroke-width="1.75"/>
+              <polyline class="spn-page" points="33 11 33 16 38 16" stroke-width="1.75"/>
+              <polyline class="spn-chev" points="15 15.5 7 21 15 26.5" stroke-width="2.5"/>
+            </g>
+          </svg>
+        </button>
+        <div class="kindle-bezel" id="kindle-bezel">
+        <div class="kindle-screen" id="kindle-screen">
+          <iframe id="html-preview" class="preview-frame" title="Live HTML Preview"></iframe>
+          <div id="grid-canvas" class="grid-canvas show-grid"></div>
+          <div id="snap-guides" class="snap-guides" aria-hidden="true"></div>
+          <div id="touch-zones-overlay" class="touch-zones-overlay hidden" aria-hidden="true"></div>
+          <div id="tap-capture-layer" class="tap-capture-layer" aria-hidden="true"></div>
+          <div id="png-preview-wrap" class="png-preview-wrap hidden">
+            <img id="png-preview" alt="Rendered Kindle 8-bit grayscale PNG">
+            <div id="png-loading" class="png-loading hidden" role="status" aria-live="polite">
+              <div class="spinner" aria-hidden="true"></div>
+              <div class="png-loading-text">Rendering 8-bit E-Ink PNG…</div>
+            </div>
+          </div>
+        </div>
+        <div class="kindle-chin">kindle</div>
+        </div>
+        <button type="button" class="stage-page-nav stage-page-next" id="btn-stage-next-page" aria-label="Next Page" title="Next Page (])">
+          <svg viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="spn-portrait">
+              <path class="spn-page" d="M11 6h12l5 5v1.5M28 29.5V34a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2" stroke-width="1.75"/>
+              <polyline class="spn-page" points="23 6 23 11 28 11" stroke-width="1.75"/>
+              <polyline class="spn-chev" points="23 15.5 31 21 23 26.5" stroke-width="2.5"/>
+            </g>
+            <g class="spn-landscape">
+              <path class="spn-page" d="M6 11h20l5 5v0M31 28v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V13a2 2 0 0 1 2-2" stroke-width="1.75"/>
+              <polyline class="spn-page" points="26 11 26 16 31 16" stroke-width="1.75"/>
+              <polyline class="spn-chev" points="27 15.5 35 21 27 26.5" stroke-width="2.5"/>
+            </g>
+          </svg>
+        </button>
+      </div>
+      <div class="stage-controls">
+        <div class="preview-theme-switch" role="group" aria-label="Preview E-Ink Theme" title="Preview Light or Dark E-Ink theme without changing your saved Kindle setting">
+          <button type="button" class="pt-btn active" data-pt="auto">Auto</button>
+          <button type="button" class="pt-btn" data-pt="light">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+            Light
+          </button>
+          <button type="button" class="pt-btn" data-pt="dark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            Dark
+          </button>
+        </div>
+        <label class="checkbox-row stage-toggle">
+          <input type="checkbox" id="toggle-grid" checked>
+          Show Outlines
+        </label>
+        <label class="checkbox-row stage-toggle">
+          <input type="checkbox" id="toggle-snap" checked>
+          Smart Snap (hold Shift to bypass)
+        </label>
+        <label class="checkbox-row stage-toggle" title="Show 92×92px hot-corner touch hit zones in the Designer">
+          <input type="checkbox" id="toggle-touch-zones">
+          Touch Zones
+        </label>
+        <label class="checkbox-row stage-toggle" title="Emulate Kindle taps in Designer (or hold Option / Alt while clicking)">
+          <input type="checkbox" id="toggle-interact">
+          Interact (⌥)
+        </label>
+        <span class="stage-hint">⌥+Click Tap · [ / ] Switch Page · Drag/resize · Cmd/Ctrl+Z/Y Undo/Redo · C/V Copy/Paste · D Duplicate · Del Remove</span>
+      </div>
+    </main>
+
+    <!-- Right Inspector: Selected Widget or Page Settings -->
+    <aside class="inspector" aria-label="Settings Inspector">
+      <div class="inspector-header">
+        <h2 id="inspector-title">Page Settings</h2>
+        <div id="inspector-subtitle" class="inspector-subtitle"></div>
+      </div>
+      <div id="inspector-body" class="inspector-body">
+        <p class="muted">Loading page settings…</p>
+      </div>
+    </aside>
+  </div>
+
+  <div id="widget-preview-pop" class="widget-preview-pop hidden" role="tooltip" aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Unified Kindle & Dashboard Settings Modal (Wide Sidebar Layout) -->
+  <dialog id="device-dialog" class="device-dialog" closedby="any" aria-modal="true" aria-labelledby="device-title">
+    <div class="dialog-header">
+      <div class="dev-header-left">
+        <h1 id="device-title">Devices &amp; Settings</h1>
+        <span id="dev-autosave-pill" class="dev-autosave-pill" aria-live="polite">Auto-save on</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" class="btn-icon" id="btn-dev-poll" data-dev-scope="kindle" title="Refresh Kindle Status" aria-label="Refresh Kindle Status">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+        <button type="button" class="btn-icon" id="btn-close-device" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="dev-split-layout">
+      <aside class="dev-sidebar">
+        <nav class="dev-nav" id="dev-nav" role="tablist" aria-label="Device and dashboard settings sections">
+          <div class="dev-nav-group-label">Global</div>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="devices">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Devices &amp; Profiles</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="location">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>Location &amp; Timezone</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="ha">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Home Assistant</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="hue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+            <span>Philips Hue</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="ai">
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg>
+            <span>AI (Gemini)</span>
+          </button>
+
+          <div class="dev-nav-group-label" style="margin-top:10px;">Device Settings</div>
+          <div class="dev-modal-picker-wrap">
+            <select id="dev-modal-picker" aria-label="Select device to configure"></select>
+          </div>
+
+          <div class="dev-side-status" id="dev-side-status-kindle" data-dev-scope="kindle">
+            <div class="dev-side-status-row">
+              <span class="dev-dot" id="dev-side-dot"></span>
+              <strong id="dev-side-state">Checking…</strong>
+            </div>
+            <div class="dev-side-meta">
+              <span id="dev-side-batt">—</span>
+              <span id="dev-side-sync">—</span>
+            </div>
+          </div>
+          <div class="dev-side-status hidden" id="dev-side-status-tablet" data-dev-scope="tablet">
+            <div class="dev-side-status-row">
+              <span class="dev-dot online" aria-hidden="true"></span>
+              <strong id="tab-side-name">Tablet Kiosk</strong>
+            </div>
+            <div class="dev-side-meta">
+              <span id="tab-side-dims">2000×1200</span>
+              <span id="tab-side-pages">—</span>
+            </div>
+          </div>
+
+          <button type="button" class="dev-nav-btn hidden" role="tab" aria-selected="false" data-dev-tab="tablet" data-dev-scope="tablet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>Display &amp; Orientation</span>
+          </button>
+          <button type="button" class="dev-nav-btn active" role="tab" aria-selected="true" data-dev-tab="status" data-dev-scope="kindle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>Status &amp; Controls</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="display" data-dev-scope="kindle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M12 5v2m0 10v2M5 12h2m10 0h2"/></svg>
+            <span>Display &amp; Orientation</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="schedule" data-dev-scope="kindle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Schedule &amp; Quiet Hours</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="standby" data-dev-scope="kindle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+            <span>Power &amp; Standby</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="touch" data-dev-scope="kindle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+            <span>Touch &amp; Hot-Corners</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="logs" data-dev-scope="kindle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span>Logs &amp; Network</span>
+          </button>
+        </nav>
+      </aside>
+
+      <div class="dev-panes">
+        <!-- Pane: Multi-Device Profiles & Hardware Catalog -->
+        <section class="dev-pane hidden" data-dev-pane="devices" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Devices &amp; Hardware Profiles</h2>
+            <p class="muted">Manage multiple E-Ink and Tablet/Wall Display devices from one server. Verified hardware is tested end-to-end; community profiles are marked <strong>Untested</strong>.</p>
+          </div>
+          <fieldset>
+            <legend>Configured Devices</legend>
+            <div id="devices-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Add a New Device</legend>
+            <div class="form-grid">
+              <label>
+                Device Name
+                <input type="text" id="new-dev-name" placeholder="e.g. Study Kobo, Kitchen iPad">
+              </label>
+              <label>
+                Hardware Profile
+                <select id="new-dev-hw"></select>
+              </label>
+              <label>
+                Device IP (optional, for E-Ink SSH)
+                <input type="text" id="new-dev-ip" placeholder="192.168.1.50">
+              </label>
+            </div>
+            <div id="new-dev-hw-note" class="muted" style="font-size:12px;margin-top:6px;"></div>
+            <div style="margin-top:10px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-add-device">+ Add Device</button>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 0: Tablet Kiosk Display, Orientation & Idle -->
+        <section class="dev-pane hidden" data-dev-pane="tablet" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2 id="tab-pane-heading">Tablet Display &amp; Orientation</h2>
+            <p class="muted">Per-device orientation, canvas geometry, HiDPI scaling, default theme, and idle return behavior. Changes save automatically.</p>
+          </div>
+          <div class="dev-status-card">
+            <div class="dev-status-top">
+              <div class="dev-status-row">
+                <span class="dev-dot online" aria-hidden="true"></span>
+                <span id="tab-status-title">Live Browser Kiosk</span>
+              </div>
+              <a class="btn btn-secondary btn-sm" id="tab-open-live-btn" href="./kiosk/" target="_blank" rel="noopener">Open Live Kiosk</a>
+            </div>
+            <div class="telemetry-grid">
+              <div class="tel-item"><span>Canvas Size</span><strong id="tab-stat-dims">2000 × 1200</strong></div>
+              <div class="tel-item"><span>Pages Enabled</span><strong id="tab-stat-pages">—</strong></div>
+              <div class="tel-item"><span>Default Theme</span><strong id="tab-stat-theme">—</strong></div>
+              <div class="tel-item"><span>Orientation / Idle</span><strong id="tab-stat-timing">—</strong></div>
+            </div>
+          </div>
+
+          <fieldset>
+            <legend>Orientation, Geometry &amp; Theme</legend>
+            <div class="form-grid">
+              <label>
+                Screen Orientation
+                <select id="set-tab-orient">
+                  <option value="landscape_cw">Landscape (Wide)</option>
+                  <option value="portrait">Portrait (Tall)</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl-help">HiDPI Scale Factor<span class="help-tip-slot" data-help="Adjusts UI density for high-DPI displays (e.g. 1.0 for standard tablets, 1.25 for iPad, 2.0 for 4K wall monitors)." data-help-label="HiDPI Scale Factor"></span></span>
+                <input type="number" id="set-tab-scale" min="0.5" max="3.0" step="0.05">
+              </label>
+              <label>
+                Canvas Width (px)
+                <input type="number" id="set-tab-width" min="320" max="4096" step="10">
+              </label>
+              <label>
+                Canvas Height (px)
+                <input type="number" id="set-tab-height" min="320" max="4096" step="10">
+              </label>
+              <label>
+                Default Kiosk Theme
+                <select id="set-tab-theme">
+                  <option value="ambient_dark">Ambient Dark (Molten Silica)</option>
+                  <option value="glass_light">Molten Silica Light</option>
+                  <option value="ambient_auto">Ambient Auto (Day/Night)</option>
+                  <option value="mcm_light">Mid-Century Light (Parchment)</option>
+                  <option value="mcm_dark">Mid-Century Dark (Walnut)</option>
+                  <option value="mcm_auto">Mid-Century Auto (System)</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl-help">Idle Return (sec)<span class="help-tip-slot" data-help="Returns the Tablet Kiosk to the primary scheduled page after this many seconds of inactivity. Set to 0 to disable." data-help-label="Idle Return"></span></span>
+                <input type="number" id="set-tab-idle" min="0" max="3600">
+              </label>
+              <label>
+                Canvas Padding (px)
+                <input type="number" id="set-tab-pad" min="0" max="64">
+              </label>
+              <label>
+                Widget Gap (px)
+                <input type="number" id="set-tab-gap" min="0" max="40">
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Kiosk Endpoint</legend>
+            <div class="endpoint-box">
+              <div class="endpoint-label">Device Kiosk Full-Screen URL</div>
+              <code id="tab-kiosk-url">./kiosk/</code>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 1: Status & Controls -->
+        <section class="dev-pane" data-dev-pane="status" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Status &amp; Remote Controls</h2>
+            <p class="muted">Live telemetry and instant commands over SSH.</p>
+          </div>
+          <div class="dev-status-card">
+            <div class="dev-status-top">
+              <div class="dev-status-row">
+                <span class="dev-dot" id="dev-dot"></span>
+                <span id="dev-status-text">Checking Kindle…</span>
+              </div>
+              <span class="sync-badge" id="dev-sync-badge">—</span>
+            </div>
+            <div class="telemetry-grid" id="dev-telemetry">
+              <div class="tel-item"><span>Battery</span><strong id="tel-batt">—</strong></div>
+              <div class="tel-item"><span>Power Draw</span><strong id="tel-power">—</strong></div>
+              <div class="tel-item"><span>Wi-Fi</span><strong id="tel-wifi">—</strong></div>
+              <div class="tel-item"><span>Uptime</span><strong id="tel-uptime">—</strong></div>
+              <div class="tel-item"><span>Storage Free</span><strong id="tel-storage">—</strong></div>
+              <div class="tel-item"><span>Device / MAC</span><strong id="tel-mac">—</strong></div>
+            </div>
+          </div>
+
+          <fieldset>
+            <legend>Remote Controls</legend>
+            <div class="geo-row" style="align-items:flex-end;">
+              <label style="flex:1;">
+                Quick Page Switch (Push Immediately)
+                <select id="dev-page-select"></select>
+              </label>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-dev-push-page">Push Page</button>
+            </div>
+            <div class="dev-actions-grid">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-dev-start">Start Dashboard</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-stop">Stop (Kindle UI)</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-clean">Anti-Ghosting Clean</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-dev-reboot">Reboot Kindle</button>
+            </div>
+            <div class="dev-fl-row">
+              <label class="dev-fl-label">
+                <span class="lbl-inline"><span class="lbl-help">Live Frontlight<span class="help-tip-slot" data-help="Sets the Kindle frontlight immediately over SSH (0–24). Level 0 forces a true hardware LED cutoff with zero residual glow." data-help-label="Live Frontlight"></span></span><span><strong id="dev-fl-val">0</strong> / 24</span></span>
+                <input type="range" id="dev-fl-slider" min="0" max="24" value="0" aria-label="Live Frontlight (0 to 24)">
+              </label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-fl">Apply Now</button>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="dev-autostart">
+              <span>Auto-start 24/7 dashboard on boot</span>
+              <span class="help-tip-slot" data-help="Launches dashboard mode automatically after a reboot (with a 30s grace delay for Wi-Fi). You can always exit back to the Kindle UI via long-press." data-help-label="Auto-start on boot"></span>
+            </label>
+          </fieldset>
+        </section>
+
+        <!-- Pane 2: Schedule -->
+        <section class="dev-pane hidden" data-dev-pane="schedule" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Refresh Schedule &amp; Quiet Hours</h2>
+            <p class="muted">Pages with a Clock widget automatically tick every minute (including in standby). Full data refreshes follow the interval below.</p>
+          </div>
+          <fieldset>
+            <legend>Refresh Schedule</legend>
+            <div class="form-grid">
+              <label>
+                <span class="lbl-help">Data Refresh Interval (min)<span class="help-tip-slot" data-help="How often full widget data (weather, calendar, RSS, stocks) is fetched and re-rendered. Pages with a Clock widget still tick every minute." data-help-label="Data Refresh Interval"></span></span>
+                <input type="number" id="set-interval" min="1" max="360">
+              </label>
+              <label>
+                <span class="lbl-help">Multi-Page Mode<span class="help-tip-slot" data-help="Switch by Time of Day uses each page's Start/End hours. Rotate cycles through all enabled pages on every refresh." data-help-label="Multi-Page Mode"></span></span>
+                <select id="set-mode">
+                  <option value="schedule">Switch by Time of Day</option>
+                  <option value="rotate">Rotate Pages Each Refresh</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Quiet Hours &amp; Night Frontlight</legend>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-qh-enabled">
+              Slow down data refreshes overnight
+            </label>
+            <div class="form-grid">
+              <label>
+                Start Hour (0–23)
+                <input type="number" id="set-qh-start" min="0" max="23">
+              </label>
+              <label>
+                End Hour (0–23)
+                <input type="number" id="set-qh-end" min="0" max="23">
+              </label>
+              <label>
+                <span class="lbl-help">Quiet Interval (min)<span class="help-tip-slot" data-help="Longer refresh interval used during Quiet Hours to save battery and minimize overnight screen flashes." data-help-label="Quiet Interval"></span></span>
+                <input type="number" id="set-qh-interval" min="15" max="360">
+              </label>
+              <label>
+                <span class="lbl-help">Quiet Frontlight (0–24)<span class="help-tip-slot" data-help="Brightness applied automatically during Quiet Hours when Auto-dim is enabled. Level 0 turns the LEDs completely off." data-help-label="Quiet Frontlight"></span></span>
+                <input type="number" id="set-qh-fl" min="0" max="24">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-qh-fl-override">
+              Auto-dim Kindle frontlight during quiet hours
+            </label>
+          </fieldset>
+        </section>
+
+        <!-- Pane 3: Location & Timezone -->
+        <section class="dev-pane hidden" data-dev-pane="location" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Location &amp; Timezone</h2>
+            <p class="muted">Shared across all E-Ink and Tablet devices for Weather, Solar/Moon arcs, Clocks, and Page Schedules.</p>
+          </div>
+          <fieldset>
+            <legend>Detect or Search City</legend>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;">
+              <span class="muted" style="font-size:12px;">Use browser geolocation or search Open-Meteo</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-detect-loc">Detect My Location</button>
+            </div>
+            <label>
+              Search City
+              <div class="geo-row">
+                <input type="text" id="set-geo-q" placeholder="e.g. Boston">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-set-geo">Find</button>
+              </div>
+              <div id="set-geo-res" class="geo-results"></div>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Coordinates, Units &amp; Timezone</legend>
+            <div class="form-grid">
+              <label>
+                Location Label
+                <input type="text" id="set-loc-name" placeholder="New York">
+              </label>
+              <label>
+                Units
+                <select id="set-loc-units">
+                  <option value="imperial">Imperial (°F, mph)</option>
+                  <option value="metric">Metric (°C, km/h)</option>
+                </select>
+              </label>
+              <label>
+                Timezone (IANA)
+                <input type="text" id="set-tz" placeholder="America/New_York">
+              </label>
+              <label>
+                Latitude
+                <input type="number" step="0.0001" id="set-loc-lat">
+              </label>
+              <label>
+                Longitude
+                <input type="number" step="0.0001" id="set-loc-lon">
+              </label>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 3b: Home Assistant -->
+        <section class="dev-pane hidden" data-dev-pane="ha" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Home Assistant Connection</h2>
+            <p class="muted">Configure once and share across all Home Assistant cards, including searchable entity picking and live state-change updates.</p>
+          </div>
+          <fieldset>
+            <legend>Server &amp; Access Token</legend>
+            <label>
+              Home Assistant URL
+              <input type="url" id="set-ha-url" placeholder="http://homeassistant.local:8123">
+            </label>
+            <label>
+              <span class="lbl-help">Long-Lived Access Token<span class="help-tip-slot" data-help="Generate this in Home Assistant under your Profile → Security → Long-Lived Access Tokens. Stored locally on your dashboard server." data-help-label="Long-Lived Access Token"></span></span>
+              <input type="password" id="set-ha-token" placeholder="Paste token from HA Profile → Security">
+            </label>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;">
+              <span id="ha-test-status" class="muted" style="font-size:12px;">Not tested yet</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ha">Test Connection</button>
+            </div>
+          </fieldset>
+          <fieldset data-dev-scope="kindle">
+            <legend>Live E-Ink Updates</legend>
+            <div class="form-grid">
+              <label>
+                <span class="lbl-help">State-Change Check Interval (sec)<span class="help-tip-slot" data-help="Polls displayed Home Assistant entities in the background and triggers a smooth partial e-ink refresh only when a state actually changes. Set to 0 to disable." data-help-label="State-Change Check Interval"></span></span>
+                <input type="number" id="set-ha-poll" min="0" max="3600" value="60">
+              </label>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 3b-hue: Philips Hue Bridges -->
+        <section class="dev-pane hidden" data-dev-pane="hue" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Philips Hue Bridges (CLIP v2)</h2>
+            <p class="muted">Pair one or more local Philips Hue Bridges for direct low-latency room, light, scene, plug, and sensor control with real-time SSE sync.</p>
+          </div>
+
+          <fieldset>
+            <legend>Paired Bridges</legend>
+            <div id="hue-bridge-list" class="hue-bridge-list">
+              <div class="muted" style="font-size:12px;">No Philips Hue Bridges paired yet.</div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Pair a New Bridge</legend>
+            <div class="form-grid">
+              <label>
+                Bridge IP Address
+                <input type="text" id="hue-pair-ip" placeholder="192.168.1.50">
+              </label>
+              <label>
+                Friendly Name (Optional)
+                <input type="text" id="hue-pair-name" placeholder="Main Hue Bridge">
+              </label>
+            </div>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;margin-top:6px;">
+              <span class="muted" style="font-size:11.5px;">Local-only pairing over HTTPS (no cloud account needed).</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-hue-pair">Pair Bridge</button>
+            </div>
+            <div id="hue-pair-banner" class="hue-pair-banner hidden">
+              <div class="hue-pair-banner-top">
+                <strong id="hue-pair-msg">Press the round link button on your Philips Hue Bridge…</strong>
+                <span id="hue-pair-timer" class="hue-pair-timer">30s</span>
+              </div>
+              <div class="geo-row" style="justify-content:flex-end;margin-top:6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-hue-pair-cancel">Cancel</button>
+              </div>
+            </div>
+            <details class="ha-manual-drawer" id="hue-manual-details" style="margin-top:10px;">
+              <summary>Already have an Application Key? Add manually</summary>
+              <div class="form-grid" style="margin-top:8px;">
+                <label>Bridge Name
+                  <input type="text" id="hue-man-name" placeholder="Hue Bridge">
+                </label>
+                <label>Bridge IP
+                  <input type="text" id="hue-man-ip" placeholder="192.168.1.50">
+                </label>
+              </div>
+              <label style="margin-top:6px;">Hue Application Key
+                <input type="password" id="hue-man-key" placeholder="Paste hue-application-key">
+              </label>
+              <div class="geo-row" style="justify-content:flex-end;margin-top:6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-hue-man-add">Add Bridge</button>
+              </div>
+            </details>
+          </fieldset>
+
+          <fieldset data-dev-scope="kindle">
+            <legend>Live E-Ink Fallback Polling</legend>
+            <div class="form-grid">
+              <label>
+                <span class="lbl-help">Fallback Check Interval (sec)<span class="help-tip-slot" data-help="Real-time SSE streams update E-Ink displays immediately when lights change. This interval is only used as a fallback if a bridge's SSE stream is disconnected. Set to 0 to disable." data-help-label="Fallback Check Interval"></span></span>
+                <input type="number" id="set-hue-poll" min="0" max="3600" value="60">
+              </label>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 3c: AI (Gemini) -->
+        <section class="dev-pane hidden" data-dev-pane="ai" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Google Gemini AI (Optional)</h2>
+            <p class="muted">Powers AI Briefing, AI Custom Prompt, Literary Clock, Trivia/Riddles, News TL;DR, and E-Ink Art. Leave blank to keep AI controls disabled.</p>
+          </div>
+          <fieldset>
+            <legend>API Key &amp; Activation</legend>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-ai-enabled">
+              Enable Gemini AI features
+            </label>
+            <label>
+              Google AI Studio API Key
+              <input type="password" id="set-ai-key" placeholder="Paste API key from aistudio.google.com/apikey">
+            </label>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;">
+              <span id="ai-test-status" class="muted" style="font-size:12px;">Not configured</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai">Test Connection</button>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Models</legend>
+            <div class="form-grid">
+              <label>
+                Text Model
+                <select id="set-ai-text-model">
+                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fastest · Default)</option>
+                  <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Balanced)</option>
+                  <option value="gemini-4-neon">Gemini 4 Neon (Frontier)</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl-help">Image Model (E-Ink Art)<span class="help-tip-slot" data-help="Paid Tier models generate raster e-ink artwork and automatically fall back to Free-Tier Vector SVG Art if your API key has 0 image quota." data-help-label="Image Model"></span></span>
+                <select id="set-ai-image-model">
+                  <option value="svg-free-tier">Vector SVG E-Ink Art (Free Tier · Uses Text Model)</option>
+                  <option value="gemini-3.1-flash-lite-image">Nano Banana 2 Lite (Paid Tier · Fastest)</option>
+                  <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (Paid Tier · High Efficiency)</option>
+                  <option value="gemini-3-pro-image">Nano Banana Pro (Paid Tier · High Quality)</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>AI Health &amp; Error Diagnostics</legend>
+            <div id="ai-diag-box" class="ai-diag-box muted">Loading AI status…</div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 4: Display & Orientation -->
+        <section class="dev-pane hidden" data-dev-pane="display" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Display &amp; Orientation</h2>
+            <p class="muted">E-Ink screen rotation, default brightness, contrast, and spacing. Changes save automatically.</p>
+          </div>
+          <fieldset>
+            <legend>Screen Geometry &amp; Brightness</legend>
+            <div class="form-grid">
+              <label>
+                Screen Orientation
+                <select id="set-orientation">
+                  <option value="portrait">Portrait (758 × 1024)</option>
+                  <option value="landscape_cw">Landscape — USB Right (90° CW)</option>
+                  <option value="landscape_ccw">Landscape — USB Left (90° CCW)</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl-help">HiDPI Scale Factor<span class="help-tip-slot" data-help="Adjusts text and card density for high-PPI E-Ink panels (1.0 for 212 PPI Kindle PW1, 1.4–1.65 for 300 PPI Kindle PW5 / Kobo / PocketBook)." data-help-label="HiDPI Scale Factor"></span></span>
+                <input type="number" id="set-eink-scale" min="0.5" max="3.0" step="0.05">
+              </label>
+              <label>
+                <span class="lbl-help">Daytime Frontlight (0–24)<span class="help-tip-slot" data-help="Default Kindle frontlight intensity outside Quiet Hours. Level 0 turns the hardware LEDs completely off." data-help-label="Daytime Frontlight"></span></span>
+                <input type="number" id="set-fl" min="0" max="24" aria-label="Daytime Frontlight (0 to 24)">
+              </label>
+              <label>
+                <span class="lbl-help">Global E-Ink Theme<span class="help-tip-slot" data-help="Auto renders Light during the day and Dark during Quiet Hours. Light or Dark locks the theme across all pages." data-help-label="Global E-Ink Theme"></span></span>
+                <select id="set-theme">
+                  <option value="auto">Auto (Dark in Quiet Hours)</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>E-Ink Rendering &amp; Spacing</legend>
+            <div class="form-grid">
+              <label>
+                <span class="lbl-inline"><span class="lbl-help">Contrast<span class="help-tip-slot" data-help="Adjusts grayscale contrast before e-ink conversion. Around 1.15 keeps typography crisp; lower values soften photo gradients." data-help-label="Contrast"></span></span><span id="set-contrast-val">1.15</span></span>
+                <input type="range" id="set-contrast" min="0.7" max="1.8" step="0.05">
+              </label>
+              <label>
+                Canvas Padding (px)
+                <input type="number" id="set-pad" min="0" max="32">
+              </label>
+              <label>
+                Widget Gap (px)
+                <input type="number" id="set-gap" min="0" max="24">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-dither">
+              <span>Apply Floyd-Steinberg 1-bit dithering</span>
+              <span class="help-tip-slot" data-help="Converts grays into 1-bit stippled patterns across the whole canvas. Helpful for photo-heavy pages, while 8-bit grayscale (off) is sharper for text." data-help-label="Floyd-Steinberg dithering"></span>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Partial E-Ink Refresh &amp; Anti-Ghosting</legend>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-fast-page-flip">
+              <span>Flicker-free page switching (partial refresh)</span>
+              <span class="help-tip-slot" data-help="Uses smooth partial refreshes (eips -g) without a full black flash when flipping pages, ticking clocks, or updating live market/weather widgets." data-help-label="Flicker-free page switching"></span>
+            </label>
+            <div class="form-grid">
+              <label>
+                <span class="lbl-help">Full Clean Every N Flips<span class="help-tip-slot" data-help="Triggers a full black-white anti-ghosting flash after N partial page flips to clear faint e-ink residue. Set to 0 to disable." data-help-label="Full Clean Every N Flips"></span></span>
+                <input type="number" id="set-clean-flips" min="0" max="50" value="6">
+              </label>
+              <label>
+                <span class="lbl-help">Page Transition Effect<span class="help-tip-slot" data-help="Uses the Kindle Paperwhite's 16 concurrent E-Ink hardware LUT pipelines to animate full-screen page refreshes (clock ticks stay instant)." data-help-label="Page Transition Effect"></span></span>
+                <select id="set-page-transition">
+                  <option value="instant">Instant (Standard)</option>
+                  <option value="sweep_lr">Sweep (Left → Right)</option>
+                  <option value="sweep_tb">Sweep (Top → Bottom)</option>
+                  <option value="diagonal">16-Block Diagonal (Corner → Corner)</option>
+                  <option value="mosaic">16-Block Random Mosaic</option>
+                  <option value="checkerboard">16-Block Checkerboard (2-Wave)</option>
+                  <option value="ripple">16-Block Center-Out Ripple</option>
+                  <option value="spiral">16-Block Inward Spiral</option>
+                  <option value="curtain">Center-Out Curtain Wipe</option>
+                  <option value="random">Random Each Page</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 3: Power & Standby -->
+        <section class="dev-pane hidden" data-dev-pane="standby" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Power Button &amp; Soft Standby</h2>
+            <p class="muted">Pressing the physical Kindle power button turns off the frontlight and pauses updates while keeping Wi-Fi, SSH, and the dashboard alive.</p>
+          </div>
+          <fieldset>
+            <legend>Standby Behavior</legend>
+            <label>
+              <span class="lbl-help">Power Button Action / Standby Screen<span class="help-tip-slot" data-help="Chooses what appears when you press the Kindle's physical power button. Keeps Wi-Fi, SSH, and the dashboard daemon alive. You can also mark any page as standby in the left Pages sidebar." data-help-label="Power Button Action"></span></span>
+              <select id="set-standby-page">
+                <option value="">Keep Current Page (Freeze Screen)</option>
+                <option value="__frontlight_only__">Frontlight Off Only (Keep Dashboard Running)</option>
+                <option value="__blank_white__">Blank White Screen</option>
+              </select>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-standby-wake-tap">
+              Wake from standby on any screen tap (in addition to power button)
+            </label>
+            <label>
+              <span class="lbl-help">Power Button Double-Click Shortcut<span class="help-tip-slot" data-help="Pressing the Kindle's physical power button twice quickly (~0.85s) runs this shortcut instead of toggling standby. Leave Disabled (with Triple-Click also Disabled) for instant zero-delay single-press standby." data-help-label="Power Button Double-Click Shortcut"></span></span>
+              <select id="gest-power-double" class="gest-select" data-slot="power_double_press"></select>
+              <select id="gest-target-power_double_press" class="gest-page-target hidden" data-for-slot="power_double_press" aria-label="Target page for Power Button Double-Click"></select>
+            </label>
+            <label>
+              <span class="lbl-help">Power Button Triple-Click Shortcut<span class="help-tip-slot" data-help="Pressing the Kindle's physical power button three times quickly runs this shortcut." data-help-label="Power Button Triple-Click Shortcut"></span></span>
+              <select id="gest-power-triple" class="gest-select" data-slot="power_triple_press"></select>
+              <select id="gest-target-power_triple_press" class="gest-page-target hidden" data-for-slot="power_triple_press" aria-label="Target page for Power Button Triple-Click"></select>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Frontlight Auto-Timeout</legend>
+            <div class="form-row">
+              <label>
+                <span class="lbl-help">Auto-Off After Interaction (sec)<span class="help-tip-slot" data-help="Turns the frontlight on to your Daytime Frontlight level when you tap the screen or press a power-button shortcut, then drops it back to true 0 after this many seconds. Set to 0 for Always On." data-help-label="Frontlight Auto-Timeout"></span></span>
+                <input type="number" id="set-fl-timeout" min="0" max="3600" value="0">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-fl-always-usb">
+              <span>Keep frontlight continuously on while plugged into USB</span>
+              <span class="help-tip-slot" data-help="When enabled, the auto-off timeout only runs on battery power; plugging into USB keeps the frontlight on and unplugging starts the countdown." data-help-label="Always on while charging"></span>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Automatic Battery Save</legend>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <div>
+                <span class="muted" style="font-size:12px;">Status:</span>
+                <span id="bs-status-badge" class="sync-badge synced" style="margin-left:6px;">Off</span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-bs-toggle">Enable Battery Save</button>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-bs-enabled">
+              <span>Enable two-stage automatic battery save when unplugged</span>
+              <span class="help-tip-slot" data-help="Automatically enters Stage 1 (soft save) at low battery and Stage 2 (Wi-Fi off) at critical battery. Exits automatically as soon as USB power is plugged in." data-help-label="Automatic Battery Save"></span>
+            </label>
+            <div class="form-row">
+              <label>
+                <span class="lbl-help">Stage 1: Low Battery %<span class="help-tip-slot" data-help="Activates Stage 1 when unplugged and battery drops to or below this %. Keeps Wi-Fi/SSH & touch alive and shows an ECO badge in the status bar." data-help-label="Stage 1 Low Battery"></span></span>
+                <input type="number" id="set-bs-low-pct" min="5" max="80" value="20">
+              </label>
+              <label>
+                <span class="lbl-help">Exit Hysteresis %<span class="help-tip-slot" data-help="Extra % above the threshold required before automatically exiting Battery Save, preventing rapid on/off toggling when readings fluctuate." data-help-label="Exit Hysteresis"></span></span>
+                <input type="number" id="set-bs-hyst" min="1" max="20" value="5">
+              </label>
+              <label>
+                <span class="lbl-help">Stage 1 Interval (min)<span class="help-tip-slot" data-help="Stretched data refresh interval used while Stage 1 Battery Save is active." data-help-label="Stage 1 Interval"></span></span>
+                <input type="number" id="set-bs-interval" min="15" max="360" value="60">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-bs-pause-live">
+              <span>Pause 1-min clock &amp; live partial updates in Stage 1</span>
+              <span class="help-tip-slot" data-help="Stops 1-minute clock ticks, live stocks, Home Assistant polling, and 5-minute weather checks during Stage 1 to cut e-ink and Wi-Fi power draw." data-help-label="Pause live updates"></span>
+            </label>
+            <div class="form-row" style="align-items:center;">
+              <label class="checkbox-row" style="flex:1.4;margin:0;">
+                <input type="checkbox" id="set-bs-fl-override">
+                <span>Cap frontlight brightness in Stage 1</span>
+                <span class="help-tip-slot" data-help="Limits the frontlight to the Max Frontlight level during Stage 1 without raising it if your brightness is already lower." data-help-label="Cap frontlight"></span>
+              </label>
+              <label style="flex:1;">
+                <span class="lbl-help">Max Frontlight (0–24)<span class="help-tip-slot" data-help="Maximum frontlight level allowed during Stage 1 when capping is enabled. Set to 0 for true hardware LED off." data-help-label="Max Frontlight"></span></span>
+                <input type="number" id="set-bs-fl-level" min="0" max="24" value="4">
+              </label>
+            </div>
+            <label class="checkbox-row" style="margin-top:6px;">
+              <input type="checkbox" id="set-bs-crit-enabled">
+              <span>Stage 2: Turn Wi-Fi &amp; frontlight off at critical battery</span>
+              <span class="help-tip-slot" data-help="Displays a low-battery notice, forces frontlight to true 0, disables Wi-Fi, and polls locally every 60s for USB plug-in so the dashboard resumes automatically." data-help-label="Stage 2 Critical Save"></span>
+            </label>
+            <div class="form-row">
+              <label>
+                <span class="lbl-help">Stage 2: Critical Battery %<span class="help-tip-slot" data-help="Battery percentage at which the Kindle enters Stage 2 (Wi-Fi & frontlight off) when unplugged." data-help-label="Stage 2 Critical Battery"></span></span>
+                <input type="number" id="set-bs-crit-pct" min="3" max="50" value="10">
+              </label>
+              <label>
+                <span class="lbl-help">Periodic Wake Check (min)<span class="help-tip-slot" data-help="While in Stage 2 and still unplugged, how often the Kindle briefly turns Wi-Fi back on to check for server/config updates before sleeping again." data-help-label="Periodic Wake Check"></span></span>
+                <input type="number" id="set-bs-crit-wake" min="15" max="360" value="60">
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Remote Test</legend>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;">
+              <span class="muted" style="font-size:12px;">Toggle soft standby on the Kindle right now without touching the power button.</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-standby-toggle">Toggle Standby</button>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Pane 4: Touch & Hot-Corners -->
+        <section class="dev-pane hidden" data-dev-pane="touch" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Touch, Hot-Corners &amp; Interactive Widgets</h2>
+            <p class="muted">Configure tap corners, widget interactions, and corner indicators. Changes save automatically.</p>
+          </div>
+          <fieldset>
+            <legend>Corner Shortcuts &amp; Hold</legend>
+            <label class="checkbox-row">
+              <input type="checkbox" id="gest-enabled">
+              Enable capacitive touchscreen controls in dashboard mode
+            </label>
+            <div class="form-grid">
+              <label>
+                Top-Left Corner (Tap)
+                <select id="gest-hc-tl" class="gest-select" data-slot="hot_corner_tl"></select>
+                <select id="gest-target-hot_corner_tl" class="gest-page-target hidden" data-for-slot="hot_corner_tl" aria-label="Target page for Top-Left Corner"></select>
+              </label>
+              <label>
+                Top-Right Corner (Tap)
+                <select id="gest-hc-tr" class="gest-select" data-slot="hot_corner_tr"></select>
+                <select id="gest-target-hot_corner_tr" class="gest-page-target hidden" data-for-slot="hot_corner_tr" aria-label="Target page for Top-Right Corner"></select>
+              </label>
+              <label>
+                Bottom-Left Corner (Tap)
+                <select id="gest-hc-bl" class="gest-select" data-slot="hot_corner_bl"></select>
+                <select id="gest-target-hot_corner_bl" class="gest-page-target hidden" data-for-slot="hot_corner_bl" aria-label="Target page for Bottom-Left Corner"></select>
+              </label>
+              <label>
+                Bottom-Right Corner (Tap)
+                <select id="gest-hc-br" class="gest-select" data-slot="hot_corner_br"></select>
+                <select id="gest-target-hot_corner_br" class="gest-page-target hidden" data-for-slot="hot_corner_br" aria-label="Target page for Bottom-Right Corner"></select>
+              </label>
+              <label>
+                Long-Press (3s)
+                <select id="gest-long" class="gest-select" data-slot="long_press"></select>
+                <select id="gest-target-long_press" class="gest-page-target hidden" data-for-slot="long_press" aria-label="Target page for Long-Press"></select>
+              </label>
+              <label>
+                <span class="lbl-help">Page Chooser Hold (min)<span class="help-tip-slot" data-help="How long a page selected from the Page Chooser stays pinned before returning to the automatic schedule. Hot-corner page switches do not trigger a hold. 0 = next refresh tick, 60 = 1 hour, -1 = pin indefinitely." data-help-label="Page Chooser Hold"></span></span>
+                <input type="number" id="gest-hold" min="-1" max="1440" value="60">
+              </label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Interactive Widgets &amp; On-Screen Indicators</legend>
+            <label class="checkbox-row">
+              <input type="checkbox" id="gest-scroll">
+              <span>In-widget vertical scrolling</span>
+              <span class="help-tip-slot" data-help="Lets you swipe up or down directly inside long lists (Headlines, Calendar, To-Do, Stocks) to paginate without leaving the page." data-help-label="In-widget vertical scrolling"></span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="gest-interactive">
+              <span>Interactive widget taps</span>
+              <span class="help-tip-slot" data-help="Enables tapping inside widgets to open Headline articles, check off To-Dos, toggle Habits, cycle Photos, or expand Calendar/Weather modals." data-help-label="Interactive widget taps"></span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="gest-hc-indicators">
+              <span>Show subtle corner action icons</span>
+              <span class="help-tip-slot" data-help="Draws minimal icons (gear, ‹ / ›, lightbulb, etc.) in active hot-corners on the Kindle screen so tap targets are easy to find." data-help-label="Corner action icons"></span>
+            </label>
+            <div class="form-grid">
+              <label>
+                Corner Icon Size (px)
+                <input type="number" id="gest-hc-size" min="10" max="32" value="16">
+              </label>
+              <label>
+                <span class="lbl-help">Diagonal Offset (px)<span class="help-tip-slot" data-help="Distance inward along the 45° diagonal from each screen corner where hot-corner icons are drawn." data-help-label="Diagonal Offset"></span></span>
+                <input type="number" id="gest-hc-inset" min="4" max="60" value="22">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="gest-feedback">
+              <span>Show instant 1-line on-screen feedback</span>
+              <span class="help-tip-slot" data-help="Briefly prints a 1-line status banner at the top of the Kindle (e.g. &quot;Next page…&quot;, &quot;Light: 50%&quot;) when a touch gesture triggers." data-help-label="On-screen feedback"></span>
+            </label>
+          </fieldset>
+        </section>
+
+        <!-- Pane 5: Logs & Network -->
+        <section class="dev-pane hidden" data-dev-pane="logs" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Logs &amp; Network</h2>
+            <p class="muted">Kindle LAN address, image endpoint, and live dashboard daemon logs.</p>
+          </div>
+          <fieldset>
+            <legend>Network Connection</legend>
+            <div class="geo-row" style="align-items:flex-end;">
+              <label style="flex:1;">
+                <span class="lbl-help">Target Kindle IP Address<span class="help-tip-slot" data-help="Private LAN IP of your jailbroken Kindle. Used by the server for SSH telemetry, live frontlight control, and remote dashboard commands." data-help-label="Target Kindle IP Address"></span></span>
+                <input type="text" id="set-kindle-ip" placeholder="192.168.1.50">
+              </label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-save-ip">Reconnect</button>
+            </div>
+            <div class="endpoint-box">
+              <div class="endpoint-label">Kindle Plain-HTTP Image Endpoint</div>
+              <code>http://YOUR_SERVER:8086/inkycal.png</code>
+            </div>
+          </fieldset>
+          <fieldset class="dev-log-fieldset">
+            <legend>Kindle Dashboard Log (/tmp/inkycal_dashboard.log)</legend>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;">
+              <span class="muted" style="font-size:11px;">Latest 40 lines from the Kindle over SSH</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-logs">Refresh Log</button>
+            </div>
+            <pre id="dev-log-output" class="log-pre log-pre-tall">Loading logs…</pre>
+          </fieldset>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Page Template Picker Modal -->
+  <dialog id="template-dialog" closedby="any" aria-modal="true" aria-labelledby="template-title">
+    <div class="dialog-header">
+      <h1 id="template-title">Add Page — Choose a Template</h1>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0;" title="Import a shared page layout JSON file">
+          Import JSON
+          <input type="file" id="inp-import-page" accept=".json,application/json" hidden>
+        </label>
+        <button type="button" class="btn-icon" id="btn-close-template" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="dialog-body">
+      <div class="template-grid">
+        <button type="button" class="template-card" data-tpl="blank">
+          <strong>Blank Page</strong>
+          <span>Clean canvas with a minimal Clock Header ready for your own layout</span>
+        </button>
+        <button type="button" class="template-card" data-tpl="watchface">
+          <strong>Watchface + 4 Complications</strong>
+          <span>Centered 10×10 analog dial with corner Weather, Sky/Moon, Workday, and Countdown</span>
+        </button>
+        <button type="button" class="template-card" data-tpl="wordclock">
+          <strong>Minimalist Word Clock</strong>
+          <span>Full-width typographic Word Clock paired with Sky/Moon/AQI and Daily Quote</span>
+        </button>
+        <button type="button" class="template-card" data-tpl="flipdesk">
+          <strong>Split-Flap Desk Clock</strong>
+          <span>Retro Split-Flap Flip Clock, World Clock Strip, Hourly Weather, and Countdown</span>
+        </button>
+        <button type="button" class="template-card" data-tpl="desk">
+          <strong>Desk Workday Briefing</strong>
+          <span>Header Clock, World Clock Strip, Hourly Weather, Workday/FY, Stocks, and Uptime</span>
+        </button>
+        <button type="button" class="template-card" data-tpl="planner">
+          <strong>Morning Planner</strong>
+          <span>Header Clock, Weather, To-Do Checklist, Upcoming iCal Schedule, and Daily Quote</span>
+        </button>
+        <button type="button" class="template-card" data-tpl="markets">
+          <strong>News &amp; Markets Terminal</strong>
+          <span>Header Clock, Stocks/Crypto Sparklines, RSS Headlines, and Homelab Uptime</span>
+        </button>
+        <button type="button" class="template-card" data-tpl="ambient">
+          <strong>Ambient Photo &amp; Clock</strong>
+          <span>Large Floyd-Steinberg dithered Photo/Artwork Frame with Editorial Clock and Sky/AQI</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Confirmation Dialog (Duplicate / Delete Page) -->
+  <dialog id="confirm-dialog" closedby="any" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="dialog-header">
+      <h1 id="confirm-title">Confirm Action</h1>
+      <button type="button" class="btn-icon" id="btn-close-confirm" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-message" class="muted" style="margin:0;color:var(--text);"></p>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-secondary" id="btn-confirm-cancel" autofocus>Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Home Assistant Entity Picker Modal -->
+  <dialog id="ha-picker-dialog" class="ha-picker-dialog" closedby="any" aria-modal="true" aria-labelledby="ha-picker-title">
+    <div class="dialog-header">
+      <h1 id="ha-picker-title">Select Home Assistant Entities</h1>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" class="btn-icon" id="btn-ha-pick-refresh" title="Reload Entities from Home Assistant" aria-label="Reload Entities">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+        <button type="button" class="btn-icon" id="btn-close-ha-picker" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="ha-picker-body">
+      <div class="ha-picker-toolbar">
+        <div class="geo-row" style="align-items:center;">
+          <input type="text" id="ha-pick-search" placeholder="Search by name, entity ID, or domain…" style="flex:1;">
+          <label class="checkbox-row" style="white-space:nowrap;font-size:12px;">
+            <input type="checkbox" id="ha-pick-ctrl">
+            Controllable only
+          </label>
+        </div>
+        <div class="ha-domain-pills" id="ha-pick-pills" role="group" aria-label="Filter by domain">
+          <button type="button" class="ha-pill active" data-ha-dom="all">All</button>
+          <button type="button" class="ha-pill" data-ha-dom="light">Lights</button>
+          <button type="button" class="ha-pill" data-ha-dom="switch">Switches</button>
+          <button type="button" class="ha-pill" data-ha-dom="scene">Scenes &amp; Scripts</button>
+          <button type="button" class="ha-pill" data-ha-dom="climate">Climate</button>
+          <button type="button" class="ha-pill" data-ha-dom="sensor">Sensors</button>
+          <button type="button" class="ha-pill" data-ha-dom="media">Media &amp; Locks</button>
+        </div>
+      </div>
+
+      <div id="ha-pick-list" class="ha-pick-list">
+        <div class="muted" style="padding:18px;text-align:center;">Loading entities from Home Assistant…</div>
+      </div>
+
+      <details class="ha-manual-drawer" id="ha-manual-drawer">
+        <summary>Can't find it? Add an entity ID manually</summary>
+        <div class="geo-row" style="margin-top:8px;">
+          <input type="text" id="ha-man-lbl" placeholder="Label (e.g. Desk Light)" style="max-width:160px;">
+          <input type="text" id="ha-man-eid" placeholder="entity_id (e.g. light.desk)" style="flex:1;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ha-man-add">Add</button>
+        </div>
+      </details>
+
+      <div class="ha-picker-footer">
+        <span id="ha-pick-count" class="muted" style="font-size:12px;font-weight:600;">0 selected</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ha-pick-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ha-pick-done">Done</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Philips Hue Resource Picker Modal -->
+  <dialog id="hue-picker-dialog" class="ha-picker-dialog" closedby="any" aria-modal="true" aria-labelledby="hue-picker-title">
+    <div class="dialog-header">
+      <h1 id="hue-picker-title">Select Philips Hue Controls</h1>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" class="btn-icon" id="btn-hue-pick-refresh" title="Reload from Hue Bridges" aria-label="Reload Hue Resources">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+        <button type="button" class="btn-icon" id="btn-close-hue-picker" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="ha-picker-body">
+      <div class="ha-picker-toolbar">
+        <div class="geo-row" style="align-items:center;gap:8px;">
+          <input type="text" id="hue-pick-search" placeholder="Search rooms, lights, scenes, plugs, sensors…" style="flex:1;">
+          <select id="hue-pick-bridge" class="hidden" aria-label="Filter by Hue Bridge" style="max-width:170px;"></select>
+        </div>
+        <div class="ha-domain-pills" id="hue-pick-pills" role="group" aria-label="Filter by category">
+          <button type="button" class="ha-pill active" data-hue-cat="all">All</button>
+          <button type="button" class="ha-pill" data-hue-cat="master">Master</button>
+          <button type="button" class="ha-pill" data-hue-cat="room">Rooms &amp; Zones</button>
+          <button type="button" class="ha-pill" data-hue-cat="light">Lights</button>
+          <button type="button" class="ha-pill" data-hue-cat="scene">Scenes</button>
+          <button type="button" class="ha-pill" data-hue-cat="plug">Plugs</button>
+          <button type="button" class="ha-pill" data-hue-cat="sensor">Sensors</button>
+        </div>
+        <div id="hue-pick-selected" class="hue-pick-selected hidden" aria-label="Selected Hue controls"></div>
+      </div>
+
+      <div id="hue-pick-list" class="ha-pick-list">
+        <div class="muted" style="padding:18px;text-align:center;">Loading resources from Philips Hue Bridges…</div>
+      </div>
+
+      <div class="ha-picker-footer">
+        <span id="hue-pick-count" class="muted" style="font-size:12px;font-weight:600;">0 selected</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-hue-pick-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-hue-pick-done">Done</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- First-Run Setup Wizard (shown only on brand-new default installs) -->
+  <dialog id="onboarding-dialog" closedby="any" aria-modal="true" aria-labelledby="onboarding-title" style="max-width:460px;">
+    <div class="dialog-header">
+      <h1 id="onboarding-title">Welcome to Clere</h1>
+      <button type="button" class="btn-icon" id="btn-close-onboarding" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="dialog-body" style="display:flex;flex-direction:column;gap:12px;">
+      <p class="muted" style="margin:0;font-size:12.5px;">Let's configure your city and timezone so weather, solar arcs, and clocks are accurate right away.</p>
+      <label>
+        City / Location Name
+        <input type="text" id="ob-loc-name" placeholder="e.g. Seattle, London, Tokyo">
+      </label>
+      <div class="form-grid">
+        <label>Units
+          <select id="ob-units">
+            <option value="imperial">Fahrenheit (°F)</option>
+            <option value="metric">Celsius (°C)</option>
+          </select>
+        </label>
+        <label>Timezone
+          <input type="text" id="ob-tz" placeholder="America/New_York">
+        </label>
+      </div>
+      <div class="dialog-footer" style="margin-top:4px;">
+        <button type="button" class="btn btn-secondary" id="btn-ob-skip">Skip</button>
+        <button type="button" class="btn btn-primary" id="btn-ob-save">Save &amp; Start</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="./app.js?v=148" defer></script>
+</body>
+</html>

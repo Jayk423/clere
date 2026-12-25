@@ -1,0 +1,25 @@
+{
+    "items": [
+        {
+            "name": "Inkycal Dashboard",
+            "priority": 1,
+            "items": [
+                {
+                    "name": "Start 24/7 Dashboard",
+                    "priority": 1,
+                    "action": "sh /mnt/us/dashboard/start_dashboard.sh"
+                },
+                {
+                    "name": "Refresh Dashboard Once",
+                    "priority": 2,
+                    "action": "sh /mnt/us/dashboard/update_dashboard.sh force"
+                },
+                {
+                    "name": "Stop Dashboard (Restore Kindle UI)",
+                    "priority": 3,
+                    "action": "sh /mnt/us/dashboard/stop_dashboard.sh"
+                }
+            ]
+        }
+    ]
+}

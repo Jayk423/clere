@@ -1,0 +1,19 @@
+services:
+  clere:
+    image: ghcr.io/jayk423/clere:latest
+    # Uncomment below to build locally instead of pulling pre-built multi-arch image
+    # build: .
+    container_name: clere
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_PORT:-8087}:8087"
+    environment:
+      - TZ=${TZ:-America/New_York}
+      - HOME_ASSISTANT_URL=${HOME_ASSISTANT_URL:-http://homeassistant.local:8123}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - STUDIO_PASSWORD=${STUDIO_PASSWORD:-}
+      - DASHBOARD_FRONTEND_DIR=/app/frontend
+    volumes:
+      - ./data/config:/data/config
+      - ./data/output:/data/output
+      - ./data/media:/data/media

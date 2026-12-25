@@ -1,0 +1,175 @@
+<p align="center">
+  <img src="frontend/logo.svg" alt="Clere logo" width="64" height="64" />
+</p>
+
+<h1 align="center">Clere</h1>
+
+<p align="center">
+  <strong>A self-hosted, drag-and-drop Multi-Device Dashboard Studio for E-Ink Displays and Tablet / Wall Kiosks.</strong>
+</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJayk423%2Fclere">
+    <img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add Repository to Home Assistant" />
+  </a>
+  <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" />
+  <img src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white" alt="Docker Multi-Arch" />
+</p>
+
+---
+
+Design dashboards once in a visual WYSIWYG studio and drive **multiple E-Ink readers** (with direct `/dev/fb0` dirty-rect pushing and hardware-accelerated 16-LUT page transitions) alongside **full-color interactive wall tablets** (with Molten Silica & Mid-Century Modern themes, seamless looping video wallpapers, tactile Home Assistant & Philips Hue controls, and built-in touch games) — all from a single lightweight server.
+
+## Screenshots
+
+### Visual Dashboard Studio
+Drag-and-drop freeform canvas with live device preview, smart snapping, touch-zone overlay, and instant multi-device switching.
+
+![Clere Visual Dashboard Studio](docs/screenshots/studio-dark.png)
+
+### Tablet & Wall Kiosk Mode
+Full-color interactive wall display with live weather forecasts, solar & air quality telemetry, and tactile smart-home quick controls.
+
+![Clere Tablet Kiosk Mode](docs/screenshots/kiosk-tablet.png)
+
+---
+
+## Highlights
+
+### Visual Dashboard Studio
+- **Drag-and-drop freeform canvas** with live HTML preview, smart snapping, layering (`z-index`), per-widget auto-scaling, undo/redo history, and instant page reordering.
+- **20+ Built-In Widgets**:
+  - **Time & Weather**: Clocks (Digital, Analog, Swiss, Braun, Split-Flap, LCD, Dot-Matrix, Orbit, Literary), Weather & Hourly Forecast, Sun/Moon/AQI, World Clock, Countdown.
+  - **Productivity & Info**: Calendar (iCal) & Mini Calendar, RSS News Feeds (with QR code handoff), Stocks & Crypto Sparklines, To-Dos, Habits, Sports Scoreboard, Uptime Monitor, Quotes, On This Day.
+  - **Smart Home & Media**: Home Assistant Controls & Live Cameras, Philips Hue CLIP v2 Lights & Rooms, Photo/Art Frames, AI Briefing & Custom Prompt Cards (Gemini), Quick Launcher, and Interactive Kiosk Games.
+- **Multi-Device Profiles**: Manage multiple named **E-Ink** and **Tablet / Wall Display** devices from a single Clere instance, each with its own hardware profile, resolution, orientation, theme, and page deck.
+
+### E-Ink Engine (Kindle Paperwhite 1 Verified + Community Profiles)
+- **Real-time dirty-rect framebuffer pushing** (`inkycal-push`, static ARMv7 C daemon) over plain HTTP with zlib compression and automatic waveform selection (`DU`, `GL16`, `GC16`).
+- **16-LUT Hardware-Accelerated Page Transitions**: Sweep (`L→R`, `T→B`), 16-Block Diagonal, Random Mosaic, Checkerboard, Center-Out Ripple, Inward Spiral, Center-Out Curtain, and Random — keeping minute-by-minute clock ticks crisp and instant.
+- **Touch Gestures & Hot Corners**: Swipe page turns, widget scrolling, Quick Settings & Page Picker overlays (with idle auto-dismiss), soft standby, Battery Save stages, and `cyttsp` capacitive ghost-touch filtering.
+
+### Tablet & Wall Kiosk Mode
+- **Modern & Mid-Century Modern Themes** (Light, Dark, or Auto system-synced) with **Molten Silica** frosted cards, per-card accent tints, and WCAG auto-contrast.
+- **Seamless Looping Video Wallpapers** with automatic `ffmpeg` crossfade optimization on upload.
+- **Zero-Refresh Tactile Smart Home Controls**: Physical pill toggle switches, direct-pointer brightness/fan-speed/cover sliders with wordless processing feedback, color & warmth swatches, and live WebSocket / SSE state sync.
+- **Interactive Kiosk Games Widget**: Daily Wordle (13k-word dictionary), Connections (with optional Gemini AI puzzles & hints), 2048, Minesweeper, Snake, and Brick Breaker (with AI-generated levels and 8 vector power-ups).
+
+---
+
+## Supported Devices
+
+| Device / Family | Mode | Resolution | Status |
+| :--- | :--- | :--- | :--- |
+| **Kindle Paperwhite 1 (EY21)** | E-Ink (Push `/dev/fb0`) | `758 × 1024` | **Verified** |
+| **Lenovo Tab P11 Plus** (Fully Kiosk / Chrome) | Tablet Kiosk | `2000 × 1200` | **Verified** |
+| **Kindle PW2 / PW3 / PW4 / Oasis** (i.MX6/7) | E-Ink (`mxcfb`) | `1072 × 1448` / `1264 × 1680` | *Untested (Community)* |
+| **Kindle PW5 (11th Gen+) / Scribe** (MediaTek) | E-Ink (`hwtcon`) | `1236 × 1648` / `1860 × 2480` | *Untested (Community)* |
+| **Kobo Clara / Libra / Sage / Elipsa** | E-Ink (Linux `mxcfb`/`hwtcon`) | `1072 × 1448` – `1404 × 1872` | *Untested (Community)* |
+| **PocketBook InkPad Color 3** (Kaleido 3) | Color E-Ink (InkView SDK) | `1404 × 1872` | *Untested (Community)* |
+| **Android E-Ink Tablets** (Boox / Bigme / Supernote) | Kiosk WebView (E-Ink Mode) | Native | *Untested (Community)* |
+| **Generic Tablets & Wall Monitors** (iPad, Fire, 1080p/4K) | Tablet Kiosk | Native | *Untested (Community)* |
+
+> Community PRs testing or extending device clients under [`clients/`](clients/) and [`kindle-client/`](kindle-client/) are welcome!
+
+---
+
+## Architecture Overview
+
+```text
+┌───────────────────────────┐       HTTP / WebSocket        ┌─────────────────────────────┐
+│  Clere Studio (Browser)   │ ◄───────────────────────────► │   FastAPI Backend (:8087)   │
+│  frontend/index.html      │                               │  • config_store & schemas   │
+├───────────────────────────┤                               │  • 19 async data fetchers   │
+│  Tablet Kiosk (/kiosk/)   │ ◄── Live HA WS / Hue SSE ───► │  • html_builder + Chromium  │
+│  frontend/kiosk.html      │                               │  • push_hub (dirty-rect)    │
+└───────────────────────────┘                               └──────────────┬──────────────┘
+                                                                           │ Plain HTTP / zlib
+                                                                           ▼
+                                                            ┌─────────────────────────────┐
+                                                            │  E-Ink Clients (/dev/fb0)   │
+                                                            │  Kindle · Kobo · PocketBook │
+                                                            └─────────────────────────────┘
+```
+
+---
+
+## Quick Start
+
+### Option A: Home Assistant Add-on
+1. Click the **Add Repository to Home Assistant** badge at the top of this README (or manually add `https://github.com/Jayk423/clere` in **Settings → Add-ons → Add-on Store → Repositories**).
+2. Install **Clere**, start the add-on, and open it directly from your Home Assistant sidebar (Ingress is pre-configured with automatic `SUPERVISOR_TOKEN` auth).
+3. Point wall tablets at `http://<homeassistant-ip>:8087/kiosk/`.
+
+### Option B: Docker Compose (Easiest Standalone)
+```bash
+cp .env.example .env
+# Edit .env to pre-fill HOME_ASSISTANT_URL, GEMINI_API_KEY, or STUDIO_PASSWORD
+docker compose up -d --build
+```
+- **Clere Studio**: `http://<your-server>:8087/`
+- **Tablet / Wall Kiosk**: `http://<your-server>:8087/kiosk/`
+- **Live E-Ink Preview**: `http://<your-server>:8087/kindle/`
+
+### Option C: Linux / Raspberry Pi (`systemd` + `Caddy`)
+1. Copy the deployment template and fill in your server details:
+   ```bash
+   cp deploy.env.example deploy.env
+   ```
+2. Create a Python 3.11+ virtualenv on the target host (`/opt/clere/.venv`) with Playwright Chromium installed:
+   ```bash
+   python3 -m venv /opt/clere/.venv
+   /opt/clere/.venv/bin/pip install -r backend/requirements.txt
+   /opt/clere/.venv/bin/playwright install chromium
+   ```
+3. Run the deployment script (supports interactive prompts if `deploy.env` is absent):
+   ```bash
+   ./scripts/deploy.sh --skip-kindle
+   ```
+
+### Installing the Kindle Paperwhite 1 Client
+1. Ensure your Kindle Paperwhite 1 is jailbroken with USBNetwork/SSH enabled and KUAL installed.
+2. Set `KINDLE_IP` in `deploy.env` (or in **Devices & Settings** in the UI) and run:
+   ```bash
+   ./scripts/deploy.sh --rebuild-kindle
+   ```
+   This cross-compiles `kindle-client/src/inkycal_push.c` via Docker/Zig into a static ARMv7 binary, pushes `kindle-client/` + `config.env` to `/mnt/us/dashboard`, and starts the daemon.
+
+---
+
+## Key Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `DASHBOARDS_HOST` | `127.0.0.1` | Bind address for FastAPI (`0.0.0.0` in Docker) |
+| `DASHBOARDS_PORT` | `8087` | HTTP port for Clere Studio, API, and Kiosk |
+| `DASHBOARDS_CONFIG_PATH` | `/etc/clere/config.json` | Persistent JSON configuration path |
+| `DASHBOARDS_OUTPUT_DIR` | `/var/www/clere` | Rendered E-Ink PNG & metadata output directory |
+| `DASHBOARDS_MEDIA_DIR` | `/var/lib/clere/photos` | Uploaded photos & looping video wallpapers |
+| `DASHBOARD_FRONTEND_DIR` | `../frontend` | Path to static frontend assets |
+| `HOME_ASSISTANT_URL` | *(optional)* | Pre-configured Home Assistant base URL |
+| `GEMINI_API_KEY` | *(optional)* | Enables AI Briefing, Prompt Cards, Literary Clock, and AI Games |
+| `STUDIO_PASSWORD` | *(optional)* | Enables HTTP Basic Auth on Studio & config endpoints |
+
+---
+
+## Development & Tests
+
+```bash
+cd backend
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt pytest
+PYTHONPATH=. .venv/bin/pytest tests/ -v
+```
+
+To run the dev server locally against the `frontend/` directory:
+```bash
+cd backend
+DASHBOARD_FRONTEND_DIR=../frontend .venv/bin/python run.py
+```
+
+For architectural details and contribution guidelines for developers and AI agents, see [`AGENTS.md`](AGENTS.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

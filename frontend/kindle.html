@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Kindle Live View · Clere</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 25% 15%, #1e293b 0%, #0f172a 55%, #020617 100%);
+      color: #f8fafc;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+    .kv-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+    .kv-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .kv-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .kv-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: rgba(203, 213, 225, 0.85);
+      flex-wrap: wrap;
+    }
+    .kv-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      white-space: nowrap;
+    }
+    .kv-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .kv-dot.online { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.6); }
+    .kv-dot.offline { background: #f87171; }
+    .kv-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .kv-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .kv-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.28); }
+    .kv-btn:active { transform: scale(0.97); }
+    .kv-btn:disabled { opacity: 0.45; cursor: wait; }
+    .kv-btn svg { width: 15px; height: 15px; }
+    .kv-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow: hidden;
+    }
+    .kv-bezel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 18px 14px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #27272a, #18181b);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      max-width: 100%;
+      max-height: 100%;
+    }
+    .kv-bezel.landscape {
+      flex-direction: row;
+      padding: 16px 14px 16px 18px;
+    }
+    .kv-screen {
+      --scale: 0.72;
+      --logical-w: 758px;
+      --logical-h: 1024px;
+      width: calc(var(--logical-w) * var(--scale));
+      height: calc(var(--logical-h) * var(--scale));
+      position: relative;
+      background: #ffffff;
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+    }
+    .kv-screen.landscape {
+      --logical-w: 1024px;
+      --logical-h: 758px;
+    }
+    .kv-screen img {
+      display: block;
+      width: calc(758px * var(--scale));
+      height: calc(1024px * var(--scale));
+      max-width: none;
+      max-height: none;
+      flex: 0 0 auto;
+    }
+    .kv-screen.rot-cw img { transform: rotate(-90deg); }
+    .kv-screen.rot-ccw img { transform: rotate(90deg); }
+    .kv-bezel.landscape-ccw {
+      flex-direction: row-reverse;
+      padding: 16px 18px 16px 14px;
+    }
+    .kv-bezel.landscape-ccw .kv-chin {
+      margin-left: 0;
+      margin-right: 12px;
+      transform: rotate(180deg);
+    }
+    .kv-chin {
+      margin-top: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: lowercase;
+      color: rgba(255, 255, 255, 0.35);
+      user-select: none;
+    }
+    .kv-bezel.landscape .kv-chin {
+      margin-top: 0;
+      margin-left: 12px;
+      writing-mode: vertical-rl;
+    }
+  </style>
+</head>
+<body>
+  <header class="kv-bar">
+    <div class="kv-left">
+      <div class="kv-title">Kindle Live View</div>
+      <div class="kv-meta">
+        <span class="kv-pill"><span class="kv-dot" id="kv-dot"></span><span id="kv-conn">Connecting…</span></span>
+        <span class="kv-pill" id="kv-page">Page: —</span>
+        <span class="kv-pill" id="kv-wifi">Wi-Fi: —</span>
+      </div>
+    </div>
+    <div class="kv-actions">
+      <button type="button" class="kv-btn" id="kv-prev" title="Previous Kindle page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        Prev
+      </button>
+      <button type="button" class="kv-btn" id="kv-next" title="Next Kindle page">
+        Next
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button type="button" class="kv-btn" id="kv-refresh" title="Force fresh render">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Refresh
+      </button>
+      <a class="kv-btn" href="../" title="Open Clere">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M26 10.5V9.5A4.5 4.5 0 0 0 21.5 5H10.5A4.5 4.5 0 0 0 6 9.5V22.5A4.5 4.5 0 0 0 10.5 27H21.5A4.5 4.5 0 0 0 26 22.5V21.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><rect x="13.5" y="14.25" width="14" height="3.5" rx="1.75" fill="#38bdf8"/></svg>
+        Clere
+      </a>
+    </div>
+  </header>
+
+  <main class="kv-stage">
+    <div class="kv-bezel" id="kv-bezel">
+      <div class="kv-screen" id="kv-screen">
+        <img id="kv-img" alt="Live Kindle E-Ink Dashboard">
+      </div>
+      <div class="kv-chin">kindle</div>
+    </div>
+  </main>
+
+  <script src="/dashboards/kindle.js?v=5" defer></script>
+</body>
+</html>
