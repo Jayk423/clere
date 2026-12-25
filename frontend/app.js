@@ -6571,11 +6571,12 @@
             <code style="font-size:11.5px;user-select:all;word-break:break-all;flex:1;min-width:160px;">${escapeHtml(endpoint)}</code>
             <button type="button" class="btn btn-secondary btn-sm" data-copy-url="${escapeAttr(endpoint)}" title="Copy URL to clipboard">Copy</button>
             <a class="btn btn-secondary btn-sm" href="${escapeAttr(endpoint)}" target="_blank" rel="noopener" title="Open device URL">Open</a>
-            ${d.kind === "eink" ? `<a class="btn btn-secondary btn-sm" href="./api/devices/${encodeURIComponent(d.id)}/client-bundle.zip" download title="Download pre-configured E-Ink client scripts + config.env">Setup Zip</a>` : ""}
+            ${d.kind === "eink" ? `<span style="display:inline-flex;align-items:center;gap:4px;"><a class="btn btn-secondary btn-sm" href="./api/devices/${encodeURIComponent(d.id)}/client-bundle.zip" download>Setup Zip</a>${helpTipHtml("Downloads a pre-configured client bundle with this device's ID and server URL (config.env + scripts). Unzip onto your E-Ink reader (e.g. /mnt/us/dashboard on Kindle or /mnt/onboard/.adds/clere on Kobo) and run the start script.", "Setup Zip")}</span>` : ""}
           </div>
         </div>`;
       })
       .join("");
+    upgradeHelpTooltips(listEl);
 
     listEl.querySelectorAll("[data-copy-url]").forEach((btn) => {
       btn.addEventListener("click", async () => {
