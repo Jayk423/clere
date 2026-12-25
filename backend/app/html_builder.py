@@ -4227,10 +4227,31 @@ async def build_dashboard_html(
     overflow: hidden;
   }}
   .clock-left {{ min-width: 0; flex: 1; overflow: hidden; }}
-  .clock-date {{ font-size: clamp(14px, min(calc(min(4.8cqw, 46cqh) * var(--widget-scale, 1)), 7.2cqw, 70cqh), 56px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.18; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+  .clock-date {{ font-size: clamp(13px, min(calc(min(4.6cqw, 44cqh) * var(--widget-scale, 1)), 6.8cqw, 68cqh), 52px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.22; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
   .clock-meta {{ font-size: clamp(10px, min(calc(min(2.1cqw, 16cqh) * var(--widget-scale, 1)), 3.6cqw, 24cqh), 22px); color: #333; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
   .clock-time {{ font-size: clamp(18px, min(calc(min(6.2cqw, 48cqh) * var(--widget-scale, 1)), 11cqw, 80cqh), 96px); font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; line-height: 1.06; flex-shrink: 0; }}
   .clock-time:only-child {{ font-size: clamp(18px, min(calc(min(10cqw, 48cqh) * var(--widget-scale, 1)), 22cqw, 88cqh), 240px); }}
+  @container (max-width: 560px) {{
+    .w-clock {{
+      flex-direction: column-reverse;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 6px;
+    }}
+    .clock-left {{
+      flex: 0 0 auto;
+      width: 100%;
+    }}
+    .clock-date {{
+      font-size: clamp(13px, 4.4cqi, 24px) !important;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }}
+    .clock-time {{
+      font-size: clamp(28px, 13.5cqi, 72px) !important;
+    }}
+  }}
 
   .clock-face {{
     height: 100%;
@@ -4630,8 +4651,8 @@ async def build_dashboard_html(
     border-radius: 18px 18px 0 0 !important;
   }}
   body.device-tablet .w-sb {{
-    font-size: 20px !important;
-    line-height: 1.15 !important;
+    font-size: 19px !important;
+    line-height: 1.38 !important;
   }}
   .card.card-sb-top {{
     border-top-left-radius: 0 !important;
@@ -4676,7 +4697,7 @@ async def build_dashboard_html(
     font-size: clamp(12px, min(calc(2.7cqw * var(--widget-scale, 1)), calc(52cqh * var(--widget-scale, 1)), 74cqh), 24px);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    line-height: 1;
+    line-height: 1.35;
     white-space: nowrap;
     overflow: hidden;
   }}
@@ -4707,7 +4728,9 @@ async def build_dashboard_html(
   .sb-pname {{
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 14em;
+    max-width: 16em;
+    padding: 2px 0;
+    line-height: 1.35;
   }}
   .sb-time {{ font-weight: 900; letter-spacing: -0.01em; }}
   .sb-upd {{ opacity: 0.72; font-size: 0.88em; }}
@@ -4776,9 +4799,9 @@ async def build_dashboard_html(
   .wx-icon svg {{ width: 100%; height: 100%; }}
   .wx-temp {{ font-size: clamp(22px, calc(15cqmin * var(--widget-scale, 1)), 96px); font-weight: 800; line-height: 1; }}
   .wx-cond {{ font-size: 1.05em; font-weight: 700; }}
-  .wx-sub {{ font-size: 0.8em; color: #222; padding-bottom: 5px; border-bottom: 1px solid #888; display: flex; flex-wrap: wrap; align-items: center; gap: 1px 5px; }}
+  .wx-sub {{ font-size: 0.8em; color: #222; padding-bottom: 5px; border-bottom: 1px solid #888; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }}
   .wx-stat {{ white-space: nowrap; }}
-  .wx-dot {{ opacity: 0.6; }}
+  .wx-dot {{ display: none; }}
   .wx-forecast {{ display: flex; flex-direction: column; gap: 0.28em; margin-top: 2px; }}
   .wx-day {{ display: grid; grid-template-columns: minmax(3.1em, auto) 1.3em minmax(2.2em, auto) 1fr; gap: 0.45em; align-items: center; font-size: 0.86em; }}
   .wx-day-name {{ font-weight: 700; white-space: nowrap; }}
@@ -4799,8 +4822,10 @@ async def build_dashboard_html(
   .astro-moon-svg svg {{ width: 100%; height: 100%; }}
   .astro-moon-name {{ font-weight: 800; font-size: 1.08em; line-height: 1.15; }}
   .astro-sub {{ font-size: 0.82em; color: #333; line-height: 1.25; }}
-  .astro-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 0.4em 0.75em; font-size: 0.92em; border-top: 1px solid #aaa; padding-top: 0.45em; }}
-  .astro-grid .k {{ display: block; font-size: 0.76em; text-transform: uppercase; letter-spacing: 0.06em; color: #444; }}
+  .astro-grid {{ container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4em 0.85em; font-size: 0.9em; border-top: 1px solid #aaa; padding-top: 0.45em; min-width: 0; }}
+  .astro-grid > div {{ min-width: 0; }}
+  .astro-grid strong {{ white-space: nowrap; font-size: clamp(11px, 5.8cqi, 16px); display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }}
+  .astro-grid .k {{ display: block; font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.06em; color: #444; }}
 
   /* Stocks */
   .w-stocks {{ display: flex; flex-direction: column; gap: 6px; }}
@@ -4844,13 +4869,13 @@ async def build_dashboard_html(
   .wd-fill {{ height: 100%; background: #000; }}
 
   /* World Clock Strip */
-  .w-worldclock {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 100%; flex-wrap: nowrap; }}
-  .tz-chip {{ flex: 1; border: 1.5px solid #000; border-radius: 5px; padding: 4px 8px; text-align: center; min-width: 0; }}
-  .tz-top {{ display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.76em; font-weight: 800; text-transform: uppercase; }}
+  .w-worldclock {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr)); align-content: center; gap: 8px; height: 100%; }}
+  .tz-chip {{ border: 1.5px solid #000; border-radius: 6px; padding: 6px 8px; text-align: center; min-width: 0; overflow: hidden; }}
+  .tz-top {{ display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.76em; font-weight: 800; text-transform: uppercase; white-space: nowrap; }}
   .tz-ico {{ width: 0.95em; height: 0.95em; display: inline-flex; flex-shrink: 0; }}
   .tz-ico svg {{ width: 100%; height: 100%; }}
   .tz-diff {{ font-size: 0.85em; border: 1px solid #000; padding: 0 3px; border-radius: 2px; }}
-  .tz-time {{ font-size: 1.12em; font-weight: 800; margin-top: 2px; white-space: nowrap; }}
+  .tz-time {{ font-size: clamp(13px, 4.2cqi, 20px); font-weight: 800; margin-top: 2px; white-space: nowrap; }}
 
   /* Uptime Strip */
   .w-uptime {{ display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }}
@@ -4933,6 +4958,21 @@ async def build_dashboard_html(
     padding-top: 0;
     padding-left: 0.8em;
   }}
+  @container (max-width: 420px) {{
+    .card-wide .w-astro {{
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 0.45em;
+    }}
+    .card-wide .astro-grid {{
+      border-left: none;
+      border-top: 1px solid #aaa;
+      padding-left: 0;
+      padding-top: 0.45em;
+    }}
+  }}
 
   .card-ultrawide .w-weather {{
     grid-template-columns: minmax(8.5em, 0.34fr) 1fr;
@@ -4946,10 +4986,10 @@ async def build_dashboard_html(
   .card-ultrawide .wx-sub .wx-dot {{ display: none; }}
   .card-ultrawide .wx-forecast {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(4.2em, 1fr));
-    gap: 0.55em;
+    grid-template-columns: repeat(auto-fit, minmax(3.5em, 1fr));
+    gap: 0.45em;
     align-items: center;
-    padding-left: 0.9em;
+    padding-left: 0.85em;
   }}
   .card-ultrawide .wx-day {{
     display: flex;
@@ -4962,7 +5002,7 @@ async def build_dashboard_html(
   .card-ultrawide .wx-day-icon {{ width: 1.55em; height: 1.55em; }}
   .card-ultrawide .wx-day-temps {{ text-align: center; font-size: 0.96em; }}
   .card-ultrawide .astro-grid {{
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   }}
 
   .card-wide-list .w-countdown {{
@@ -6040,23 +6080,23 @@ async def build_dashboard_html(
     color: rgba(30, 41, 59, 0.72);
     border-bottom-color: rgba(15, 23, 42, 0.10);
   }}
-  /* Tablet Weather layout: prevent temp from crossing vertical divider */
+  /* Tablet Weather layout: fluid container sizing so temp never crosses vertical divider */
   body.device-tablet .w-weather {{
-    gap: 18px;
+    gap: 14px;
   }}
   body.device-tablet .wx-current {{
-    flex: 0 0 auto;
-    min-width: 340px;
-    padding-right: 16px;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-right: 12px;
   }}
   body.device-tablet .wx-temp {{
-    font-size: clamp(36px, 3.3vw, 68px) !important;
+    font-size: clamp(26px, 8.5cqi, 64px) !important;
     white-space: nowrap;
     line-height: 1.02;
   }}
   body.device-tablet .wx-icon {{
-    width: clamp(44px, 3.6vw, 72px) !important;
-    height: clamp(44px, 3.6vw, 72px) !important;
+    width: clamp(32px, 8.5cqi, 68px) !important;
+    height: clamp(32px, 8.5cqi, 68px) !important;
   }}
   body.device-tablet .wx-loc,
   body.device-tablet .wx-sub {{
