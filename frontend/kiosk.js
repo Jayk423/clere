@@ -342,8 +342,28 @@
     if (modalEl.open) modalEl.close();
   }
 
-  function openModal(title, sub, html) {
+  let activeModalEra = "glass";
+
+  function detectWidgetEra(widgetId) {
+    try {
+      const iframe = slides.get(activePageId);
+      const doc = iframe && iframe.contentDocument;
+      if (doc && widgetId) {
+        const card = doc.querySelector(`.card[data-widget-id="${CSS.escape(widgetId)}"]`);
+        if (card) {
+          if (card.classList.contains("card-bg-solid")) return "solid";
+          if (card.classList.contains("card-bg-scrim")) return "scrim";
+          if (card.classList.contains("card-bg-transparent")) return "transparent";
+          if (card.classList.contains("card-bg-glass")) return "glass";
+        }
+      }
+    } catch {}
+    return "glass";
+  }
+
+  function openModal(title, sub, html, eraOverride) {
     if (!modalEl) return;
+    if (eraOverride) activeModalEra = eraOverride;
     const activePage = pages[activeIndex];
     const pTheme = String((activePage && activePage.theme) || (displayCfg && displayCfg.theme) || "");
     modalEl.classList.toggle("km-theme-mcm", pTheme.startsWith("mcm_"));
@@ -351,6 +371,9 @@
     modalEl.classList.toggle("km-theme-light", pTheme === "glass_light" || pTheme === "light");
     modalEl.classList.toggle("km-theme-antique", pTheme === "antique_os");
     modalEl.classList.toggle("km-theme-orchard", pTheme === "orchard_os");
+    for (const e of ["solid", "glass", "scrim", "transparent"]) {
+      modalEl.classList.toggle(`km-era-${e}`, activeModalEra === e);
+    }
     modalEl.removeAttribute("data-closing");
     modalTitle.textContent = title || "Details";
     modalSub.textContent = sub || "";
@@ -539,8 +562,9 @@
 
   async function handleWidgetInteract(msg) {
     if (!activePageId || !msg.widgetId) return;
+    activeModalEra = detectWidgetEra(msg.widgetId);
     if (msg.widgetType !== "todos") {
-      openModal("Loading…", "", '<div style="opacity:0.75;font-size:15px;">Fetching details…</div>');
+      openModal("Loading…", "", '<div style="opacity:0.75;font-size:15px;">Fetching details…</div>', activeModalEra);
     }
     try {
       const res = await fetch(`${API_BASE}/interact`, {
