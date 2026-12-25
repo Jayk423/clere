@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>Kindle Live View · Clere</title>
+  <title>E-Ink Live View · Clere</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -183,11 +183,11 @@
       </div>
     </div>
     <div class="kv-actions">
-      <button type="button" class="kv-btn" id="kv-prev" title="Previous Kindle page">
+      <button type="button" class="kv-btn" id="kv-prev" title="Previous E-Ink page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         Prev
       </button>
-      <button type="button" class="kv-btn" id="kv-next" title="Next Kindle page">
+      <button type="button" class="kv-btn" id="kv-next" title="Next E-Ink page">
         Next
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
@@ -205,12 +205,12 @@
   <main class="kv-stage">
     <div class="kv-bezel" id="kv-bezel">
       <div class="kv-screen" id="kv-screen">
-        <img id="kv-img" alt="Live Kindle E-Ink Dashboard">
+        <img id="kv-img" alt="Live E-Ink Dashboard">
       </div>
       <div class="kv-chin">kindle</div>
     </div>
   </main>
 
-  <script src="/dashboards/kindle.js?v=5" defer></script>
+  <script src="./eink.js?v=6" defer></script>
 </body>
 </html>

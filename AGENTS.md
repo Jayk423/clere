@@ -40,7 +40,7 @@ clere/
 │   ├── app.js                  # Studio state, canvas interactions, widget inspector, device switcher
 │   ├── style.css               # Studio light/dark theme tokens (--accent, --fg, --bg)
 │   ├── kiosk.html / kiosk.js   # Full-screen interactive Tablet / Wall Kiosk shell
-│   ├── kindle.html             # Live E-Ink display preview & remote page controls
+│   ├── eink.html / eink.js     # Live E-Ink display preview & remote page controls
 │   ├── logo.svg / favicon.svg  # B3 Polished Clere SVG brand mark (light/dark adaptive)
 │   └── kiosk.webmanifest       # PWA manifest for tablet home-screen installs
 ├── clere/                      # Home Assistant Add-on definition (config.yaml, DOCS.md)
@@ -81,7 +81,7 @@ DASHBOARDS_MEDIA_DIR=/tmp/clere-dev/media \
 ```
 - Studio UI: `http://127.0.0.1:8087/`
 - Tablet Kiosk: `http://127.0.0.1:8087/kiosk/`
-- Live E-Ink Preview: `http://127.0.0.1:8087/kindle/`
+- Live E-Ink Preview: `http://127.0.0.1:8087/eink/`
 - Health Check: `http://127.0.0.1:8087/api/health`
 
 ---

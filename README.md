@@ -109,7 +109,7 @@ docker compose up -d --build
 ```
 - **Clere Studio**: `http://<your-server>:8087/`
 - **Tablet / Wall Kiosk**: `http://<your-server>:8087/kiosk/`
-- **Live E-Ink Preview**: `http://<your-server>:8087/kindle/`
+- **Live E-Ink Preview**: `http://<your-server>:8087/eink/`
 
 ### Option C: Linux / Raspberry Pi (`systemd` + `Caddy`)
 1. Copy the deployment template and fill in your server details:

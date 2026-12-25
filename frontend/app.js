@@ -30,7 +30,7 @@
   let modalDeviceId = null;
   let activePageId = initialPrefs.activePageId || null;
   let selectedWidgetId = null;
-  let viewMode = "edit"; // Always Designer mode (Live Kindle view lives at /dashboards/kindle/)
+  let viewMode = "edit"; // Always Designer mode (Live E-Ink view lives at ./eink/)
   let pageSettingsSection = ["general", "background", "status_bar"].includes(initialPrefs.pageSettingsSection)
     ? initialPrefs.pageSettingsSection
     : "general";
@@ -718,7 +718,7 @@
     if (openKindle) {
       openKindle.classList.toggle("hidden", isTab);
       if (!isTab && dev) {
-        openKindle.href = dev.id === "default-eink" ? "./kindle/" : `./api/devices/${encodeURIComponent(dev.id)}/render.png`;
+        openKindle.href = dev.id === "default-eink" ? "./eink/" : `./api/devices/${encodeURIComponent(dev.id)}/render.png`;
       }
     }
     const openKiosk = $("#btn-open-kiosk");

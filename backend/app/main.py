@@ -13,7 +13,7 @@ from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from .config_store import ConfigStore, get_output_dir
@@ -1588,13 +1588,19 @@ async def serve_kiosk_index():
     raise HTTPException(status_code=404, detail="Not Found")
 
 
+@app.get("/eink", include_in_schema=False)
+@app.get("/eink/", include_in_schema=False)
+async def serve_eink_index():
+    fdir = _resolve_frontend_dir()
+    if fdir and (fdir / "eink.html").is_file():
+        return FileResponse(fdir / "eink.html")
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
 @app.get("/kindle", include_in_schema=False)
 @app.get("/kindle/", include_in_schema=False)
-async def serve_kindle_index():
-    fdir = _resolve_frontend_dir()
-    if fdir and (fdir / "kindle.html").is_file():
-        return FileResponse(fdir / "kindle.html")
-    raise HTTPException(status_code=404, detail="Not Found")
+async def redirect_legacy_kindle_index():
+    return RedirectResponse(url="/eink/", status_code=307)
 
 
 @app.get("/{asset_path:path}", include_in_schema=False)
@@ -1604,9 +1610,9 @@ async def serve_frontend_asset(asset_path: str):
     fdir = _resolve_frontend_dir()
     if not fdir:
         raise HTTPException(status_code=404, detail="Not Found")
-    # Support assets requested under /kiosk/<file> or /kindle/<file> as well as /<file>
+    # Support assets requested under /kiosk/<file>, /eink/<file>, or /kindle/<file> as well as /<file>
     clean = asset_path.lstrip("/")
-    for prefix in ("kiosk/", "kindle/"):
+    for prefix in ("kiosk/", "eink/", "kindle/"):
         if clean.startswith(prefix):
             clean = clean[len(prefix):]
             break
