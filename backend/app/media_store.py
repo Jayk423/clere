@@ -15,16 +15,23 @@ from PIL import Image, ImageEnhance, ImageOps
 def get_media_dir() -> Path:
     return Path(
         os.environ.get("DASHBOARDS_MEDIA_DIR")
+        or os.environ.get("DASHBOARD_MEDIA_DIR")
         or os.environ.get("INKYCAL_MEDIA_DIR")
-        or "/var/lib/dashboards/photos"
+        or "/var/lib/clere/photos"
     )
 
 
 def get_video_dir() -> Path:
-    return Path(
-        os.environ.get("DASHBOARDS_VIDEO_DIR")
-        or "/var/lib/dashboards/videos"
-    )
+    explicit = os.environ.get("DASHBOARDS_VIDEO_DIR") or os.environ.get("DASHBOARD_VIDEO_DIR")
+    if explicit:
+        return Path(explicit)
+    if (
+        os.environ.get("DASHBOARDS_MEDIA_DIR")
+        or os.environ.get("DASHBOARD_MEDIA_DIR")
+        or os.environ.get("INKYCAL_MEDIA_DIR")
+    ):
+        return get_media_dir().parent / "videos"
+    return Path("/var/lib/clere/videos")
 
 
 class MediaStore:
