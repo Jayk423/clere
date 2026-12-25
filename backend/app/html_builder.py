@@ -7405,18 +7405,14 @@ async def build_dashboard_html(
     background: linear-gradient(90deg, color-mix(in srgb, var(--w-accent) 42%, #000000) 0%, color-mix(in srgb, var(--w-accent) 62%, #000000) 100%) !important;
   }}
   body.device-tablet.style-antique .card.card-bg-solid .card-title::after {{
-    content: "_  □  ×";
-    font-family: "Courier New", monospace;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0;
-    background: #c0c0c0;
-    color: #000000;
-    padding: 1px 5px;
-    border: 1.5px solid;
-    border-color: #ffffff #404040 #404040 #ffffff;
-    line-height: 1.1;
+    content: "";
+    display: inline-block;
+    width: 52px;
+    height: 15px;
     flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-size: 52px 15px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='15' viewBox='0 0 52 15'%3E%3Cg%3E%3Crect x='0' y='0' width='16' height='15' fill='%23c0c0c0'/%3E%3Cpath d='M0 14V0h15' fill='none' stroke='%23ffffff' stroke-width='1.2'/%3E%3Cpath d='M15.5 0v14.5H0' fill='none' stroke='%23404040' stroke-width='1.2'/%3E%3Crect x='4' y='10' width='7' height='2' fill='%23000000'/%3E%3C/g%3E%3Cg transform='translate(18,0)'%3E%3Crect x='0' y='0' width='16' height='15' fill='%23c0c0c0'/%3E%3Cpath d='M0 14V0h15' fill='none' stroke='%23ffffff' stroke-width='1.2'/%3E%3Cpath d='M15.5 0v14.5H0' fill='none' stroke='%23404040' stroke-width='1.2'/%3E%3Crect x='3.5' y='3' width='9' height='8.5' fill='none' stroke='%23000000' stroke-width='1.2'/%3E%3Crect x='3' y='2.5' width='10' height='2.2' fill='%23000000'/%3E%3C/g%3E%3Cg transform='translate(36,0)'%3E%3Crect x='0' y='0' width='16' height='15' fill='%23c0c0c0'/%3E%3Cpath d='M0 14V0h15' fill='none' stroke='%23ffffff' stroke-width='1.2'/%3E%3Cpath d='M15.5 0v14.5H0' fill='none' stroke='%23404040' stroke-width='1.2'/%3E%3Cpath d='M4.5 3.5l7 8M11.5 3.5l-7 8' stroke='%23000000' stroke-width='1.8' stroke-linecap='square'/%3E%3C/g%3E%3C/svg%3E");
   }}
 
   /* ===== 2. AERO GLASS (.card-bg-glass) — Vista / Windows 7 Glossy Aero ===== */
@@ -7463,19 +7459,14 @@ async def build_dashboard_html(
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(var(--w-accent-rgb, 56, 189, 248), 0.30) 50%, rgba(var(--w-accent-rgb, 56, 189, 248), 0.44) 51%, rgba(255, 255, 255, 0.42) 100%) !important;
   }}
   body.device-tablet.style-antique .card.card-bg-glass .card-title::after {{
-    content: "×";
-    font-family: "Segoe UI", sans-serif;
-    font-size: 12px;
-    font-weight: 700;
-    color: #ffffff;
-    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
-    background: linear-gradient(180deg, #f0958a 0%, #d94c3d 48%, #b92b1d 52%, #d65545 100%);
-    padding: 0 11px;
-    border-radius: 0 4px 4px 4px;
-    border: 1px solid rgba(90, 15, 10, 0.72);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 0 5px rgba(217, 76, 61, 0.45);
-    line-height: 1.4;
+    content: "";
+    display: inline-block;
+    width: 82px;
+    height: 18px;
     flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-size: 82px 18px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='82' height='18' viewBox='0 0 82 18'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='0.78'/%3E%3Cstop offset='0.48' stop-color='%23dbeafe' stop-opacity='0.45'/%3E%3Cstop offset='0.52' stop-color='%2393c5fd' stop-opacity='0.48'/%3E%3Cstop offset='1' stop-color='%23eff6ff' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3ClinearGradient id='r' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f49c91'/%3E%3Cstop offset='0.48' stop-color='%23dc4c3e'/%3E%3Cstop offset='0.52' stop-color='%23b52317'/%3E%3Cstop offset='1' stop-color='%23d85546'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='0.5' y='0.5' width='22' height='17' rx='2' fill='url(%23g)' stroke='%231e293b' stroke-opacity='0.45'/%3E%3Crect x='7' y='11.5' width='9' height='2' rx='0.5' fill='%230f172a'/%3E%3Crect x='23.5' y='0.5' width='22' height='17' rx='2' fill='url(%23g)' stroke='%231e293b' stroke-opacity='0.45'/%3E%3Crect x='29.5' y='4.5' width='10' height='8.5' rx='0.5' fill='none' stroke='%230f172a' stroke-width='1.5'/%3E%3Crect x='29.5' y='4.5' width='10' height='2.2' fill='%230f172a'/%3E%3Crect x='46.5' y='0.5' width='35' height='17' rx='3' fill='url(%23r)' stroke='%235a0f0a' stroke-opacity='0.78'/%3E%3Cpath d='M60 5l8 8M68 5l-8 8' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
   }}
 
   /* ===== 3. WIN 10 ACRYLIC (.card-bg-scrim) — Flat Dark Frosted Fluent ===== */
@@ -7514,13 +7505,15 @@ async def build_dashboard_html(
     color: #ffffff !important;
   }}
   body.device-tablet.style-antique .card.card-bg-scrim .card-title::after {{
-    content: "─   □   ✕";
-    font-family: "Segoe UI", sans-serif;
-    font-size: 10px;
-    font-weight: 400;
-    color: rgba(248, 250, 252, 0.72);
-    letter-spacing: 0.04em;
+    content: "";
+    display: inline-block;
+    width: 64px;
+    height: 14px;
     flex-shrink: 0;
+    opacity: 0.82;
+    background-repeat: no-repeat;
+    background-size: 64px 14px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='14' viewBox='0 0 64 14' fill='none' stroke='%23f8fafc' stroke-width='1.3'%3E%3Cline x1='2' y1='7.5' x2='12' y2='7.5'/%3E%3Crect x='26' y='2.5' width='9' height='9'/%3E%3Cpath d='M51 2.5l9 9M60 2.5l-9 9'/%3E%3C/svg%3E");
   }}
 
   /* ===== 4. DESKTOP GADGET (.card-bg-transparent) — Floating Chrome-Free ===== */
