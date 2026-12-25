@@ -8159,6 +8159,60 @@ async def build_dashboard_html(
   body.eink-color .stk-up {{ color: #15803d !important; }}
   body.eink-color .stk-down {{ color: #b91c1c !important; }}
   body.eink-color.eink-antique .card-title {{ background: #000080 !important; color: #ffffff !important; }}
+
+  /* E-Ink Interactive Modals (.ko-card) aligned to Orchard OS, Antique OS, and Broadsheet */
+  body.eink-orchard .ko-card {{
+    border: 2.5px solid #000000 !important;
+    border-radius: 2px !important;
+    box-shadow: 5px 5px 0 #000000 !important;
+  }}
+  body.eink-orchard .ko-title {{
+    background: repeating-linear-gradient(180deg, #000000 0 1px, #ffffff 1px 3px) !important;
+    color: #000000 !important;
+    padding: 4px 10px !important;
+    border-bottom: 2px solid #000000 !important;
+    text-shadow: 0 0 4px #ffffff, 0 0 4px #ffffff, 0 0 4px #ffffff;
+  }}
+  body.eink-orchard .ko-close-btn {{
+    border-radius: 2px !important;
+    border: 2px solid #000000 !important;
+    box-shadow: 2px 2px 0 #000000 !important;
+  }}
+  body.eink-antique .ko-card {{
+    border: 2.5px solid #000000 !important;
+    border-radius: 0 !important;
+    box-shadow: inset 2px 2px 0 #ffffff, inset -2px -2px 0 #888888, 4px 4px 0 #000000 !important;
+  }}
+  body.eink-antique .ko-title {{
+    background: #000000 !important;
+    color: #ffffff !important;
+    padding: 5px 10px !important;
+  }}
+  body.eink-color.eink-antique .ko-title {{
+    background: #000080 !important;
+    color: #ffffff !important;
+  }}
+  body.eink-antique .ko-close-btn {{
+    border-radius: 0 !important;
+    border: 2px solid #000000 !important;
+    box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #888888 !important;
+  }}
+  body.eink-broadsheet .ko-card {{
+    font-family: "Georgia", "Liberation Serif", "Times New Roman", serif !important;
+    border: 1.5px solid #000000 !important;
+    border-top: 5px double #000000 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }}
+  body.eink-broadsheet .ko-title {{
+    font-family: "Georgia", "Liberation Serif", serif !important;
+    border-bottom: 2px double #000000 !important;
+    padding-bottom: 6px !important;
+  }}
+  body.eink-broadsheet .ko-close-btn {{
+    border-radius: 0 !important;
+    font-family: "Georgia", "Liberation Serif", serif !important;
+  }}
 </style>
 </head>
 <body class="{body_theme_cls}">
