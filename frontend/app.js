@@ -718,14 +718,20 @@
     if (openKindle) {
       openKindle.classList.toggle("hidden", isTab);
       if (!isTab && dev) {
-        openKindle.href = dev.id === "default-eink" ? "./eink/" : `./api/devices/${encodeURIComponent(dev.id)}/render.png`;
+        if (dev.url_slug) {
+          openKindle.href = `./${encodeURIComponent(dev.url_slug)}/`;
+        } else {
+          openKindle.href = dev.id === "default-eink" ? "./eink/" : `./api/devices/${encodeURIComponent(dev.id)}/render.png`;
+        }
       }
     }
     const openKiosk = $("#btn-open-kiosk");
     if (openKiosk) {
       openKiosk.classList.toggle("hidden", !isTab);
       if (isTab && dev) {
-        openKiosk.href = `./kiosk/?device=${encodeURIComponent(dev.id)}`;
+        openKiosk.href = dev.url_slug
+          ? `./${encodeURIComponent(dev.url_slug)}/`
+          : `./kiosk/?device=${encodeURIComponent(dev.id)}`;
       }
     }
     const modeSw = $("#view-mode-switch");
@@ -6539,11 +6545,14 @@
           ? '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,0.18);color:#10b981;border:1px solid rgba(16,185,129,0.4);">Verified</span>'
           : '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);">Untested · Community</span>';
         const kindLbl = d.kind === "tablet" ? (d.eink_webview ? "Android E-Ink" : "Tablet / Kiosk") : (d.color_eink ? "Color E-Ink" : "E-Ink");
-        const endpoint = d.kind === "tablet"
-          ? new URL(`./kiosk/?device=${encodeURIComponent(d.id)}`, window.location.href).href
-          : new URL(`./api/devices/${encodeURIComponent(d.id)}/render.png`, window.location.href).href;
+        const slug = String(d.url_slug || "").trim();
+        const endpoint = slug
+          ? new URL(`./${encodeURIComponent(slug)}/`, window.location.href).href
+          : d.kind === "tablet"
+            ? new URL(`./kiosk/?device=${encodeURIComponent(d.id)}`, window.location.href).href
+            : new URL(d.id === "default-eink" ? "./eink/" : `./api/devices/${encodeURIComponent(d.id)}/render.png`, window.location.href).href;
         const canDel = d.id !== "default-eink" && d.id !== "default-tablet";
-        return `<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:6px;">
+        return `<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:7px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:0;">
               <input type="text" class="dev-name-input" data-rename-dev="${escapeAttr(d.id)}" value="${escapeAttr(d.name)}" aria-label="Device name" title="Click to rename device" placeholder="Device name">
@@ -6553,9 +6562,15 @@
             ${canDel ? `<button type="button" class="btn btn-danger btn-sm" data-del-dev="${escapeAttr(d.id)}">Remove</button>` : ""}
           </div>
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap;">
-            <span class="muted">${d.kind === "tablet" ? "Kiosk URL:" : "Render PNG:"}</span>
+            <span class="muted">Custom URL:</span>
+            <span style="display:inline-flex;align-items:center;gap:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">
+              <span class="muted">/</span>
+              <input type="text" data-slug-dev="${escapeAttr(d.id)}" value="${escapeAttr(slug)}" placeholder="${d.kind === "tablet" ? "kitchen" : "office-eink"}" aria-label="Custom URL path" title="Optional custom URL slug (lowercase letters, numbers, hyphens)" style="width:130px;padding:3px 7px;font-size:12px;font-family:inherit;">
+              <span class="muted">/</span>
+            </span>
             <code style="font-size:11.5px;user-select:all;word-break:break-all;flex:1;min-width:160px;">${escapeHtml(endpoint)}</code>
             <button type="button" class="btn btn-secondary btn-sm" data-copy-url="${escapeAttr(endpoint)}" title="Copy URL to clipboard">Copy</button>
+            <a class="btn btn-secondary btn-sm" href="${escapeAttr(endpoint)}" target="_blank" rel="noopener" title="Open device URL">Open</a>
             ${d.kind === "eink" ? `<a class="btn btn-secondary btn-sm" href="./api/devices/${encodeURIComponent(d.id)}/client-bundle.zip" download title="Download pre-configured E-Ink client scripts + config.env">Setup Zip</a>` : ""}
           </div>
         </div>`;
@@ -6573,6 +6588,42 @@
           showToast("Copied URL to clipboard");
         } catch {
           showToast("Copy failed — select the URL manually");
+        }
+      });
+    });
+
+    listEl.querySelectorAll("[data-slug-dev]").forEach((inp) => {
+      inp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          inp.blur();
+        } else if (ev.key === "Escape") {
+          const id = inp.getAttribute("data-slug-dev");
+          const dev = (config.devices || []).find((x) => x.id === id);
+          if (dev) inp.value = dev.url_slug || "";
+          inp.blur();
+        }
+      });
+      inp.addEventListener("change", async () => {
+        const id = inp.getAttribute("data-slug-dev");
+        const dev = (config.devices || []).find((x) => x.id === id);
+        if (!dev) return;
+        const prev = dev.url_slug || "";
+        const nextSlug = inp.value.trim().replace(/^\/+|\/+$/g, "").toLowerCase().replace(/[\s_]+/g, "-");
+        if (nextSlug === prev) {
+          inp.value = prev;
+          return;
+        }
+        dev.url_slug = nextSlug;
+        try {
+          await saveConfig(true);
+          renderDevicesPane();
+          syncDeviceUi();
+          showToast(nextSlug ? `Device URL set to /${nextSlug}/` : "Cleared custom device URL");
+        } catch (err) {
+          dev.url_slug = prev;
+          inp.value = prev;
+          showToast(`Invalid URL path: ${err.message || err}`);
         }
       });
     });

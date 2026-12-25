@@ -81,7 +81,7 @@ DASHBOARDS_MEDIA_DIR=/tmp/clere-dev/media \
 ```
 - Studio UI: `http://127.0.0.1:8087/`
 - Tablet Kiosk: `http://127.0.0.1:8087/kiosk/`
-- Live E-Ink Preview: `http://127.0.0.1:8087/eink/`
+- Live E-Ink Preview: `http://127.0.0.1:8087/eink/` (or `http://127.0.0.1:8087/<url_slug>/` for any device with a custom `url_slug`)
 - Health Check: `http://127.0.0.1:8087/api/health`
 
 ---

@@ -1,7 +1,48 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+RESERVED_URL_SLUGS = frozenset({
+    "api",
+    "kiosk",
+    "eink",
+    "kindle",
+    "docs",
+    "redoc",
+    "openapi.json",
+    "static",
+    "assets",
+    "favicon.svg",
+    "logo.svg",
+    "style.css",
+    "app.js",
+    "kiosk.js",
+    "kiosk-games.js",
+    "eink.js",
+    "kiosk.webmanifest",
+    "index.html",
+    "kiosk.html",
+    "eink.html",
+})
+
+_URL_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+
+
+def normalize_url_slug(raw: Any) -> str:
+    s = str(raw or "").strip().strip("/").lower()
+    if not s:
+        return ""
+    s = re.sub(r"[\s_]+", "-", s)
+    s = re.sub(r"-{2,}", "-", s).strip("-")
+    if not _URL_SLUG_RE.match(s):
+        raise ValueError(
+            "Custom URL path must contain only lowercase letters, numbers, and hyphens (max 48 chars)."
+        )
+    if s in RESERVED_URL_SLUGS:
+        raise ValueError(f"Custom URL path '/{s}/' is reserved.")
+    return s
 
 
 WidgetType = Literal[
@@ -326,7 +367,13 @@ class DeviceProfile(BaseModel):
     idle_return_seconds: Optional[int] = Field(default=None, ge=0, le=3600)
     page_transition: PageTransitionMode = "sweep_lr"
     page_ids: List[str] = Field(default_factory=list)
+    url_slug: str = ""
     enabled: bool = True
+
+    @field_validator("url_slug", mode="before")
+    @classmethod
+    def _validate_url_slug(cls, v: Any) -> str:
+        return normalize_url_slug(v)
 
 
 class DashboardConfig(BaseModel):
@@ -343,6 +390,19 @@ class DashboardConfig(BaseModel):
     gestures: GesturesConfig = Field(default_factory=GesturesConfig)
     pages: List[PageConfig] = Field(default_factory=list)
     tablet_pages: List[PageConfig] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_unique_device_slugs(self) -> "DashboardConfig":
+        seen: Dict[str, str] = {}
+        for dev in self.devices:
+            if not dev.url_slug:
+                continue
+            if dev.url_slug in seen:
+                raise ValueError(
+                    f"Duplicate custom URL path '/{dev.url_slug}/' on devices '{seen[dev.url_slug]}' and '{dev.name}'."
+                )
+            seen[dev.url_slug] = dev.name
+        return self
 
 
 def ensure_default_devices(cfg: DashboardConfig) -> DashboardConfig:

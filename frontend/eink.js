@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const API = "/dashboards/api";
+  const API = "../api";
+  const DEVICE_ID = new URLSearchParams(window.location.search).get("device") || window.__CLERE_DEVICE_ID__ || "";
   const imgEl = document.getElementById("kv-img");
   const bezelEl = document.getElementById("kv-bezel");
   const screenEl = document.getElementById("kv-screen");
@@ -45,7 +46,11 @@
   function loadImage(force = false) {
     if (!force && lastHash && imgEl.dataset.hash === lastHash) return;
     imgEl.dataset.hash = lastHash || String(Date.now());
-    imgEl.src = `${API}/preview.png?t=${Date.now()}`;
+    if (DEVICE_ID && DEVICE_ID !== "default-eink") {
+      imgEl.src = `${API}/devices/${encodeURIComponent(DEVICE_ID)}/render.png?t=${Date.now()}`;
+    } else {
+      imgEl.src = `${API}/preview.png?t=${Date.now()}`;
+    }
   }
 
   function applyRenderUpdate(st, forceImg = false) {

@@ -1274,6 +1274,74 @@ def test_kiosk_pages_per_device_orientation_and_geometry(tmp_path):
         store.path = orig_path
 
 
+def test_custom_device_url_slugs_validation_and_routing(tmp_path):
+    import os
+    import pytest
+    from fastapi.testclient import TestClient
+    from pydantic import ValidationError
+    from app.main import app, store
+    from app.schemas import DeviceProfile, ensure_default_devices, normalize_url_slug
+
+    # Normalization & reserved/invalid checks
+    assert normalize_url_slug("  /Kitchen Display/ ") == "kitchen-display"
+    assert normalize_url_slug("") == ""
+    with pytest.raises(ValueError, match="reserved"):
+        normalize_url_slug("kiosk")
+    with pytest.raises(ValueError, match="reserved"):
+        normalize_url_slug("api")
+    with pytest.raises(ValueError):
+        normalize_url_slug("bad/nested/path")
+
+    # Duplicate slug validation across devices
+    cfg = ensure_default_devices(build_default_config())
+    cfg.devices[0].url_slug = "office-eink"
+    cfg.devices[1].url_slug = "kitchen"
+    with pytest.raises(ValidationError, match="Duplicate custom URL path"):
+        cfg_dup = cfg.model_copy(deep=True)
+        cfg_dup.devices.append(DeviceProfile(id="tab2", name="Tab 2", kind="tablet", url_slug="kitchen"))
+        type(cfg).model_validate(cfg_dup.model_dump())
+
+    # FastAPI dynamic routing for custom slugs
+    orig_path = store.path
+    orig_fdir = os.environ.get("DASHBOARD_FRONTEND_DIR")
+    try:
+        store.path = tmp_path / "config.json"
+        store.save(cfg)
+        os.environ["DASHBOARD_FRONTEND_DIR"] = str(Path(__file__).resolve().parents[2] / "frontend")
+        client = TestClient(app)
+
+        # Bare slug redirects to trailing slash
+        r_redir = client.get("/kitchen", follow_redirects=False)
+        assert r_redir.status_code == 307
+        assert r_redir.headers["location"] == "/kitchen/"
+
+        # Tablet slug serves kiosk.html with injected device ID
+        r_tab = client.get("/kitchen/")
+        assert r_tab.status_code == 200
+        assert 'window.__CLERE_DEVICE_ID__ = "default-tablet"' in r_tab.text
+        assert "Clere Kiosk" in r_tab.text
+
+        # Asset under custom slug resolves cleanly
+        r_js = client.get("/kitchen/kiosk.js")
+        assert r_js.status_code == 200
+        assert "__CLERE_DEVICE_ID__" in r_js.text
+
+        # E-Ink slug serves eink.html with injected device ID + meta.json alias
+        r_eink = client.get("/office-eink/")
+        assert r_eink.status_code == 200
+        assert 'window.__CLERE_DEVICE_ID__ = "default-eink"' in r_eink.text
+        r_meta = client.get("/office-eink/meta.json")
+        assert r_meta.status_code == 200
+        assert r_meta.json()["device_id"] == "default-eink"
+    finally:
+        store.path = orig_path
+        if orig_fdir is None:
+            os.environ.pop("DASHBOARD_FRONTEND_DIR", None)
+        else:
+            os.environ["DASHBOARD_FRONTEND_DIR"] = orig_fdir
+
+
+
 
 
 

@@ -2,7 +2,7 @@
   "use strict";
 
   const API_BASE = "/dashboards/api/kiosk";
-  const DEVICE_ID = new URLSearchParams(window.location.search).get("device") || "";
+  const DEVICE_ID = new URLSearchParams(window.location.search).get("device") || window.__CLERE_DEVICE_ID__ || "";
   const trackEl = document.getElementById("kiosk-track");
   const dotsEl = document.getElementById("kiosk-dots");
   const offlineEl = document.getElementById("kiosk-offline");

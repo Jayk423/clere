@@ -485,9 +485,10 @@ async def list_devices():
         item["verified"] = bool(hw.get("verified", False))
         item["protocol"] = hw.get("protocol", "http_png")
         item["hardware_name"] = hw.get("name", d.hardware_id)
-        item["kiosk_url"] = f"/dashboards/kiosk/?device={d.id}"
-        item["render_png_url"] = f"/api/devices/{d.id}/render.png"
-        item["meta_url"] = f"/api/devices/{d.id}/meta.json"
+        item["kiosk_url"] = f"/{d.url_slug}/" if d.url_slug else f"/kiosk/?device={d.id}"
+        item["custom_url"] = f"/{d.url_slug}/" if d.url_slug else ""
+        item["render_png_url"] = f"/{d.url_slug}/render.png" if d.url_slug else f"/api/devices/{d.id}/render.png"
+        item["meta_url"] = f"/{d.url_slug}/meta.json" if d.url_slug else f"/api/devices/{d.id}/meta.json"
         item["client_bundle_url"] = f"/api/devices/{d.id}/client-bundle.zip"
         item["ppi"] = hw.get("ppi", 212)
         if d.id in _PULL_TELEMETRY:
@@ -1603,15 +1604,48 @@ async def redirect_legacy_kindle_index():
     return RedirectResponse(url="/eink/", status_code=307)
 
 
+def _serve_device_html(fdir: Path, filename: str, device_id: str) -> HTMLResponse:
+    import json as _json
+
+    target = fdir / filename
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Not Found")
+    html_text = target.read_text(encoding="utf-8")
+    inject = f"<script>window.__CLERE_DEVICE_ID__ = {_json.dumps(device_id)};</script>\n"
+    if "</head>" in html_text:
+        html_text = html_text.replace("</head>", f"  {inject}</head>", 1)
+    else:
+        html_text = inject + html_text
+    return HTMLResponse(content=html_text)
+
+
 @app.get("/{asset_path:path}", include_in_schema=False)
-async def serve_frontend_asset(asset_path: str):
+async def serve_frontend_asset(asset_path: str, request: Request):
     if asset_path.startswith("api/"):
         raise HTTPException(status_code=404, detail="Not Found")
     fdir = _resolve_frontend_dir()
     if not fdir:
         raise HTTPException(status_code=404, detail="Not Found")
+
+    raw_clean = asset_path.lstrip("/")
+    if raw_clean:
+        seg, _, rest = raw_clean.partition("/")
+        cfg = store.load()
+        matched_dev = next((d for d in cfg.devices if d.enabled and d.url_slug and d.url_slug == seg.lower()), None)
+        if matched_dev is not None:
+            if not rest:
+                if not asset_path.endswith("/"):
+                    return RedirectResponse(url=f"/{matched_dev.url_slug}/", status_code=307)
+                use_kiosk = matched_dev.kind == "tablet" or bool(matched_dev.eink_webview)
+                return _serve_device_html(fdir, "kiosk.html" if use_kiosk else "eink.html", matched_dev.id)
+            if rest == "render.png":
+                return await device_render_png(matched_dev.id, request)
+            if rest == "meta.json":
+                return await device_meta(matched_dev.id, request)
+            raw_clean = rest
+
     # Support assets requested under /kiosk/<file>, /eink/<file>, or /kindle/<file> as well as /<file>
-    clean = asset_path.lstrip("/")
+    clean = raw_clean
     for prefix in ("kiosk/", "eink/", "kindle/"):
         if clean.startswith(prefix):
             clean = clean[len(prefix):]
