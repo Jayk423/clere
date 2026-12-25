@@ -4235,6 +4235,27 @@ async def build_dashboard_html(
   .clock-meta {{ font-size: clamp(10px, min(calc(min(2.1cqw, 16cqh) * var(--widget-scale, 1)), 3.6cqw, 24cqh), 22px); color: #333; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
   .clock-time {{ font-size: clamp(18px, min(calc(min(6.2cqw, 48cqh) * var(--widget-scale, 1)), 11cqw, 80cqh), 96px); font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; line-height: 1.06; flex-shrink: 0; }}
   .clock-time:only-child {{ font-size: clamp(18px, min(calc(min(10cqw, 48cqh) * var(--widget-scale, 1)), 22cqw, 88cqh), 240px); }}
+  @container (max-aspect-ratio: 3 / 1) {{
+    .w-clock {{
+      flex-direction: column-reverse;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 6px;
+    }}
+    .clock-left {{
+      flex: 0 0 auto;
+      width: 100%;
+    }}
+    .clock-date {{
+      font-size: clamp(13px, 4.4cqi, 28px) !important;
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }}
+    .clock-time {{
+      font-size: clamp(28px, 13.5cqi, 84px) !important;
+    }}
+  }}
   @container (max-width: 560px) {{
     .w-clock {{
       flex-direction: column-reverse;
@@ -7048,161 +7069,6 @@ async def build_dashboard_html(
   body.device-tablet.style-mcm .card-sb-bottom.card-bg-glass {{
     border-radius: 18px 18px 0 0 !important;
   }}
-
-  /* --- Antique OS Theme Preset (Classic 1998 Beveled Windows & Taskbar) --- */
-  body.device-tablet.style-antique {{
-    background: #008080 !important;
-    color: #000000 !important;
-    font-family: "Tahoma", "MS Sans Serif", "Segoe UI", Geneva, sans-serif;
-    letter-spacing: 0;
-  }}
-  body.device-tablet.style-antique .card {{
-    border-radius: 0 !important;
-    color: #000000 !important;
-  }}
-  body.device-tablet.style-antique .card-bg-solid,
-  body.device-tablet.style-antique .card-bg-glass,
-  body.device-tablet.style-antique .card-bg-scrim {{
-    background: #c0c0c0 !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 2px solid !important;
-    border-color: #ffffff #404040 #404040 #ffffff !important;
-    box-shadow:
-      inset 1px 1px 0 #dfdfdf,
-      inset -1px -1px 0 #808080,
-      3px 3px 0 rgba(0, 0, 0, 0.32) !important;
-  }}
-  body.device-tablet.style-antique .card-bg-glass {{
-    background: rgba(192, 192, 192, 0.92) !important;
-  }}
-  body.device-tablet.style-antique .card-title {{
-    background: linear-gradient(90deg, #000080 0%, #1084d0 100%) !important;
-    color: #ffffff !important;
-    font-weight: 700 !important;
-    font-size: 0.84em !important;
-    letter-spacing: 0.02em !important;
-    text-transform: none !important;
-    padding: 4px 8px !important;
-    margin: -10px -12px 10px -12px !important;
-    border-bottom: none !important;
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
-  }}
-  body.device-tablet.style-antique .card-title::after {{
-    content: "_  □  ×";
-    font-family: "Courier New", monospace;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0;
-    background: #c0c0c0;
-    color: #000000;
-    padding: 1px 5px;
-    border: 1.5px solid;
-    border-color: #ffffff #404040 #404040 #ffffff;
-    line-height: 1.1;
-    flex-shrink: 0;
-  }}
-  /* Classic 98 Taskbar Status Bar */
-  body.device-tablet.style-antique .card.card-sb-top,
-  body.device-tablet.style-antique .card.card-sb-bottom,
-  body.device-tablet.style-antique .card.card-sb-pill {{
-    background: #c0c0c0 !important;
-    border-radius: 0 !important;
-    border: 2px solid !important;
-    border-color: #ffffff #404040 #404040 #ffffff !important;
-    box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
-    padding: 3px 10px !important;
-  }}
-  body.device-tablet.style-antique .card.card-sb-top .w-sb,
-  body.device-tablet.style-antique .card.card-sb-bottom .w-sb,
-  body.device-tablet.style-antique .card.card-sb-pill .w-sb {{
-    color: #000000 !important;
-    font-size: 14px !important;
-    font-weight: 700;
-  }}
-  body.device-tablet.style-antique .sb-page {{
-    background: #c0c0c0;
-    padding: 2px 10px;
-    border: 2px solid;
-    border-color: #ffffff #404040 #404040 #ffffff;
-    box-shadow: inset 1px 1px 0 #dfdfdf;
-  }}
-  body.device-tablet.style-antique .sb-upd,
-  body.device-tablet.style-antique .sb-time {{
-    background: #c0c0c0;
-    color: #000000 !important;
-    opacity: 1 !important;
-    padding: 2px 8px;
-    border: 1.5px solid;
-    border-color: #808080 #ffffff #ffffff #808080;
-  }}
-  /* Sunken Inset Data Panels & Classic 98 Controls */
-  body.device-tablet.style-antique .tz-chip,
-  body.device-tablet.style-antique .up-chip,
-  body.device-tablet.style-antique .cd-badge {{
-    background: #ffffff !important;
-    color: #000000 !important;
-    border-radius: 0 !important;
-    border: 2px solid !important;
-    border-color: #808080 #ffffff #ffffff #808080 !important;
-    box-shadow: inset 1px 1px 0 #404040 !important;
-  }}
-  body.device-tablet.style-antique .wd-track {{
-    background: #ffffff !important;
-    border-radius: 0 !important;
-    border: 2px solid !important;
-    border-color: #808080 #ffffff #ffffff #808080 !important;
-  }}
-  body.device-tablet.style-antique .wd-fill {{
-    background: repeating-linear-gradient(90deg, #000080 0 10px, #ffffff 10px 12px) !important;
-  }}
-  body.device-tablet.style-antique .kl-tile,
-  body.device-tablet.style-antique .ha-tile {{
-    background: #c0c0c0 !important;
-    color: #000000 !important;
-    border-radius: 0 !important;
-    border: 2px solid !important;
-    border-color: #ffffff #404040 #404040 #ffffff !important;
-    box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
-  }}
-  body.device-tablet.style-antique .kl-tile:active,
-  body.device-tablet.style-antique .ha-tile:active {{
-    border-color: #404040 #ffffff #ffffff #404040 !important;
-    box-shadow: inset 1px 1px 0 #808080 !important;
-  }}
-  body.device-tablet.style-antique .ha-tile-on {{
-    background: #000080 !important;
-    color: #ffffff !important;
-  }}
-  body.device-tablet.style-antique .wx-loc,
-  body.device-tablet.style-antique .wx-sub,
-  body.device-tablet.style-antique .astro-sub,
-  body.device-tablet.style-antique .astro-grid .k,
-  body.device-tablet.style-antique .hourly-meta,
-  body.device-tablet.style-antique .clock-meta,
-  body.device-tablet.style-antique .kl-sub {{
-    color: #222222 !important;
-  }}
-  body.device-tablet.style-antique .wx-forecast,
-  body.device-tablet.style-antique .astro-grid {{
-    border-color: #808080 !important;
-  }}
-  body.device-tablet.style-antique .w-hourly svg path,
-  body.device-tablet.style-antique .w-hourly svg polyline {{
-    stroke: #000080 !important;
-  }}
-  body.device-tablet.style-antique .w-hourly svg circle {{
-    fill: #008080 !important;
-    stroke: #000000 !important;
-  }}
-  body.device-tablet.style-antique .w-hourly svg text {{
-    fill: #000000 !important;
-  }}
-  body.device-tablet.style-antique .wx-day-precip {{
-    color: #000080 !important;
-  }}
   body.device-tablet.style-mcm.theme-light .card-sb-top.card-bg-solid {{
     background: #EAE2D3 !important;
     box-shadow: none !important;
@@ -7493,6 +7359,229 @@ async def build_dashboard_html(
     body.device-tablet .card-has-accent.card-tint-tinted:not(.card-custom-text) {{
       color: contrast-color(rgb(var(--w-surface-rgb, 15, 23, 42)));
     }}
+  }}
+
+  /* --- Antique OS Theme Preset (Classic 1998 Beveled Windows & Taskbar) --- */
+  /* Placed last in stylesheet so Win98 chrome cleanly overrides glass/tint/auto-light rules */
+  body.device-tablet.style-antique {{
+    background: #008080 !important;
+    color: #000000 !important;
+    font-family: "Tahoma", "MS Sans Serif", "Segoe UI", Geneva, sans-serif;
+    letter-spacing: 0;
+  }}
+  body.device-tablet.style-antique .card,
+  body.device-tablet.style-antique .card.card-has-accent,
+  body.device-tablet.style-antique .card.card-tint-tinted,
+  body.device-tablet.style-antique .card.card-auto-light {{
+    border-radius: 0 !important;
+    color: #000000 !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-solid,
+  body.device-tablet.style-antique .card.card-bg-glass,
+  body.device-tablet.style-antique .card.card-bg-scrim,
+  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted,
+  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted.card-bg-glass,
+  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted.card-bg-solid {{
+    background: #c0c0c0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 2px solid !important;
+    border-color: #ffffff #404040 #404040 #ffffff !important;
+    box-shadow:
+      inset 1px 1px 0 #dfdfdf,
+      inset -1px -1px 0 #808080,
+      3px 3px 0 rgba(0, 0, 0, 0.35) !important;
+  }}
+  body.device-tablet.style-antique .card .card-title,
+  body.device-tablet.style-antique .card.card-has-accent .card-title,
+  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted .card-title {{
+    background: linear-gradient(90deg, #000080 0%, #1084d0 100%) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 0.84em !important;
+    letter-spacing: 0.02em !important;
+    text-transform: none !important;
+    padding: 4px 8px !important;
+    margin: -10px -12px 10px -12px !important;
+    border-bottom: none !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+  }}
+  body.device-tablet.style-antique .card .card-title::after {{
+    content: "_  □  ×";
+    font-family: "Courier New", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0;
+    background: #c0c0c0;
+    color: #000000;
+    padding: 1px 5px;
+    border: 1.5px solid;
+    border-color: #ffffff #404040 #404040 #ffffff;
+    line-height: 1.1;
+    flex-shrink: 0;
+  }}
+  /* Classic 98 Taskbar Status Bar */
+  body.device-tablet.style-antique .card.card-sb-top,
+  body.device-tablet.style-antique .card.card-sb-bottom,
+  body.device-tablet.style-antique .card.card-sb-pill,
+  body.device-tablet.style-antique .card.card-sb-top.card-tint-tinted,
+  body.device-tablet.style-antique .card.card-sb-bottom.card-tint-tinted,
+  body.device-tablet.style-antique .card.card-sb-pill.card-tint-tinted {{
+    background: #c0c0c0 !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #ffffff #404040 #404040 #ffffff !important;
+    box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
+    padding: 3px 10px !important;
+  }}
+  body.device-tablet.style-antique .card.card-sb-top .w-sb,
+  body.device-tablet.style-antique .card.card-sb-bottom .w-sb,
+  body.device-tablet.style-antique .card.card-sb-pill .w-sb {{
+    color: #000000 !important;
+    font-size: 14px !important;
+    font-weight: 700;
+  }}
+  body.device-tablet.style-antique .sb-page {{
+    background: #c0c0c0;
+    padding: 2px 10px;
+    border: 2px solid;
+    border-color: #ffffff #404040 #404040 #ffffff;
+    box-shadow: inset 1px 1px 0 #dfdfdf;
+  }}
+  body.device-tablet.style-antique .sb-upd,
+  body.device-tablet.style-antique .sb-time {{
+    background: #c0c0c0;
+    color: #000000 !important;
+    opacity: 1 !important;
+    padding: 2px 8px;
+    border: 1.5px solid;
+    border-color: #808080 #ffffff #ffffff #808080;
+  }}
+  /* Sunken Inset Data Panels */
+  body.device-tablet.style-antique .tz-chip,
+  body.device-tablet.style-antique .up-chip,
+  body.device-tablet.style-antique .cd-badge {{
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #808080 #ffffff #ffffff #808080 !important;
+    box-shadow: inset 1px 1px 0 #404040 !important;
+  }}
+  body.device-tablet.style-antique .up-ms {{
+    color: #006400 !important;
+    font-weight: 700;
+  }}
+  body.device-tablet.style-antique .wd-track {{
+    background: #ffffff !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #808080 #ffffff #ffffff #808080 !important;
+  }}
+  body.device-tablet.style-antique .wd-fill {{
+    background: repeating-linear-gradient(90deg, #000080 0 10px, #ffffff 10px 12px) !important;
+  }}
+  /* Quick Controls, Clere Arcade & Smart Home Raised 3D Buttons */
+  body.device-tablet.style-antique .kl-btn,
+  body.device-tablet.style-antique .kg-tile,
+  body.device-tablet.style-antique .ha-tile {{
+    background: #c0c0c0 !important;
+    color: #000000 !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #ffffff #404040 #404040 #ffffff !important;
+    box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
+  }}
+  body.device-tablet.style-antique .kl-btn:active,
+  body.device-tablet.style-antique .kg-tile:active,
+  body.device-tablet.style-antique .ha-tile:active {{
+    border-color: #404040 #ffffff #ffffff #404040 !important;
+    box-shadow: inset 1px 1px 0 #808080 !important;
+    transform: none !important;
+  }}
+  body.device-tablet.style-antique .kl-ico {{
+    background: #000080 !important;
+    color: #ffffff !important;
+    border-radius: 0 !important;
+    border: 1.5px solid;
+    border-color: #808080 #ffffff #ffffff #808080;
+  }}
+  body.device-tablet.style-antique .kl-lbl,
+  body.device-tablet.style-antique .kl-chev {{
+    color: #000000 !important;
+  }}
+  body.device-tablet.style-antique .kg-play-pill {{
+    background: #c0c0c0 !important;
+    color: #000000 !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #ffffff #404040 #404040 #ffffff !important;
+    font-weight: 700 !important;
+  }}
+  body.device-tablet.style-antique .ha-tile-on {{
+    background: #000080 !important;
+    color: #ffffff !important;
+  }}
+  /* Calendar, Stocks & High-Contrast Text Overrides */
+  body.device-tablet.style-antique .mc-today,
+  body.device-tablet.style-antique .card-has-accent .mc-today {{
+    background: #000080 !important;
+    color: #ffffff !important;
+    border-radius: 0 !important;
+    font-weight: 800 !important;
+  }}
+  body.device-tablet.style-antique .stk-up {{
+    color: #006400 !important;
+    font-weight: 800 !important;
+  }}
+  body.device-tablet.style-antique .stk-down {{
+    color: #a80000 !important;
+    font-weight: 800 !important;
+  }}
+  body.device-tablet.style-antique .wx-loc,
+  body.device-tablet.style-antique .wx-sub,
+  body.device-tablet.style-antique .astro-sub,
+  body.device-tablet.style-antique .astro-grid .k,
+  body.device-tablet.style-antique .hourly-meta,
+  body.device-tablet.style-antique .clock-meta,
+  body.device-tablet.style-antique .clock-subdate,
+  body.device-tablet.style-antique .cd-date,
+  body.device-tablet.style-antique .kl-sub,
+  body.device-tablet.style-antique .feed-summ {{
+    color: #222222 !important;
+  }}
+  body.device-tablet.style-antique .astro-moon-name,
+  body.device-tablet.style-antique .astro-grid strong,
+  body.device-tablet.style-antique .clock-date,
+  body.device-tablet.style-antique .clock-time,
+  body.device-tablet.style-antique .quote-text,
+  body.device-tablet.style-antique .quote-author {{
+    color: #000000 !important;
+  }}
+  body.device-tablet.style-antique .wx-forecast,
+  body.device-tablet.style-antique .astro-grid {{
+    border-color: #808080 !important;
+  }}
+  body.device-tablet.style-antique .w-hourly svg path,
+  body.device-tablet.style-antique .w-hourly svg polyline {{
+    stroke: #000080 !important;
+  }}
+  body.device-tablet.style-antique .w-hourly svg circle {{
+    fill: #008080 !important;
+    stroke: #000000 !important;
+  }}
+  body.device-tablet.style-antique .w-hourly svg text {{
+    fill: #000000 !important;
+  }}
+  body.device-tablet.style-antique .wx-day-precip {{
+    color: #000080 !important;
+  }}
+  body.device-tablet.style-antique .wx-icon svg,
+  body.device-tablet.style-antique .wx-day-icon svg {{
+    color: #000080 !important;
+    filter: none !important;
   }}
 </style>
 </head>
