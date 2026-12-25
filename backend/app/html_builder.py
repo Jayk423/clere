@@ -7361,27 +7361,22 @@ async def build_dashboard_html(
     }}
   }}
 
-  /* --- Antique OS Theme Preset (Classic 1998 Beveled Windows & Taskbar) --- */
-  /* Placed last in stylesheet so Win98 chrome cleanly overrides glass/tint/auto-light rules */
+  /* --- Antique OS Theme Preset (4 Surface Eras: 98 Solid, Aero Glass, Win10 Acrylic, Desktop Gadget) --- */
+  /* Placed last in stylesheet so Antique OS cleanly overrides default glass/tint/auto-light rules */
   body.device-tablet.style-antique {{
     background: #008080 !important;
     color: #000000 !important;
     font-family: "Tahoma", "MS Sans Serif", "Segoe UI", Geneva, sans-serif;
     letter-spacing: 0;
   }}
-  body.device-tablet.style-antique .card,
-  body.device-tablet.style-antique .card.card-has-accent,
-  body.device-tablet.style-antique .card.card-tint-tinted,
-  body.device-tablet.style-antique .card.card-auto-light {{
+
+  /* ===== 1. 98 SOLID (.card-bg-solid) — Classic 1998 Beveled Windows ===== */
+  body.device-tablet.style-antique .card.card-bg-solid,
+  body.device-tablet.style-antique .card.card-bg-solid.card-has-accent,
+  body.device-tablet.style-antique .card.card-bg-solid.card-tint-tinted,
+  body.device-tablet.style-antique .card.card-bg-solid.card-auto-light {{
     border-radius: 0 !important;
     color: #000000 !important;
-  }}
-  body.device-tablet.style-antique .card.card-bg-solid,
-  body.device-tablet.style-antique .card.card-bg-glass,
-  body.device-tablet.style-antique .card.card-bg-scrim,
-  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted,
-  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted.card-bg-glass,
-  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted.card-bg-solid {{
     background: #c0c0c0 !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -7392,9 +7387,7 @@ async def build_dashboard_html(
       inset -1px -1px 0 #808080,
       3px 3px 0 rgba(0, 0, 0, 0.35) !important;
   }}
-  body.device-tablet.style-antique .card .card-title,
-  body.device-tablet.style-antique .card.card-has-accent .card-title,
-  body.device-tablet.style-antique .card.card-has-accent.card-tint-tinted .card-title {{
+  body.device-tablet.style-antique .card.card-bg-solid .card-title {{
     background: linear-gradient(90deg, #000080 0%, #1084d0 100%) !important;
     color: #ffffff !important;
     font-weight: 700 !important;
@@ -7408,7 +7401,10 @@ async def build_dashboard_html(
     align-items: center;
     justify-content: space-between;
   }}
-  body.device-tablet.style-antique .card .card-title::after {{
+  body.device-tablet.style-antique .card.card-bg-solid.card-has-accent .card-title {{
+    background: linear-gradient(90deg, color-mix(in srgb, var(--w-accent) 42%, #000000) 0%, color-mix(in srgb, var(--w-accent) 62%, #000000) 100%) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-solid .card-title::after {{
     content: "_  □  ×";
     font-family: "Courier New", monospace;
     font-size: 11px;
@@ -7422,13 +7418,136 @@ async def build_dashboard_html(
     line-height: 1.1;
     flex-shrink: 0;
   }}
-  /* Classic 98 Taskbar Status Bar */
-  body.device-tablet.style-antique .card.card-sb-top,
-  body.device-tablet.style-antique .card.card-sb-bottom,
-  body.device-tablet.style-antique .card.card-sb-pill,
-  body.device-tablet.style-antique .card.card-sb-top.card-tint-tinted,
-  body.device-tablet.style-antique .card.card-sb-bottom.card-tint-tinted,
-  body.device-tablet.style-antique .card.card-sb-pill.card-tint-tinted {{
+
+  /* ===== 2. AERO GLASS (.card-bg-glass) — Vista / Windows 7 Glossy Aero ===== */
+  body.device-tablet.style-antique .card.card-bg-glass,
+  body.device-tablet.style-antique .card.card-bg-glass.card-has-accent,
+  body.device-tablet.style-antique .card.card-bg-glass.card-tint-tinted,
+  body.device-tablet.style-antique .card.card-bg-glass.card-auto-light {{
+    font-family: "Segoe UI", "Tahoma", -apple-system, sans-serif;
+    border-radius: 9px !important;
+    color: #0f172a !important;
+    background:
+      linear-gradient(135deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.14) 36%, rgba(186, 224, 252, 0.36) 52%, rgba(255, 255, 255, 0.30) 100%),
+      rgba(224, 240, 254, 0.72) !important;
+    backdrop-filter: blur(18px) saturate(165%) brightness(1.06) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(165%) brightness(1.06) !important;
+    border: 1px solid rgba(15, 23, 42, 0.48) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      inset 0 0 0 2px rgba(255, 255, 255, 0.42),
+      0 10px 28px rgba(0, 0, 0, 0.38) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass.card-has-accent {{
+    background:
+      linear-gradient(135deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.16) 36%, rgba(var(--w-accent-rgb, 56, 189, 248), 0.26) 55%, rgba(255, 255, 255, 0.34) 100%),
+      rgba(232, 242, 252, 0.76) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass .card-title {{
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(186, 224, 252, 0.34) 50%, rgba(125, 190, 242, 0.38) 51%, rgba(210, 236, 255, 0.45) 100%) !important;
+    color: #0b1628 !important;
+    text-shadow: 0 0 8px rgba(255, 255, 255, 0.95), 0 0 3px rgba(255, 255, 255, 0.95);
+    font-weight: 700 !important;
+    font-size: 0.85em !important;
+    text-transform: none !important;
+    letter-spacing: 0.01em !important;
+    padding: 5px 10px !important;
+    margin: -10px -12px 10px -12px !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.22) !important;
+    border-radius: 7px 7px 0 0;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass.card-has-accent .card-title {{
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(var(--w-accent-rgb, 56, 189, 248), 0.30) 50%, rgba(var(--w-accent-rgb, 56, 189, 248), 0.44) 51%, rgba(255, 255, 255, 0.42) 100%) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass .card-title::after {{
+    content: "×";
+    font-family: "Segoe UI", sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
+    background: linear-gradient(180deg, #f0958a 0%, #d94c3d 48%, #b92b1d 52%, #d65545 100%);
+    padding: 0 11px;
+    border-radius: 0 4px 4px 4px;
+    border: 1px solid rgba(90, 15, 10, 0.72);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 0 5px rgba(217, 76, 61, 0.45);
+    line-height: 1.4;
+    flex-shrink: 0;
+  }}
+
+  /* ===== 3. WIN 10 ACRYLIC (.card-bg-scrim) — Flat Dark Frosted Fluent ===== */
+  body.device-tablet.style-antique .card.card-bg-scrim,
+  body.device-tablet.style-antique .card.card-bg-scrim.card-has-accent,
+  body.device-tablet.style-antique .card.card-bg-scrim.card-tint-tinted,
+  body.device-tablet.style-antique .card.card-bg-scrim.card-auto-light {{
+    font-family: "Segoe UI", -apple-system, sans-serif;
+    border-radius: 0 !important;
+    color: #f8fafc !important;
+    background: rgba(18, 22, 30, 0.80) !important;
+    backdrop-filter: blur(24px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim.card-has-accent {{
+    border-color: rgba(var(--w-accent-rgb, 56, 189, 248), 0.78) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .card-title {{
+    background: rgba(255, 255, 255, 0.04) !important;
+    color: #f8fafc !important;
+    font-weight: 600 !important;
+    font-size: 0.82em !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.08em !important;
+    padding: 5px 10px !important;
+    margin: -10px -12px 10px -12px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim.card-has-accent .card-title {{
+    border-bottom-color: rgba(var(--w-accent-rgb, 56, 189, 248), 0.65) !important;
+    color: #ffffff !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .card-title::after {{
+    content: "─   □   ✕";
+    font-family: "Segoe UI", sans-serif;
+    font-size: 10px;
+    font-weight: 400;
+    color: rgba(248, 250, 252, 0.72);
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }}
+
+  /* ===== 4. DESKTOP GADGET (.card-bg-transparent) — Floating Chrome-Free ===== */
+  body.device-tablet.style-antique .card.card-bg-transparent,
+  body.device-tablet.style-antique .card.card-bg-transparent.card-has-accent,
+  body.device-tablet.style-antique .card.card-bg-transparent.card-tint-tinted {{
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #ffffff !important;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  }}
+  body.device-tablet.style-antique .card.card-bg-transparent .card-title {{
+    background: transparent !important;
+    color: rgba(255, 255, 255, 0.90) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.28) !important;
+    padding: 0 0 4px 0 !important;
+    margin: 0 0 8px 0 !important;
+  }}
+
+  /* ===== TASKBAR STATUS BAR (Adapts to its Surface Era) ===== */
+  /* 98 Solid Taskbar */
+  body.device-tablet.style-antique .card.card-sb-top.card-bg-solid,
+  body.device-tablet.style-antique .card.card-sb-bottom.card-bg-solid,
+  body.device-tablet.style-antique .card.card-sb-pill.card-bg-solid {{
     background: #c0c0c0 !important;
     border-radius: 0 !important;
     border: 2px solid !important;
@@ -7436,22 +7555,20 @@ async def build_dashboard_html(
     box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
     padding: 3px 10px !important;
   }}
-  body.device-tablet.style-antique .card.card-sb-top .w-sb,
-  body.device-tablet.style-antique .card.card-sb-bottom .w-sb,
-  body.device-tablet.style-antique .card.card-sb-pill .w-sb {{
+  body.device-tablet.style-antique .card.card-bg-solid .w-sb {{
     color: #000000 !important;
     font-size: 14px !important;
     font-weight: 700;
   }}
-  body.device-tablet.style-antique .sb-page {{
+  body.device-tablet.style-antique .card.card-bg-solid .sb-page {{
     background: #c0c0c0;
     padding: 2px 10px;
     border: 2px solid;
     border-color: #ffffff #404040 #404040 #ffffff;
     box-shadow: inset 1px 1px 0 #dfdfdf;
   }}
-  body.device-tablet.style-antique .sb-upd,
-  body.device-tablet.style-antique .sb-time {{
+  body.device-tablet.style-antique .card.card-bg-solid .sb-upd,
+  body.device-tablet.style-antique .card.card-bg-solid .sb-time {{
     background: #c0c0c0;
     color: #000000 !important;
     opacity: 1 !important;
@@ -7459,10 +7576,44 @@ async def build_dashboard_html(
     border: 1.5px solid;
     border-color: #808080 #ffffff #ffffff #808080;
   }}
-  /* Sunken Inset Data Panels */
-  body.device-tablet.style-antique .tz-chip,
-  body.device-tablet.style-antique .up-chip,
-  body.device-tablet.style-antique .cd-badge {{
+  /* Aero Glass Taskbar */
+  body.device-tablet.style-antique .card.card-sb-top.card-bg-glass,
+  body.device-tablet.style-antique .card.card-sb-bottom.card-bg-glass,
+  body.device-tablet.style-antique .card.card-sb-pill.card-bg-glass {{
+    background: linear-gradient(180deg, rgba(40, 78, 118, 0.72) 0%, rgba(16, 36, 60, 0.82) 50%, rgba(10, 24, 42, 0.88) 51%, rgba(28, 60, 96, 0.78) 100%) !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.45) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+    padding: 5px 18px !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass .w-sb {{
+    color: #ffffff !important;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    font-size: 16px !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass .w-sb svg {{
+    color: #ffffff !important;
+    opacity: 0.92;
+  }}
+  /* Win 10 Acrylic Taskbar */
+  body.device-tablet.style-antique .card.card-sb-top.card-bg-scrim,
+  body.device-tablet.style-antique .card.card-sb-bottom.card-bg-scrim,
+  body.device-tablet.style-antique .card.card-sb-pill.card-bg-scrim {{
+    background: rgba(14, 18, 26, 0.88) !important;
+    border-radius: 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+    padding: 4px 16px !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .w-sb {{
+    color: #f8fafc !important;
+    font-size: 15px !important;
+  }}
+
+  /* ===== INNER WIDGETS FOR LIGHT ANTIQUE ERAS (98 Solid & Aero Glass) ===== */
+  body.device-tablet.style-antique .card.card-bg-solid .tz-chip,
+  body.device-tablet.style-antique .card.card-bg-solid .up-chip,
+  body.device-tablet.style-antique .card.card-bg-solid .cd-badge {{
     background: #ffffff !important;
     color: #000000 !important;
     border-radius: 0 !important;
@@ -7470,23 +7621,41 @@ async def build_dashboard_html(
     border-color: #808080 #ffffff #ffffff #808080 !important;
     box-shadow: inset 1px 1px 0 #404040 !important;
   }}
-  body.device-tablet.style-antique .up-ms {{
+  body.device-tablet.style-antique .card.card-bg-glass .tz-chip,
+  body.device-tablet.style-antique .card.card-bg-glass .up-chip,
+  body.device-tablet.style-antique .card.card-bg-glass .cd-badge {{
+    background: rgba(255, 255, 255, 0.78) !important;
+    color: #0f172a !important;
+    border-radius: 6px !important;
+    border: 1px solid rgba(15, 23, 42, 0.22) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-solid .up-ms,
+  body.device-tablet.style-antique .card.card-bg-glass .up-ms {{
     color: #006400 !important;
     font-weight: 700;
   }}
-  body.device-tablet.style-antique .wd-track {{
+  body.device-tablet.style-antique .card.card-bg-solid .wd-track {{
     background: #ffffff !important;
     border-radius: 0 !important;
     border: 2px solid !important;
     border-color: #808080 #ffffff #ffffff #808080 !important;
   }}
-  body.device-tablet.style-antique .wd-fill {{
+  body.device-tablet.style-antique .card.card-bg-solid .wd-fill {{
     background: repeating-linear-gradient(90deg, #000080 0 10px, #ffffff 10px 12px) !important;
   }}
-  /* Quick Controls, Clere Arcade & Smart Home Raised 3D Buttons */
-  body.device-tablet.style-antique .kl-btn,
-  body.device-tablet.style-antique .kg-tile,
-  body.device-tablet.style-antique .ha-tile {{
+  body.device-tablet.style-antique .card.card-bg-glass .wd-track {{
+    background: rgba(255, 255, 255, 0.72) !important;
+    border: 1px solid rgba(15, 23, 42, 0.28) !important;
+    border-radius: 4px !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass .wd-fill {{
+    background: linear-gradient(180deg, #6ae36a 0%, #2eb82e 50%, #1c991c 51%, #38cc38 100%) !important;
+  }}
+  /* Raised 98 Buttons & Glossy Aero Tiles */
+  body.device-tablet.style-antique .card.card-bg-solid .kl-btn,
+  body.device-tablet.style-antique .card.card-bg-solid .kg-tile,
+  body.device-tablet.style-antique .card.card-bg-solid .ha-tile {{
     background: #c0c0c0 !important;
     color: #000000 !important;
     border-radius: 0 !important;
@@ -7494,25 +7663,21 @@ async def build_dashboard_html(
     border-color: #ffffff #404040 #404040 #ffffff !important;
     box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
   }}
-  body.device-tablet.style-antique .kl-btn:active,
-  body.device-tablet.style-antique .kg-tile:active,
-  body.device-tablet.style-antique .ha-tile:active {{
+  body.device-tablet.style-antique .card.card-bg-solid .kl-btn:active,
+  body.device-tablet.style-antique .card.card-bg-solid .kg-tile:active,
+  body.device-tablet.style-antique .card.card-bg-solid .ha-tile:active {{
     border-color: #404040 #ffffff #ffffff #404040 !important;
     box-shadow: inset 1px 1px 0 #808080 !important;
     transform: none !important;
   }}
-  body.device-tablet.style-antique .kl-ico {{
+  body.device-tablet.style-antique .card.card-bg-solid .kl-ico {{
     background: #000080 !important;
     color: #ffffff !important;
     border-radius: 0 !important;
     border: 1.5px solid;
     border-color: #808080 #ffffff #ffffff #808080;
   }}
-  body.device-tablet.style-antique .kl-lbl,
-  body.device-tablet.style-antique .kl-chev {{
-    color: #000000 !important;
-  }}
-  body.device-tablet.style-antique .kg-play-pill {{
+  body.device-tablet.style-antique .card.card-bg-solid .kg-play-pill {{
     background: #c0c0c0 !important;
     color: #000000 !important;
     border-radius: 0 !important;
@@ -7520,66 +7685,184 @@ async def build_dashboard_html(
     border-color: #ffffff #404040 #404040 #ffffff !important;
     font-weight: 700 !important;
   }}
-  body.device-tablet.style-antique .ha-tile-on {{
+  body.device-tablet.style-antique .card.card-bg-glass .kl-btn,
+  body.device-tablet.style-antique .card.card-bg-glass .kg-tile,
+  body.device-tablet.style-antique .card.card-bg-glass .ha-tile {{
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(235, 244, 252, 0.78) 50%, rgba(215, 232, 248, 0.82) 51%, rgba(240, 248, 255, 0.88) 100%) !important;
+    color: #0f172a !important;
+    border-radius: 6px !important;
+    border: 1px solid rgba(15, 23, 42, 0.24) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(0, 0, 0, 0.10) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass .kl-ico {{
+    background: linear-gradient(180deg, #60a5fa 0%, #2563eb 50%, #1d4ed8 51%, #3b82f6 100%) !important;
+    color: #ffffff !important;
+    border-radius: 5px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }}
+  body.device-tablet.style-antique .card.card-bg-glass .kg-play-pill {{
+    background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 50%, #bfdbfe 51%, #eff6ff 100%) !important;
+    color: #0f172a !important;
+    border: 1px solid rgba(29, 78, 216, 0.45) !important;
+    border-radius: 4px !important;
+    font-weight: 700 !important;
+  }}
+  /* Win 10 Acrylic Flat Dark Tiles */
+  body.device-tablet.style-antique .card.card-bg-scrim .kl-btn,
+  body.device-tablet.style-antique .card.card-bg-scrim .kg-tile,
+  body.device-tablet.style-antique .card.card-bg-scrim .ha-tile {{
+    background: rgba(255, 255, 255, 0.07) !important;
+    color: #f8fafc !important;
+    border-radius: 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: none !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .kl-ico {{
+    border-radius: 0 !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .tz-chip,
+  body.device-tablet.style-antique .card.card-bg-scrim .up-chip,
+  body.device-tablet.style-antique .card.card-bg-scrim .cd-badge {{
+    background: rgba(255, 255, 255, 0.06) !important;
+    color: #f8fafc !important;
+    border-radius: 0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .kl-sub,
+  body.device-tablet.style-antique .card.card-bg-scrim .wx-loc,
+  body.device-tablet.style-antique .card.card-bg-scrim .wx-sub,
+  body.device-tablet.style-antique .card.card-bg-scrim .astro-sub,
+  body.device-tablet.style-antique .card.card-bg-scrim .astro-grid .k,
+  body.device-tablet.style-antique .card.card-bg-scrim .cd-date {{
+    color: rgba(226, 232, 240, 0.78) !important;
+  }}
+  /* Dark Eras (Win 10 Acrylic & Desktop Gadget): Crisp Light Charts & Floating Tiles */
+  body.device-tablet.style-antique .card.card-bg-scrim .hourly-meta,
+  body.device-tablet.style-antique .card.card-bg-transparent .hourly-meta {{
+    color: #f8fafc !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .w-hourly svg text,
+  body.device-tablet.style-antique .card.card-bg-transparent .w-hourly svg text {{
+    fill: #f8fafc !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .w-hourly svg line,
+  body.device-tablet.style-antique .card.card-bg-transparent .w-hourly svg line {{
+    stroke: rgba(255, 255, 255, 0.24) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-scrim .w-hourly svg path,
+  body.device-tablet.style-antique .card.card-bg-scrim .w-hourly svg polyline,
+  body.device-tablet.style-antique .card.card-bg-transparent .w-hourly svg path,
+  body.device-tablet.style-antique .card.card-bg-transparent .w-hourly svg polyline {{
+    stroke: #38bdf8 !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-transparent .kl-btn,
+  body.device-tablet.style-antique .card.card-bg-transparent .kg-tile,
+  body.device-tablet.style-antique .card.card-bg-transparent .ha-tile {{
+    background: rgba(15, 23, 42, 0.48) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-transparent .kl-lbl,
+  body.device-tablet.style-antique .card.card-bg-transparent .kl-chev {{
+    color: #ffffff !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-transparent .kl-sub {{
+    color: rgba(226, 232, 240, 0.88) !important;
+  }}
+  /* Shared High-Contrast Typography & Charts for Light Eras (Solid + Aero Glass) */
+  body.device-tablet.style-antique .card.card-bg-solid .kl-lbl,
+  body.device-tablet.style-antique .card.card-bg-solid .kl-chev,
+  body.device-tablet.style-antique .card.card-bg-glass .kl-lbl,
+  body.device-tablet.style-antique .card.card-bg-glass .kl-chev {{
+    color: #000000 !important;
+  }}
+  body.device-tablet.style-antique .card.card-bg-solid .ha-tile-on,
+  body.device-tablet.style-antique .card.card-bg-glass .ha-tile-on {{
     background: #000080 !important;
     color: #ffffff !important;
   }}
-  /* Calendar, Stocks & High-Contrast Text Overrides */
-  body.device-tablet.style-antique .mc-today,
-  body.device-tablet.style-antique .card-has-accent .mc-today {{
+  body.device-tablet.style-antique .card.card-bg-solid .mc-today,
+  body.device-tablet.style-antique .card.card-bg-glass .mc-today {{
     background: #000080 !important;
     color: #ffffff !important;
     border-radius: 0 !important;
     font-weight: 800 !important;
   }}
-  body.device-tablet.style-antique .stk-up {{
+  body.device-tablet.style-antique .card.card-bg-solid .stk-up,
+  body.device-tablet.style-antique .card.card-bg-glass .stk-up {{
     color: #006400 !important;
     font-weight: 800 !important;
   }}
-  body.device-tablet.style-antique .stk-down {{
+  body.device-tablet.style-antique .card.card-bg-solid .stk-down,
+  body.device-tablet.style-antique .card.card-bg-glass .stk-down {{
     color: #a80000 !important;
     font-weight: 800 !important;
   }}
-  body.device-tablet.style-antique .wx-loc,
-  body.device-tablet.style-antique .wx-sub,
-  body.device-tablet.style-antique .astro-sub,
-  body.device-tablet.style-antique .astro-grid .k,
-  body.device-tablet.style-antique .hourly-meta,
-  body.device-tablet.style-antique .clock-meta,
-  body.device-tablet.style-antique .clock-subdate,
-  body.device-tablet.style-antique .cd-date,
-  body.device-tablet.style-antique .kl-sub,
-  body.device-tablet.style-antique .feed-summ {{
-    color: #222222 !important;
+  body.device-tablet.style-antique .card.card-bg-solid .wx-loc,
+  body.device-tablet.style-antique .card.card-bg-solid .wx-sub,
+  body.device-tablet.style-antique .card.card-bg-solid .astro-sub,
+  body.device-tablet.style-antique .card.card-bg-solid .astro-grid .k,
+  body.device-tablet.style-antique .card.card-bg-solid .hourly-meta,
+  body.device-tablet.style-antique .card.card-bg-solid .clock-meta,
+  body.device-tablet.style-antique .card.card-bg-solid .clock-subdate,
+  body.device-tablet.style-antique .card.card-bg-solid .cd-date,
+  body.device-tablet.style-antique .card.card-bg-solid .kl-sub,
+  body.device-tablet.style-antique .card.card-bg-solid .feed-summ,
+  body.device-tablet.style-antique .card.card-bg-glass .wx-loc,
+  body.device-tablet.style-antique .card.card-bg-glass .wx-sub,
+  body.device-tablet.style-antique .card.card-bg-glass .astro-sub,
+  body.device-tablet.style-antique .card.card-bg-glass .astro-grid .k,
+  body.device-tablet.style-antique .card.card-bg-glass .hourly-meta,
+  body.device-tablet.style-antique .card.card-bg-glass .clock-meta,
+  body.device-tablet.style-antique .card.card-bg-glass .clock-subdate,
+  body.device-tablet.style-antique .card.card-bg-glass .cd-date,
+  body.device-tablet.style-antique .card.card-bg-glass .kl-sub,
+  body.device-tablet.style-antique .card.card-bg-glass .feed-summ {{
+    color: #1e293b !important;
   }}
-  body.device-tablet.style-antique .astro-moon-name,
-  body.device-tablet.style-antique .astro-grid strong,
-  body.device-tablet.style-antique .clock-date,
-  body.device-tablet.style-antique .clock-time,
-  body.device-tablet.style-antique .quote-text,
-  body.device-tablet.style-antique .quote-author {{
+  body.device-tablet.style-antique .card.card-bg-solid .astro-moon-name,
+  body.device-tablet.style-antique .card.card-bg-solid .astro-grid strong,
+  body.device-tablet.style-antique .card.card-bg-solid .clock-date,
+  body.device-tablet.style-antique .card.card-bg-solid .clock-time,
+  body.device-tablet.style-antique .card.card-bg-solid .quote-text,
+  body.device-tablet.style-antique .card.card-bg-solid .quote-author,
+  body.device-tablet.style-antique .card.card-bg-glass .astro-moon-name,
+  body.device-tablet.style-antique .card.card-bg-glass .astro-grid strong,
+  body.device-tablet.style-antique .card.card-bg-glass .clock-date,
+  body.device-tablet.style-antique .card.card-bg-glass .clock-time,
+  body.device-tablet.style-antique .card.card-bg-glass .quote-text,
+  body.device-tablet.style-antique .card.card-bg-glass .quote-author {{
     color: #000000 !important;
   }}
-  body.device-tablet.style-antique .wx-forecast,
-  body.device-tablet.style-antique .astro-grid {{
-    border-color: #808080 !important;
+  body.device-tablet.style-antique .card.card-bg-solid .wx-forecast,
+  body.device-tablet.style-antique .card.card-bg-solid .astro-grid,
+  body.device-tablet.style-antique .card.card-bg-glass .wx-forecast,
+  body.device-tablet.style-antique .card.card-bg-glass .astro-grid {{
+    border-color: rgba(15, 23, 42, 0.28) !important;
   }}
-  body.device-tablet.style-antique .w-hourly svg path,
-  body.device-tablet.style-antique .w-hourly svg polyline {{
+  body.device-tablet.style-antique .card.card-bg-solid .w-hourly svg path,
+  body.device-tablet.style-antique .card.card-bg-solid .w-hourly svg polyline,
+  body.device-tablet.style-antique .card.card-bg-glass .w-hourly svg path,
+  body.device-tablet.style-antique .card.card-bg-glass .w-hourly svg polyline {{
     stroke: #000080 !important;
   }}
-  body.device-tablet.style-antique .w-hourly svg circle {{
+  body.device-tablet.style-antique .card.card-bg-solid .w-hourly svg circle,
+  body.device-tablet.style-antique .card.card-bg-glass .w-hourly svg circle {{
     fill: #008080 !important;
     stroke: #000000 !important;
   }}
-  body.device-tablet.style-antique .w-hourly svg text {{
+  body.device-tablet.style-antique .card.card-bg-solid .w-hourly svg text,
+  body.device-tablet.style-antique .card.card-bg-glass .w-hourly svg text {{
     fill: #000000 !important;
   }}
-  body.device-tablet.style-antique .wx-day-precip {{
+  body.device-tablet.style-antique .card.card-bg-solid .wx-day-precip,
+  body.device-tablet.style-antique .card.card-bg-glass .wx-day-precip {{
     color: #000080 !important;
   }}
-  body.device-tablet.style-antique .wx-icon svg,
-  body.device-tablet.style-antique .wx-day-icon svg {{
+  body.device-tablet.style-antique .card.card-bg-solid .wx-icon svg,
+  body.device-tablet.style-antique .card.card-bg-solid .wx-day-icon svg,
+  body.device-tablet.style-antique .card.card-bg-glass .wx-icon svg,
+  body.device-tablet.style-antique .card.card-bg-glass .wx-day-icon svg {{
     color: #000080 !important;
     filter: none !important;
   }}

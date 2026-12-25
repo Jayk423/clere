@@ -388,13 +388,23 @@
 
   function buildSurfacePickerHtml(currentBackdrop, deviceKind, dataAttr) {
     const val = currentBackdrop || (deviceKind === "tablet" ? "glass" : "solid");
+    const curPg = typeof activePage === "function" ? activePage() : null;
+    const effTheme = (curPg && curPg.theme) || (config && config.tablet_display && config.tablet_display.theme) || "";
+    const isAntique = deviceKind === "tablet" && effTheme === "antique_os";
     const opts = deviceKind === "tablet"
-      ? [
-          ["glass", "Glass", "Frosted specular glass card"],
-          ["solid", "Solid", "Opaque card surface"],
-          ["scrim", "Soft Veil", "Subtle translucent backdrop behind text"],
-          ["transparent", "Clear", "No card surface (text & icons only)"],
-        ]
+      ? (isAntique
+        ? [
+            ["glass", "Aero Glass", "Vista / 7 glossy translucent glass window with specular sheen"],
+            ["solid", "98 Solid", "Classic 1998 opaque beveled gray window & navy title bar"],
+            ["scrim", "Acrylic", "Win 10 flat dark frosted acrylic window with 1px accent border"],
+            ["transparent", "Gadget", "Chrome-free floating desktop widget"],
+          ]
+        : [
+            ["glass", "Glass", "Frosted specular glass card"],
+            ["solid", "Solid", "Opaque card surface"],
+            ["scrim", "Soft Veil", "Subtle translucent backdrop behind text"],
+            ["transparent", "Clear", "No card surface (text & icons only)"],
+          ])
       : [
           ["solid", "Solid", "Crisp opaque E-Ink card"],
           ["transparent", "Clear", "No card background"],
@@ -2958,7 +2968,7 @@
           <option value="mcm_light" ${curTheme === "mcm_light" ? "selected" : ""}>Mid-Century Light (Parchment)</option>
           <option value="mcm_dark" ${curTheme === "mcm_dark" ? "selected" : ""}>Mid-Century Dark (Walnut)</option>
           <option value="mcm_auto" ${curTheme === "mcm_auto" ? "selected" : ""}>Mid-Century Auto (System)</option>
-          <option value="antique_os" ${curTheme === "antique_os" ? "selected" : ""}>Antique OS (Classic 98)</option>
+          <option value="antique_os" ${curTheme === "antique_os" ? "selected" : ""}>Antique OS</option>
         </select>
       </label>
       <button type="button" class="btn btn-secondary btn-sm" id="pm-theme-all" style="width:100%;justify-content:center;">Apply Theme to All Tablet Pages</button>
