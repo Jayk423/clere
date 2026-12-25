@@ -28,9 +28,9 @@ Drag-and-drop freeform canvas with live device preview, smart snapping, touch-zo
 ![Clere Visual Dashboard Studio](docs/screenshots/studio-dark.png)
 
 ### Tablet & Wall Kiosk Mode
-Full-color interactive wall display with live weather forecasts, solar & air quality telemetry, and tactile smart-home quick controls.
+Full-color interactive wall display with looping ambient video wallpapers, frosted Molten Silica cards, live weather forecasts, solar & air quality telemetry, market sparklines, and tactile smart-home quick controls.
 
-![Clere Tablet Kiosk Mode](docs/screenshots/kiosk-tablet.png)
+![Clere Tablet Kiosk Mode with Moving Wallpaper](docs/screenshots/kiosk-moving-wallpaper.gif)
 
 ---
 
