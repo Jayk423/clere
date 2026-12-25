@@ -282,7 +282,7 @@
           </button>
           <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="ai">
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg>
-            <span>AI (Gemini)</span>
+            <span>AI</span>
           </button>
 
           <div class="dev-nav-group-label" style="margin-top:10px;">Device Settings</div>
@@ -714,37 +714,50 @@
           </fieldset>
         </section>
 
-        <!-- Pane 3c: AI (Gemini) -->
+        <!-- Pane 3c: AI Providers -->
         <section class="dev-pane hidden" data-dev-pane="ai" role="tabpanel">
           <div class="dev-pane-head">
-            <h2>Google Gemini AI (Optional)</h2>
-            <p class="muted">Powers AI Briefing, AI Custom Prompt, Literary Clock, Trivia/Riddles, News TL;DR, and E-Ink Art. Leave blank to keep AI controls disabled.</p>
+            <h2>AI Providers (Optional)</h2>
+            <p class="muted">Powers AI Briefing, AI Custom Prompt, Literary Clock, Trivia/Riddles, News TL;DR, Arcade Games, and E-Ink Art. Supports Google Gemini, Anthropic Claude, OpenAI ChatGPT, or any OpenAI-compatible endpoint (Ollama, OpenRouter, LM Studio).</p>
           </div>
           <fieldset>
-            <legend>API Key &amp; Activation</legend>
+            <legend>Provider &amp; Credentials</legend>
             <label class="checkbox-row">
               <input type="checkbox" id="set-ai-enabled">
-              Enable Gemini AI features
+              Enable AI features
             </label>
             <label>
-              Google AI Studio API Key
+              AI Provider
+              <select id="set-ai-provider">
+                <option value="gemini">Google Gemini</option>
+                <option value="anthropic">Anthropic Claude</option>
+                <option value="openai">OpenAI ChatGPT</option>
+                <option value="openai_compatible">OpenAI-Compatible (Ollama / OpenRouter / Custom)</option>
+              </select>
+            </label>
+            <label id="set-ai-base-url-wrap" class="hidden">
+              Base URL (OpenAI-compatible `/v1`)
+              <input type="url" id="set-ai-base-url" placeholder="http://localhost:11434/v1 or https://openrouter.ai/api/v1">
+            </label>
+            <label>
+              <span id="set-ai-key-label">Google AI Studio API Key</span>
               <input type="password" id="set-ai-key" placeholder="Paste API key from aistudio.google.com/apikey">
             </label>
-            <div class="geo-row" style="justify-content:space-between;align-items:center;">
+            <div class="geo-row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <span id="ai-test-status" class="muted" style="font-size:12px;">Not configured</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai">Test Connection</button>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-ai-models" title="Fetch live model IDs available for your API key">Refresh Models</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-test-ai">Test Connection</button>
+              </div>
             </div>
           </fieldset>
           <fieldset>
             <legend>Models</legend>
             <div class="form-grid">
               <label>
-                Text Model
-                <select id="set-ai-text-model">
-                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Fastest · Default)</option>
-                  <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Balanced)</option>
-                  <option value="gemini-4-neon">Gemini 4 Neon (Frontier)</option>
-                </select>
+                <span class="lbl-help">Text Model<span class="help-tip-slot" data-help="Pick a suggested model or type any custom model ID (e.g. a newly released model). Click Refresh Models above to load live models from your provider." data-help-label="Text Model"></span></span>
+                <input type="text" id="set-ai-text-model" list="ai-text-models-list" placeholder="Pick or type any model ID" autocomplete="off">
+                <datalist id="ai-text-models-list"></datalist>
               </label>
               <label>
                 <span class="lbl-help">Image Model (E-Ink Art)<span class="help-tip-slot" data-help="Paid Tier models generate raster e-ink artwork and automatically fall back to Free-Tier Vector SVG Art if your API key has 0 image quota." data-help-label="Image Model"></span></span>

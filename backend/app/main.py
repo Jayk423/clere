@@ -44,6 +44,7 @@ from .fetchers.games_ai import (
 from .fetchers.gemini_ai import (
     get_ai_status,
     is_ai_configured,
+    list_provider_models,
     summarize_news_article,
     summarize_stock_brief,
     test_gemini_connection,
@@ -1359,8 +1360,16 @@ async def api_ha_entities(q: str = Query(default="", max_length=100)):
 
 
 class AiTestRequest(BaseModel):
+    provider: Optional[str] = None
     api_key: Optional[str] = None
+    base_url: Optional[str] = None
     text_model: Optional[str] = None
+
+
+class AiModelsRequest(BaseModel):
+    provider: Optional[str] = None
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
 
 
 @app.get("/api/ai/status")
@@ -1369,12 +1378,23 @@ async def api_ai_status():
     return get_ai_status(config.ai)
 
 
+@app.post("/api/ai/models")
+async def api_ai_models(body: AiModelsRequest):
+    config = store.load()
+    prov = (body.provider or config.ai.provider or "gemini").strip()
+    key = (body.api_key if body.api_key is not None else (config.ai.api_key or "")).strip()
+    burl = (body.base_url if body.base_url is not None else (config.ai.base_url or "")).strip()
+    return await list_provider_models(prov, key, burl)
+
+
 @app.post("/api/ai/test")
 async def api_ai_test(body: AiTestRequest):
     config = store.load()
+    prov = (body.provider or config.ai.provider or "gemini").strip()
     key = (body.api_key if body.api_key is not None else (config.ai.api_key or "")).strip()
+    burl = (body.base_url if body.base_url is not None else (config.ai.base_url or "")).strip()
     model = (body.text_model or config.ai.text_model or "gemini-3.5-flash-lite").strip()
-    return await test_gemini_connection(key, model)
+    return await test_gemini_connection(key, model, provider=prov, base_url=burl)
 
 
 class AiArtRequest(BaseModel):

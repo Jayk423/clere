@@ -41,7 +41,7 @@ Full-color interactive wall display with looping ambient video wallpapers, frost
 - **20+ Built-In Widgets**:
   - **Time & Weather**: Clocks (Digital, Analog, Swiss, Braun, Split-Flap, LCD, Dot-Matrix, Orbit, Literary), Weather & Hourly Forecast, Sun/Moon/AQI, World Clock, Countdown.
   - **Productivity & Info**: Calendar (iCal) & Mini Calendar, RSS News Feeds (with QR code handoff), Stocks & Crypto Sparklines, To-Dos, Habits, Sports Scoreboard, Uptime Monitor, Quotes, On This Day.
-  - **Smart Home & Media**: Home Assistant Controls & Live Cameras, Philips Hue CLIP v2 Lights & Rooms, Photo/Art Frames, AI Briefing & Custom Prompt Cards (Gemini), Quick Launcher, and Interactive Kiosk Games.
+  - **Smart Home & Media**: Home Assistant Controls & Live Cameras, Philips Hue CLIP v2 Lights & Rooms, Photo/Art Frames, AI Briefing & Custom Prompt Cards (Gemini, Claude, OpenAI, or Ollama/OpenAI-compatible with live model discovery), Quick Launcher, and Interactive Kiosk Games.
 - **Multi-Device Profiles & Custom URLs**: Manage multiple named **E-Ink** and **Tablet / Wall Display** devices from a single Clere instance — each with its own hardware profile, resolution, orientation, theme, page deck, and optional custom URL slug (e.g. `http://<server>:8087/kitchen/` or `/office-eink/`, plus `/<slug>/render.png` and `/<slug>/meta.json`).
 
 ### E-Ink Engine (Kindle Paperwhite 1 Verified + Community Profiles)

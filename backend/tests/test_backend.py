@@ -1341,6 +1341,76 @@ def test_custom_device_url_slugs_validation_and_routing(tmp_path):
             os.environ["DASHBOARD_FRONTEND_DIR"] = orig_fdir
 
 
+def test_multi_provider_ai_routing_and_model_discovery(monkeypatch):
+    import asyncio
+    from app.fetchers import gemini_ai
+    from app.schemas import AIConfig
+
+    assert gemini_ai.detect_ai_provider("claude-sonnet-4-6") == "anthropic"
+    assert gemini_ai.detect_ai_provider("gpt-4.1-mini") == "openai"
+    assert gemini_ai.detect_ai_provider("gemini-3.5-flash-lite") == "gemini"
+    assert gemini_ai.detect_ai_provider("llama3.2", explicit="openai_compatible", base_url="http://localhost:11434/v1") == "openai_compatible"
+
+    # Keyless local Ollama is valid when base_url is configured
+    assert gemini_ai.is_ai_configured(AIConfig(enabled=True, provider="openai_compatible", api_key="", base_url="http://localhost:11434/v1"))
+    assert not gemini_ai.is_ai_configured(AIConfig(enabled=True, provider="anthropic", api_key=""))
+
+    calls = []
+
+    class _DummyResp:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+            self.text = str(payload)
+
+        def json(self):
+            return self._payload
+
+    class _DummyAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            calls.append(("POST", url, headers, json))
+            if "anthropic.com" in url:
+                return _DummyResp({"content": [{"type": "text", "text": "Claude OK"}]})
+            return _DummyResp({"choices": [{"message": {"content": "OpenAI OK"}}]})
+
+        async def get(self, url, headers=None):
+            calls.append(("GET", url, headers, None))
+            if "anthropic.com" in url:
+                return _DummyResp({"data": [{"id": "claude-sonnet-4-6"}, {"id": "claude-haiku-4-5"}]})
+            return _DummyResp({"data": [{"id": "gpt-4.1-mini"}, {"id": "gpt-4o-realtime"}, {"id": "text-embedding-3-small"}]})
+
+    monkeypatch.setattr(gemini_ai.httpx, "AsyncClient", _DummyAsyncClient)
+
+    async def _run():
+        r_claude = await gemini_ai._call_text("sk-ant-test", "claude-sonnet-4-6", "Hi", allow_fallback=False)
+        assert r_claude == "Claude OK"
+        r_openai = await gemini_ai._call_text("sk-test", "gpt-4.1-mini", "Hi", allow_fallback=False)
+        assert r_openai == "OpenAI OK"
+        r_ollama = await gemini_ai._call_text("", "llama3.2", "Hi", allow_fallback=False, provider="openai_compatible", base_url="http://localhost:11434/v1")
+        assert r_ollama == "OpenAI OK"
+
+        m_claude = await gemini_ai.list_provider_models("anthropic", "sk-ant-test")
+        assert m_claude["ok"] and "claude-sonnet-4-6" in m_claude["models"]
+
+        m_openai = await gemini_ai.list_provider_models("openai", "sk-test")
+        assert m_openai["ok"] and m_openai["models"] == ["gpt-4.1-mini"]
+
+    asyncio.run(_run())
+    assert any("anthropic.com/v1/messages" in c[1] for c in calls)
+    assert any("openai.com/v1/chat/completions" in c[1] for c in calls)
+    assert any("localhost:11434/v1/chat/completions" in c[1] for c in calls)
+
+
+
 
 
 

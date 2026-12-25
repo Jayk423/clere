@@ -316,9 +316,14 @@ class PhilipsHueConfig(BaseModel):
     live_refresh_seconds: int = Field(ge=0, le=3600, default=60)
 
 
+AIProvider = Literal["gemini", "anthropic", "openai", "openai_compatible"]
+
+
 class AIConfig(BaseModel):
     enabled: bool = True
+    provider: AIProvider = "gemini"
     api_key: str = ""
+    base_url: str = ""
     text_model: str = "gemini-3.5-flash-lite"
     image_model: str = "gemini-3.1-flash-lite-image"
 

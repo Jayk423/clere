@@ -42,17 +42,62 @@ TEXT_MODEL_FALLBACKS: tuple[str, ...] = (
     "gemini-4-hydrogen",
     "gemini-4-neon",
 )
+ANTHROPIC_TEXT_FALLBACKS: tuple[str, ...] = (
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5",
+)
+OPENAI_TEXT_FALLBACKS: tuple[str, ...] = (
+    "gpt-4.1-mini",
+    "gpt-4o-mini",
+)
 IMAGE_MODEL_FALLBACKS: tuple[str, ...] = (
     "gemini-3.1-flash-lite-image",
     "gemini-nano-banana-2.1",
     "gemini-3-pro-image",
 )
+OPENAI_IMAGE_FALLBACKS: tuple[str, ...] = (
+    "gpt-image-1",
+)
+
+
+def detect_ai_provider(
+    model: Optional[str] = None,
+    explicit: Optional[str] = None,
+    base_url: Optional[str] = None,
+) -> str:
+    exp = str(explicit or "").strip().lower()
+    if exp == "openai_compatible" or str(base_url or "").strip():
+        return "openai_compatible"
+    m = str(model or "").strip().lower()
+    if m.startswith("claude"):
+        return "anthropic"
+    if m.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-", "dall-e")):
+        return "openai"
+    if m.startswith(("gemini-", "imagen-")):
+        return "gemini"
+    if exp in ("gemini", "anthropic", "openai", "openai_compatible"):
+        return exp
+    return "gemini"
+
+
+def _provider_label(provider: str) -> str:
+    return {
+        "gemini": "Gemini",
+        "anthropic": "Claude",
+        "openai": "OpenAI",
+        "openai_compatible": "OpenAI-Compatible",
+    }.get(provider, "AI")
 
 
 def is_ai_configured(ai_cfg: Optional[Any]) -> bool:
     if ai_cfg is None:
         return False
-    return bool(getattr(ai_cfg, "enabled", True) and str(getattr(ai_cfg, "api_key", "") or "").strip())
+    if not getattr(ai_cfg, "enabled", True):
+        return False
+    has_key = bool(str(getattr(ai_cfg, "api_key", "") or "").strip())
+    has_base = bool(str(getattr(ai_cfg, "base_url", "") or "").strip())
+    prov = str(getattr(ai_cfg, "provider", "") or "").strip().lower()
+    return has_key or (prov == "openai_compatible" and has_base)
 
 
 def _record_call() -> None:
@@ -106,7 +151,13 @@ def get_ai_status(ai_cfg: Optional[Any]) -> Dict[str, Any]:
     today = date.today().isoformat()
     calls = _AI_CALLS_TODAY if _AI_CALLS_DATE == today else 0
     has_key = bool(ai_cfg and str(getattr(ai_cfg, "api_key", "") or "").strip())
+    has_base = bool(ai_cfg and str(getattr(ai_cfg, "base_url", "") or "").strip())
     enabled = bool(ai_cfg and getattr(ai_cfg, "enabled", True))
+    prov = detect_ai_provider(
+        getattr(ai_cfg, "text_model", None) if ai_cfg else None,
+        getattr(ai_cfg, "provider", None) if ai_cfg else None,
+        getattr(ai_cfg, "base_url", None) if ai_cfg else None,
+    )
     now_m = time.monotonic()
     active_jobs = []
     for k, t in list(_ART_JOBS.items()):
@@ -123,9 +174,11 @@ def get_ai_status(ai_cfg: Optional[Any]) -> Dict[str, Any]:
                 }
             )
     return {
-        "configured": bool(has_key and enabled),
+        "configured": bool(enabled and (has_key or (prov == "openai_compatible" and has_base))),
         "enabled": enabled,
         "has_key": has_key,
+        "provider": prov,
+        "base_url": (getattr(ai_cfg, "base_url", "") or "") if ai_cfg else "",
         "text_model": (getattr(ai_cfg, "text_model", None) or DEFAULT_TEXT_MODEL) if ai_cfg else DEFAULT_TEXT_MODEL,
         "image_model": (getattr(ai_cfg, "image_model", None) or DEFAULT_IMAGE_MODEL) if ai_cfg else DEFAULT_IMAGE_MODEL,
         "calls_today": calls,
@@ -251,7 +304,7 @@ def _order_by_cooldown(candidates: List[str]) -> List[str]:
     return ready + cooled
 
 
-async def _call_text_once(
+async def _call_anthropic_text_once(
     api_key: str,
     model: str,
     prompt: str,
@@ -259,6 +312,85 @@ async def _call_text_once(
     system_instruction: Optional[str] = None,
     timeout_ms: int = 35_000,
 ) -> str:
+    payload: Dict[str, Any] = {
+        "model": model,
+        "max_tokens": 1024,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if system_instruction:
+        payload["system"] = system_instruction
+    headers = {
+        "x-api-key": api_key.strip(),
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+    }
+    _record_call()
+    async with httpx.AsyncClient(timeout=timeout_ms / 1000.0) as client:
+        resp = await client.post("https://api.anthropic.com/v1/messages", headers=headers, json=payload)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"Claude HTTP {resp.status_code}: {resp.text[:240]}")
+    data = resp.json()
+    parts = [b.get("text", "") for b in (data.get("content") or []) if isinstance(b, dict) and b.get("type") == "text"]
+    out = "".join(parts).strip()
+    if not out:
+        raise RuntimeError("Claude returned an empty response.")
+    return out
+
+
+async def _call_openai_text_once(
+    api_key: str,
+    model: str,
+    prompt: str,
+    *,
+    system_instruction: Optional[str] = None,
+    timeout_ms: int = 35_000,
+    base_url: str = "",
+) -> str:
+    messages: List[Dict[str, str]] = []
+    if system_instruction:
+        messages.append({"role": "system", "content": system_instruction})
+    messages.append({"role": "user", "content": prompt})
+    payload: Dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+    }
+    headers: Dict[str, str] = {"Content-Type": "application/json"}
+    if api_key.strip():
+        headers["Authorization"] = f"Bearer {api_key.strip()}"
+    endpoint = f"{base_url.strip().rstrip('/')}/chat/completions" if base_url.strip() else "https://api.openai.com/v1/chat/completions"
+    _record_call()
+    async with httpx.AsyncClient(timeout=timeout_ms / 1000.0) as client:
+        resp = await client.post(endpoint, headers=headers, json=payload)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"OpenAI HTTP {resp.status_code}: {resp.text[:240]}")
+    data = resp.json()
+    choices = data.get("choices") or []
+    out = str(((choices[0].get("message") or {}).get("content") if choices else "") or "").strip()
+    if not out:
+        raise RuntimeError("OpenAI returned an empty response.")
+    return out
+
+
+async def _call_text_once(
+    api_key: str,
+    model: str,
+    prompt: str,
+    *,
+    system_instruction: Optional[str] = None,
+    timeout_ms: int = 35_000,
+    provider: Optional[str] = None,
+    base_url: str = "",
+) -> str:
+    resolved = detect_ai_provider(model, explicit=provider, base_url=base_url)
+    if resolved == "anthropic":
+        return await _call_anthropic_text_once(
+            api_key, model, prompt, system_instruction=system_instruction, timeout_ms=timeout_ms
+        )
+    if resolved in ("openai", "openai_compatible"):
+        return await _call_openai_text_once(
+            api_key, model, prompt, system_instruction=system_instruction, timeout_ms=timeout_ms, base_url=base_url
+        )
+
     def _run() -> str:
         client = _make_client(api_key, timeout_ms=timeout_ms)
         kwargs: Dict[str, Any] = {
@@ -286,13 +418,30 @@ async def _call_text(
     system_instruction: Optional[str] = None,
     timeout_ms: int = 35_000,
     allow_fallback: bool = True,
+    provider: Optional[str] = None,
+    base_url: str = "",
 ) -> str:
     if time.monotonic() < _AI_COOLDOWN_UNTIL:
-        raise RuntimeError("Gemini rate limit cooling down")
+        raise RuntimeError("AI rate limit cooling down")
 
     primary = (model or DEFAULT_TEXT_MODEL).strip() or DEFAULT_TEXT_MODEL
-    candidates = _order_by_cooldown(_model_candidates(primary, TEXT_MODEL_FALLBACKS, allow_fallback))
+    resolved = detect_ai_provider(primary, explicit=provider, base_url=base_url)
+    fallbacks = (
+        ()
+        if resolved == "openai_compatible"
+        else ANTHROPIC_TEXT_FALLBACKS
+        if resolved == "anthropic"
+        else OPENAI_TEXT_FALLBACKS
+        if resolved == "openai"
+        else TEXT_MODEL_FALLBACKS
+    )
+    candidates = _order_by_cooldown(_model_candidates(primary, fallbacks, allow_fallback))
     last_exc: Optional[Exception] = None
+    extra_kw: Dict[str, Any] = {}
+    if provider:
+        extra_kw["provider"] = resolved
+    if base_url:
+        extra_kw["base_url"] = base_url
     for idx, cand in enumerate(candidates):
         try:
             out = await _call_text_once(
@@ -301,6 +450,7 @@ async def _call_text(
                 prompt,
                 system_instruction=system_instruction,
                 timeout_ms=timeout_ms,
+                **extra_kw,
             )
             _MODEL_COOLDOWN_UNTIL.pop(cand, None)
             _record_success()
@@ -310,7 +460,8 @@ async def _call_text(
             if idx + 1 < len(candidates) and _is_fallback_retryable(exc):
                 _MODEL_COOLDOWN_UNTIL[cand] = time.monotonic() + 60.0
                 logger.warning(
-                    "Gemini text model %s failed (%s); falling back to %s",
+                    "%s text model %s failed (%s); falling back to %s",
+                    _provider_label(resolved),
                     cand,
                     str(exc).splitlines()[0][:120],
                     candidates[idx + 1],
@@ -321,6 +472,43 @@ async def _call_text(
     raise last_exc
 
 
+async def _call_openai_image_once(
+    api_key: str,
+    model: str,
+    prompt: str,
+    *,
+    aspect_ratio: str = "3:4",
+    timeout_ms: int = 60_000,
+) -> bytes:
+    ar = (aspect_ratio or "3:4").strip()
+    if ar in ("4:3", "16:9", "3:2"):
+        size = "1536x1024"
+    elif ar == "1:1":
+        size = "1024x1024"
+    else:
+        size = "1024x1536"
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "n": 1,
+        "size": size,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key.strip()}",
+        "Content-Type": "application/json",
+    }
+    _record_call()
+    async with httpx.AsyncClient(timeout=timeout_ms / 1000.0) as client:
+        resp = await client.post("https://api.openai.com/v1/images/generations", headers=headers, json=payload)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"OpenAI Image HTTP {resp.status_code}: {resp.text[:240]}")
+    items = resp.json().get("data") or []
+    b64 = items[0].get("b64_json") if items and isinstance(items[0], dict) else None
+    if not b64:
+        raise RuntimeError("OpenAI image model returned no image data.")
+    return base64.b64decode(b64)
+
+
 async def _call_image_once(
     api_key: str,
     model: str,
@@ -329,6 +517,11 @@ async def _call_image_once(
     aspect_ratio: str = "3:4",
     timeout_ms: int = 60_000,
 ) -> bytes:
+    if detect_ai_provider(model) == "openai":
+        return await _call_openai_image_once(
+            api_key, model, prompt, aspect_ratio=aspect_ratio, timeout_ms=timeout_ms
+        )
+
     def _run() -> bytes:
         client = _make_client(api_key, timeout_ms=timeout_ms)
         interaction = client.interactions.create(
@@ -358,10 +551,12 @@ async def _call_image(
     allow_fallback: bool = True,
 ) -> bytes:
     if time.monotonic() < _AI_COOLDOWN_UNTIL:
-        raise RuntimeError("Gemini rate limit cooling down")
+        raise RuntimeError("AI rate limit cooling down")
 
     primary = (model or DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
-    candidates = _order_by_cooldown(_model_candidates(primary, IMAGE_MODEL_FALLBACKS, allow_fallback))
+    provider = detect_ai_provider(primary)
+    fallbacks = OPENAI_IMAGE_FALLBACKS if provider == "openai" else IMAGE_MODEL_FALLBACKS
+    candidates = _order_by_cooldown(_model_candidates(primary, fallbacks, allow_fallback))
     last_exc: Optional[Exception] = None
     for idx, cand in enumerate(candidates):
         try:
@@ -394,23 +589,97 @@ async def _call_image(
     raise last_exc
 
 
-async def test_gemini_connection(api_key: str, text_model: str = DEFAULT_TEXT_MODEL) -> Dict[str, Any]:
+async def test_gemini_connection(
+    api_key: str,
+    text_model: str = DEFAULT_TEXT_MODEL,
+    *,
+    provider: Optional[str] = None,
+    base_url: str = "",
+) -> Dict[str, Any]:
     key = (api_key or "").strip()
-    if not key:
-        return {"ok": False, "error": "Enter a Gemini API key first."}
+    model = (text_model or DEFAULT_TEXT_MODEL).strip()
+    resolved = detect_ai_provider(model, explicit=provider, base_url=base_url)
+    if not key and not (resolved == "openai_compatible" and base_url.strip()):
+        return {"ok": False, "provider": resolved, "error": f"Enter a {_provider_label(resolved)} API key first."}
     t0 = time.monotonic()
     try:
         out = await _call_text(
             key,
-            text_model or DEFAULT_TEXT_MODEL,
+            model,
             "Reply with the single word OK.",
             allow_fallback=False,
             timeout_ms=20_000,
+            provider=resolved,
+            base_url=base_url,
         )
         ms = int(round((time.monotonic() - t0) * 1000))
-        return {"ok": True, "model": text_model or DEFAULT_TEXT_MODEL, "reply": out[:32], "latency_ms": ms, "error": None}
+        return {"ok": True, "provider": resolved, "model": model, "reply": out[:32], "latency_ms": ms, "error": None}
     except Exception as exc:
-        return {"ok": False, "model": text_model or DEFAULT_TEXT_MODEL, "error": classify_ai_error(exc)}
+        return {"ok": False, "provider": resolved, "model": model, "error": classify_ai_error(exc)}
+
+
+async def list_provider_models(
+    provider: str,
+    api_key: str = "",
+    base_url: str = "",
+    timeout_s: float = 15.0,
+) -> Dict[str, Any]:
+    """Query the live provider /models endpoint so users always see current models."""
+    resolved = detect_ai_provider(explicit=provider, base_url=base_url)
+    key = (api_key or "").strip()
+    burl = (base_url or "").strip().rstrip("/")
+    if not key and not (resolved == "openai_compatible" and burl):
+        return {"ok": False, "provider": resolved, "models": [], "error": f"Enter a {_provider_label(resolved)} API key first."}
+    try:
+        if resolved == "anthropic":
+            headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+            async with httpx.AsyncClient(timeout=timeout_s) as client:
+                resp = await client.get("https://api.anthropic.com/v1/models", headers=headers)
+            if resp.status_code >= 400:
+                raise RuntimeError(f"Claude HTTP {resp.status_code}: {resp.text[:200]}")
+            models = [
+                str(m.get("id", "")).strip()
+                for m in (resp.json().get("data") or [])
+                if isinstance(m, dict) and m.get("id")
+            ]
+            return {"ok": True, "provider": resolved, "models": models, "error": None}
+
+        if resolved in ("openai", "openai_compatible"):
+            headers = {"Authorization": f"Bearer {key}"} if key else {}
+            endpoint = f"{burl}/models" if burl else "https://api.openai.com/v1/models"
+            async with httpx.AsyncClient(timeout=timeout_s) as client:
+                resp = await client.get(endpoint, headers=headers)
+            if resp.status_code >= 400:
+                raise RuntimeError(f"OpenAI HTTP {resp.status_code}: {resp.text[:200]}")
+            raw_ids = [
+                str(m.get("id", "")).strip()
+                for m in (resp.json().get("data") or [])
+                if isinstance(m, dict) and m.get("id")
+            ]
+            if resolved == "openai":
+                chat_prefixes = ("gpt-", "o1", "o3", "o4", "chatgpt-")
+                models = sorted(
+                    {mid for mid in raw_ids if mid.startswith(chat_prefixes) and "realtime" not in mid and "audio" not in mid},
+                    reverse=True,
+                )
+            else:
+                models = sorted(set(raw_ids))
+            return {"ok": True, "provider": resolved, "models": models, "error": None}
+
+        # Gemini live model list via google-genai SDK
+        def _list_gemini() -> List[str]:
+            client = _make_client(key, timeout_ms=int(timeout_s * 1000))
+            out: List[str] = []
+            for m in client.models.list():
+                name = str(getattr(m, "name", "") or "").removeprefix("models/").strip()
+                if name.startswith("gemini-") and "embedding" not in name:
+                    out.append(name)
+            return sorted(set(out), reverse=True)
+
+        models = await asyncio.wait_for(asyncio.to_thread(_list_gemini), timeout=timeout_s + 2.0)
+        return {"ok": True, "provider": resolved, "models": models, "error": None}
+    except Exception as exc:
+        return {"ok": False, "provider": resolved, "models": [], "error": classify_ai_error(exc)}
 
 
 async def _gather_live_context(
