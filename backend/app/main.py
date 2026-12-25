@@ -419,6 +419,7 @@ async def render_html(
     overlay: bool = Query(default=False),
     theme: Optional[str] = Query(default=None, pattern="^(light|dark)$"),
     orientation: Optional[str] = Query(default=None, pattern="^(portrait|landscape_cw|landscape_ccw)$"),
+    color_eink: bool = Query(default=False),
 ):
     config = store.load()
     if device == "tablet":
@@ -456,6 +457,7 @@ async def render_html(
         challenge_revealed=scheduler.get_challenge_revealed(page.id),
         ha_pulses=scheduler.get_active_ha_pulses() if overlay else None,
         battery_save_stage=scheduler.get_battery_save_stage(),
+        color_eink=color_eink,
     )
     return HTMLResponse(content=doc)
 
@@ -556,12 +558,19 @@ async def device_render_png(device_id: str, request: Request, page_id: Optional[
     # Live warm-CDP render using logical HiDPI viewport + deviceScaleFactor
     log_w = max(320, int(round(dev.width / sf)))
     log_h = max(320, int(round(dev.height / sf)))
-    url = f"http://127.0.0.1:8087/api/render-html/{target.id}?fresh=0&overlay=0&vw={log_w}&vh={log_h}"
+    color_q = "&color_eink=1" if (dev.kind == "eink" and dev.color_eink) else ""
+    url = f"http://127.0.0.1:8087/api/render-html/{target.id}?fresh=0&overlay=0&vw={log_w}&vh={log_h}{color_q}"
     if dev.kind == "tablet":
         url = f"http://127.0.0.1:8087/api/kiosk/render/{target.id}?vw={log_w}&vh={log_h}"
     img = await _render_url_to_pil(url, dev.width, dev.height, scale_factor=sf)
     if dev.kind == "eink" and not dev.color_eink:
         img = img.convert("L")
+    elif dev.kind == "eink" and dev.color_eink:
+        from PIL import ImageEnhance
+        img = img.convert("RGB")
+        # Kaleido 3 / Spectra 6 panels mute pastel saturation; boost 1.35x for crisp color legibility
+        img = ImageEnhance.Color(img).enhance(1.35)
+        img = ImageEnhance.Contrast(img).enhance(1.12)
     else:
         img = img.convert("RGB")
     buf = BytesIO()

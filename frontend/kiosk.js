@@ -347,6 +347,10 @@
     const activePage = pages[activeIndex];
     const pTheme = String((activePage && activePage.theme) || (displayCfg && displayCfg.theme) || "");
     modalEl.classList.toggle("km-theme-mcm", pTheme.startsWith("mcm_"));
+    modalEl.classList.toggle("km-theme-mcm-light", pTheme === "mcm_light");
+    modalEl.classList.toggle("km-theme-light", pTheme === "glass_light" || pTheme === "light");
+    modalEl.classList.toggle("km-theme-antique", pTheme === "antique_os");
+    modalEl.classList.toggle("km-theme-orchard", pTheme === "orchard_os");
     modalEl.removeAttribute("data-closing");
     modalTitle.textContent = title || "Details";
     modalSub.textContent = sub || "";

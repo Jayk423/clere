@@ -191,7 +191,20 @@ class PageConfig(BaseModel):
     name: str
     enabled: bool = True
     theme: Optional[
-        Literal["light", "dark", "auto", "ambient_dark", "glass_light", "ambient_auto", "mcm_light", "mcm_dark", "mcm_auto", "antique_os"]
+        Literal[
+            "light",
+            "dark",
+            "auto",
+            "ambient_dark",
+            "glass_light",
+            "ambient_auto",
+            "mcm_light",
+            "mcm_dark",
+            "mcm_auto",
+            "antique_os",
+            "orchard_os",
+            "broadsheet",
+        ]
     ] = None
     schedule: PageSchedule = Field(default_factory=PageSchedule)
     background: PageBackground = Field(default_factory=PageBackground)
@@ -216,7 +229,7 @@ class ScheduleConfig(BaseModel):
 
 
 OrientationMode = Literal["portrait", "landscape_cw", "landscape_ccw"]
-ThemeMode = Literal["light", "dark", "auto"]
+ThemeMode = Literal["light", "dark", "auto", "antique_os", "orchard_os", "broadsheet"]
 PageTransitionMode = Literal[
     "instant",
     "sweep_lr",
@@ -347,7 +360,7 @@ class BatterySaveConfig(BaseModel):
 class TabletDisplayConfig(BaseModel):
     width: int = Field(ge=640, le=3840, default=2000)
     height: int = Field(ge=480, le=2160, default=1200)
-    theme: Literal["ambient_dark", "ambient_auto", "glass_light", "mcm_light", "mcm_dark", "mcm_auto", "antique_os"] = "ambient_dark"
+    theme: Literal["ambient_dark", "ambient_auto", "glass_light", "mcm_light", "mcm_dark", "mcm_auto", "antique_os", "orchard_os"] = "ambient_dark"
     refresh_seconds: int = Field(ge=15, le=3600, default=60)
     idle_return_seconds: int = Field(ge=0, le=3600, default=180)
     padding_px: int = Field(ge=0, le=64, default=28)
