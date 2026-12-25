@@ -3566,13 +3566,15 @@ async def build_dashboard_html(
     page_bg_html = _render_page_bg_html(eff_bg, bg_data, width, height)
     bg_thumb = _get_bg_thumb(str(bg_data.get("data_uri") or "")) if is_tablet else None
     is_mcm = False
+    is_antique = False
     is_sys_theme = False
     if is_tablet:
         t_theme = page.theme or config.tablet_display.theme
         is_mcm = t_theme in ("mcm_light", "mcm_dark", "mcm_auto")
+        is_antique = t_theme == "antique_os"
         if theme_override in ("light", "dark"):
             is_dark = theme_override == "dark"
-        elif t_theme in ("light", "glass_light", "mcm_light"):
+        elif t_theme in ("light", "glass_light", "mcm_light", "antique_os"):
             is_dark = False
         elif t_theme in ("dark", "ambient_dark", "mcm_dark"):
             is_dark = True
@@ -3865,13 +3867,15 @@ async def build_dashboard_html(
         )
 
     is_mcm = False
+    is_antique = False
     is_sys_theme = False
     if is_tablet:
         t_theme = page.theme or config.tablet_display.theme
         is_mcm = t_theme in ("mcm_light", "mcm_dark", "mcm_auto")
+        is_antique = t_theme == "antique_os"
         if theme_override in ("light", "dark"):
             is_dark = theme_override == "dark"
-        elif t_theme in ("light", "glass_light", "mcm_light"):
+        elif t_theme in ("light", "glass_light", "mcm_light", "antique_os"):
             is_dark = False
         elif t_theme in ("dark", "ambient_dark", "mcm_dark"):
             is_dark = True
@@ -3882,7 +3886,7 @@ async def build_dashboard_html(
             is_dark = now.hour < 7 or now.hour >= 19
         ambient_dark_bg = _ambient_gradient_for_hour(now.hour, True)
         ambient_light_bg = _ambient_gradient_for_hour(now.hour, False)
-        style_cls = " style-mcm" if is_mcm else ""
+        style_cls = " style-mcm" if is_mcm else (" style-antique" if is_antique else "")
         sys_cls = " theme-system" if is_sys_theme else ""
         body_theme_cls = f"device-tablet {'theme-dark' if is_dark else 'theme-light'}{style_cls}{sys_cls}"
     else:
@@ -7043,6 +7047,161 @@ async def build_dashboard_html(
   }}
   body.device-tablet.style-mcm .card-sb-bottom.card-bg-glass {{
     border-radius: 18px 18px 0 0 !important;
+  }}
+
+  /* --- Antique OS Theme Preset (Classic 1998 Beveled Windows & Taskbar) --- */
+  body.device-tablet.style-antique {{
+    background: #008080 !important;
+    color: #000000 !important;
+    font-family: "Tahoma", "MS Sans Serif", "Segoe UI", Geneva, sans-serif;
+    letter-spacing: 0;
+  }}
+  body.device-tablet.style-antique .card {{
+    border-radius: 0 !important;
+    color: #000000 !important;
+  }}
+  body.device-tablet.style-antique .card-bg-solid,
+  body.device-tablet.style-antique .card-bg-glass,
+  body.device-tablet.style-antique .card-bg-scrim {{
+    background: #c0c0c0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 2px solid !important;
+    border-color: #ffffff #404040 #404040 #ffffff !important;
+    box-shadow:
+      inset 1px 1px 0 #dfdfdf,
+      inset -1px -1px 0 #808080,
+      3px 3px 0 rgba(0, 0, 0, 0.32) !important;
+  }}
+  body.device-tablet.style-antique .card-bg-glass {{
+    background: rgba(192, 192, 192, 0.92) !important;
+  }}
+  body.device-tablet.style-antique .card-title {{
+    background: linear-gradient(90deg, #000080 0%, #1084d0 100%) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 0.84em !important;
+    letter-spacing: 0.02em !important;
+    text-transform: none !important;
+    padding: 4px 8px !important;
+    margin: -10px -12px 10px -12px !important;
+    border-bottom: none !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+  }}
+  body.device-tablet.style-antique .card-title::after {{
+    content: "_  □  ×";
+    font-family: "Courier New", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0;
+    background: #c0c0c0;
+    color: #000000;
+    padding: 1px 5px;
+    border: 1.5px solid;
+    border-color: #ffffff #404040 #404040 #ffffff;
+    line-height: 1.1;
+    flex-shrink: 0;
+  }}
+  /* Classic 98 Taskbar Status Bar */
+  body.device-tablet.style-antique .card.card-sb-top,
+  body.device-tablet.style-antique .card.card-sb-bottom,
+  body.device-tablet.style-antique .card.card-sb-pill {{
+    background: #c0c0c0 !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #ffffff #404040 #404040 #ffffff !important;
+    box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
+    padding: 3px 10px !important;
+  }}
+  body.device-tablet.style-antique .card.card-sb-top .w-sb,
+  body.device-tablet.style-antique .card.card-sb-bottom .w-sb,
+  body.device-tablet.style-antique .card.card-sb-pill .w-sb {{
+    color: #000000 !important;
+    font-size: 14px !important;
+    font-weight: 700;
+  }}
+  body.device-tablet.style-antique .sb-page {{
+    background: #c0c0c0;
+    padding: 2px 10px;
+    border: 2px solid;
+    border-color: #ffffff #404040 #404040 #ffffff;
+    box-shadow: inset 1px 1px 0 #dfdfdf;
+  }}
+  body.device-tablet.style-antique .sb-upd,
+  body.device-tablet.style-antique .sb-time {{
+    background: #c0c0c0;
+    color: #000000 !important;
+    opacity: 1 !important;
+    padding: 2px 8px;
+    border: 1.5px solid;
+    border-color: #808080 #ffffff #ffffff #808080;
+  }}
+  /* Sunken Inset Data Panels & Classic 98 Controls */
+  body.device-tablet.style-antique .tz-chip,
+  body.device-tablet.style-antique .up-chip,
+  body.device-tablet.style-antique .cd-badge {{
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #808080 #ffffff #ffffff #808080 !important;
+    box-shadow: inset 1px 1px 0 #404040 !important;
+  }}
+  body.device-tablet.style-antique .wd-track {{
+    background: #ffffff !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #808080 #ffffff #ffffff #808080 !important;
+  }}
+  body.device-tablet.style-antique .wd-fill {{
+    background: repeating-linear-gradient(90deg, #000080 0 10px, #ffffff 10px 12px) !important;
+  }}
+  body.device-tablet.style-antique .kl-tile,
+  body.device-tablet.style-antique .ha-tile {{
+    background: #c0c0c0 !important;
+    color: #000000 !important;
+    border-radius: 0 !important;
+    border: 2px solid !important;
+    border-color: #ffffff #404040 #404040 #ffffff !important;
+    box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080 !important;
+  }}
+  body.device-tablet.style-antique .kl-tile:active,
+  body.device-tablet.style-antique .ha-tile:active {{
+    border-color: #404040 #ffffff #ffffff #404040 !important;
+    box-shadow: inset 1px 1px 0 #808080 !important;
+  }}
+  body.device-tablet.style-antique .ha-tile-on {{
+    background: #000080 !important;
+    color: #ffffff !important;
+  }}
+  body.device-tablet.style-antique .wx-loc,
+  body.device-tablet.style-antique .wx-sub,
+  body.device-tablet.style-antique .astro-sub,
+  body.device-tablet.style-antique .astro-grid .k,
+  body.device-tablet.style-antique .hourly-meta,
+  body.device-tablet.style-antique .clock-meta,
+  body.device-tablet.style-antique .kl-sub {{
+    color: #222222 !important;
+  }}
+  body.device-tablet.style-antique .wx-forecast,
+  body.device-tablet.style-antique .astro-grid {{
+    border-color: #808080 !important;
+  }}
+  body.device-tablet.style-antique .w-hourly svg path,
+  body.device-tablet.style-antique .w-hourly svg polyline {{
+    stroke: #000080 !important;
+  }}
+  body.device-tablet.style-antique .w-hourly svg circle {{
+    fill: #008080 !important;
+    stroke: #000000 !important;
+  }}
+  body.device-tablet.style-antique .w-hourly svg text {{
+    fill: #000000 !important;
+  }}
+  body.device-tablet.style-antique .wx-day-precip {{
+    color: #000080 !important;
   }}
   body.device-tablet.style-mcm.theme-light .card-sb-top.card-bg-solid {{
     background: #EAE2D3 !important;

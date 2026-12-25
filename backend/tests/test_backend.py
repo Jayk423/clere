@@ -1410,6 +1410,26 @@ def test_multi_provider_ai_routing_and_model_discovery(monkeypatch):
     assert any("localhost:11434/v1/chat/completions" in c[1] for c in calls)
 
 
+def test_antique_os_theme_renders_classic_98_classes():
+    import asyncio
+    cfg = build_default_config()
+    cfg.tablet_display.theme = "antique_os"
+    page = cfg.tablet_pages[0]
+    page.theme = "antique_os"
+    html_out = asyncio.run(
+        build_dashboard_html(
+            cfg,
+            page,
+            mode="tablet",
+            offline_mock=True,
+        )
+    )
+    assert "style-antique" in html_out
+    assert "#008080" in html_out
+    assert "#1084d0" in html_out
+
+
+
 
 
 

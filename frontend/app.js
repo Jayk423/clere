@@ -2958,6 +2958,7 @@
           <option value="mcm_light" ${curTheme === "mcm_light" ? "selected" : ""}>Mid-Century Light (Parchment)</option>
           <option value="mcm_dark" ${curTheme === "mcm_dark" ? "selected" : ""}>Mid-Century Dark (Walnut)</option>
           <option value="mcm_auto" ${curTheme === "mcm_auto" ? "selected" : ""}>Mid-Century Auto (System)</option>
+          <option value="antique_os" ${curTheme === "antique_os" ? "selected" : ""}>Antique OS (Classic 98)</option>
         </select>
       </label>
       <button type="button" class="btn btn-secondary btn-sm" id="pm-theme-all" style="width:100%;justify-content:center;">Apply Theme to All Tablet Pages</button>
@@ -6965,6 +6966,7 @@
       mcm_light: "Mid-Century Light",
       mcm_dark: "Mid-Century Dark",
       mcm_auto: "Mid-Century Auto",
+      antique_os: "Antique OS",
     };
     const rawTheme = (dev && dev.theme && dev.theme !== "auto" ? dev.theme : null) || td.theme || "ambient_dark";
     const themeLabel = themeLabels[rawTheme] || rawTheme;
