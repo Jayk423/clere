@@ -131,6 +131,8 @@
 
     /* Native Top-Layer Glassmorphic Detail Modal (@starting-style + allow-discrete) */
     dialog.km-modal {
+      position: fixed;
+      inset: 0;
       margin: auto;
       padding: 0;
       border: 0;
@@ -199,6 +201,99 @@
       color: #f3ece1;
       border-radius: 16px;
     }
+    dialog.km-modal.km-theme-light .km-dialog,
+    dialog.km-modal.km-theme-mcm-light .km-dialog {
+      background: rgba(248, 246, 241, 0.96);
+      border-color: rgba(15, 23, 42, 0.16);
+      color: #0f172a;
+    }
+    dialog.km-modal.km-theme-light .km-sub,
+    dialog.km-modal.km-theme-mcm-light .km-sub { color: #475569; }
+    dialog.km-modal.km-theme-light .km-head,
+    dialog.km-modal.km-theme-mcm-light .km-head { border-bottom-color: rgba(15, 23, 42, 0.12); }
+    dialog.km-modal.km-theme-light .km-day-row,
+    dialog.km-modal.km-theme-mcm-light .km-day-row,
+    dialog.km-modal.km-theme-light .km-qr-handoff,
+    dialog.km-modal.km-theme-mcm-light .km-qr-handoff {
+      background: rgba(15, 23, 42, 0.05);
+      border-color: rgba(15, 23, 42, 0.12);
+      color: #0f172a;
+    }
+    dialog.km-modal.km-theme-light .km-close,
+    dialog.km-modal.km-theme-mcm-light .km-close {
+      background: rgba(15, 23, 42, 0.08);
+      color: #0f172a;
+    }
+
+    /* Antique OS Modal (Classic 98 Beveled Dialog) */
+    dialog.km-modal.km-theme-antique .km-dialog {
+      background: #c0c0c0;
+      color: #000000;
+      border-radius: 0;
+      font-family: "Tahoma", "MS Sans Serif", "Segoe UI", sans-serif;
+      border: 2px solid;
+      border-color: #ffffff #404040 #404040 #ffffff;
+      box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080, 6px 6px 0 rgba(0, 0, 0, 0.45);
+    }
+    dialog.km-modal.km-theme-antique .km-head {
+      background: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+      color: #ffffff;
+      padding: 10px 14px;
+      border-bottom: 2px solid #808080;
+    }
+    dialog.km-modal.km-theme-antique .km-sub { color: rgba(255, 255, 255, 0.88); }
+    dialog.km-modal.km-theme-antique .km-close {
+      background: #c0c0c0;
+      color: #000000;
+      border-radius: 0;
+      width: 30px;
+      height: 28px;
+      border: 2px solid;
+      border-color: #ffffff #404040 #404040 #ffffff;
+      box-shadow: inset 1px 1px 0 #dfdfdf;
+    }
+    dialog.km-modal.km-theme-antique .km-day-row,
+    dialog.km-modal.km-theme-antique .km-qr-handoff {
+      background: #ffffff;
+      color: #000000;
+      border-radius: 0;
+      border: 2px solid;
+      border-color: #808080 #ffffff #ffffff #808080;
+    }
+    dialog.km-modal.km-theme-antique .km-day-ico { color: #000080; }
+
+    /* Orchard OS Modal (Aqua / Platinum Sheet) */
+    dialog.km-modal.km-theme-orchard .km-dialog {
+      background:
+        repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0 1px, rgba(235, 241, 250, 0.14) 1px 3px),
+        rgba(244, 248, 254, 0.95);
+      color: #0f172a;
+      border-radius: 12px;
+      font-family: "Lucida Grande", -apple-system, BlinkMacSystemFont, sans-serif;
+      border: 1px solid rgba(15, 23, 42, 0.28);
+      box-shadow: inset 0 1px 0 #ffffff, 0 24px 60px rgba(0, 0, 0, 0.48);
+    }
+    dialog.km-modal.km-theme-orchard .km-head {
+      background: linear-gradient(180deg, #f3f5f8 0%, #dcdde2 50%, #cccfd6 51%, #e3e5ea 100%);
+      color: #111827;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.2);
+      padding: 14px 20px;
+    }
+    dialog.km-modal.km-theme-orchard .km-sub { color: #475569; }
+    dialog.km-modal.km-theme-orchard .km-close {
+      background: linear-gradient(180deg, #ff9c97 0%, #e0443e 100%);
+      color: #ffffff;
+      border: 1px solid #a62823;
+      width: 30px;
+      height: 30px;
+    }
+    dialog.km-modal.km-theme-orchard .km-day-row,
+    dialog.km-modal.km-theme-orchard .km-qr-handoff {
+      background: rgba(255, 255, 255, 0.85);
+      color: #0f172a;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+    }
+    dialog.km-modal.km-theme-orchard .km-day-ico { color: #2563eb; }
     .km-shimmer {
       display: flex;
       flex-direction: column;
@@ -348,6 +443,61 @@
       font-weight: 700;
       text-decoration: none;
       cursor: pointer;
+    }
+    /* Inner modal overrides for Light, Antique OS, and Orchard OS */
+    dialog.km-modal.km-theme-light .km-wx-hero,
+    dialog.km-modal.km-theme-mcm-light .km-wx-hero,
+    dialog.km-modal.km-theme-orchard .km-wx-hero,
+    dialog.km-modal.km-theme-light .km-hr-pill,
+    dialog.km-modal.km-theme-mcm-light .km-hr-pill,
+    dialog.km-modal.km-theme-orchard .km-hr-pill {
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      color: #0f172a;
+    }
+    dialog.km-modal.km-theme-light .km-wx-temp,
+    dialog.km-modal.km-theme-mcm-light .km-wx-temp,
+    dialog.km-modal.km-theme-orchard .km-wx-temp { color: #1d4ed8; }
+    dialog.km-modal.km-theme-light .km-wx-meta,
+    dialog.km-modal.km-theme-mcm-light .km-wx-meta,
+    dialog.km-modal.km-theme-orchard .km-wx-meta,
+    dialog.km-modal.km-theme-light .km-hr-time,
+    dialog.km-modal.km-theme-mcm-light .km-hr-time,
+    dialog.km-modal.km-theme-orchard .km-hr-time { color: #334155; }
+    dialog.km-modal.km-theme-light .km-hr-p,
+    dialog.km-modal.km-theme-mcm-light .km-hr-p,
+    dialog.km-modal.km-theme-orchard .km-hr-p { color: #1d4ed8; }
+    dialog.km-modal.km-theme-light .km-art-summary,
+    dialog.km-modal.km-theme-mcm-light .km-art-summary,
+    dialog.km-modal.km-theme-orchard .km-art-summary { color: #1e293b; }
+    dialog.km-modal.km-theme-light .km-btn,
+    dialog.km-modal.km-theme-mcm-light .km-btn,
+    dialog.km-modal.km-theme-orchard .km-btn {
+      background: rgba(15, 23, 42, 0.08);
+      border-color: rgba(15, 23, 42, 0.18);
+      color: #0f172a;
+    }
+    dialog.km-modal.km-theme-antique .km-wx-hero,
+    dialog.km-modal.km-theme-antique .km-hr-pill {
+      background: #ffffff;
+      color: #000000;
+      border-radius: 0;
+      border: 2px solid;
+      border-color: #808080 #ffffff #ffffff #808080;
+      box-shadow: inset 1px 1px 0 #404040;
+    }
+    dialog.km-modal.km-theme-antique .km-wx-temp { color: #000080; }
+    dialog.km-modal.km-theme-antique .km-wx-meta,
+    dialog.km-modal.km-theme-antique .km-hr-time { color: #222222; }
+    dialog.km-modal.km-theme-antique .km-hr-p { color: #000080; }
+    dialog.km-modal.km-theme-antique .km-art-summary { color: #000000; }
+    dialog.km-modal.km-theme-antique .km-btn {
+      background: #c0c0c0;
+      color: #000000;
+      border-radius: 0;
+      border: 2px solid;
+      border-color: #ffffff #404040 #404040 #ffffff;
+      box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080;
     }
     .km-btn-primary {
       background: rgba(56, 189, 248, 0.24);

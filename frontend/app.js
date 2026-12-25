@@ -391,6 +391,7 @@
     const curPg = typeof activePage === "function" ? activePage() : null;
     const effTheme = (curPg && curPg.theme) || (config && config.tablet_display && config.tablet_display.theme) || "";
     const isAntique = deviceKind === "tablet" && effTheme === "antique_os";
+    const isOrchard = deviceKind === "tablet" && effTheme === "orchard_os";
     const opts = deviceKind === "tablet"
       ? (isAntique
         ? [
@@ -399,12 +400,19 @@
             ["scrim", "Acrylic", "Win 10 flat dark frosted acrylic window with 1px accent border"],
             ["transparent", "Gadget", "Chrome-free floating desktop widget"],
           ]
-        : [
-            ["glass", "Glass", "Frosted specular glass card"],
-            ["solid", "Solid", "Opaque card surface"],
-            ["scrim", "Soft Veil", "Subtle translucent backdrop behind text"],
-            ["transparent", "Clear", "No card surface (text & icons only)"],
-          ])
+        : isOrchard
+          ? [
+              ["glass", "Aqua Glass", "OS X glossy pinstripe glass window with candy-gel traffic lights"],
+              ["solid", "Platinum", "Classic System 7 / Mac OS 9 pinstriped title bar & crisp shadow"],
+              ["scrim", "Vibrancy", "macOS Dark Mode frosted vibrancy window"],
+              ["transparent", "Widget", "Chrome-free floating OS X Dashboard widget"],
+            ]
+          : [
+              ["glass", "Glass", "Frosted specular glass card"],
+              ["solid", "Solid", "Opaque card surface"],
+              ["scrim", "Soft Veil", "Subtle translucent backdrop behind text"],
+              ["transparent", "Clear", "No card surface (text & icons only)"],
+            ])
       : [
           ["solid", "Solid", "Crisp opaque E-Ink card"],
           ["transparent", "Clear", "No card background"],
@@ -2969,10 +2977,23 @@
           <option value="mcm_dark" ${curTheme === "mcm_dark" ? "selected" : ""}>Mid-Century Dark (Walnut)</option>
           <option value="mcm_auto" ${curTheme === "mcm_auto" ? "selected" : ""}>Mid-Century Auto (System)</option>
           <option value="antique_os" ${curTheme === "antique_os" ? "selected" : ""}>Antique OS</option>
+          <option value="orchard_os" ${curTheme === "orchard_os" ? "selected" : ""}>Orchard OS</option>
         </select>
       </label>
       <button type="button" class="btn btn-secondary btn-sm" id="pm-theme-all" style="width:100%;justify-content:center;">Apply Theme to All Tablet Pages</button>
-      ` : ""}
+      ` : `
+      <label>
+        <span class="lbl-help">E-Ink Theme${helpTipHtml("Override the global E-Ink theme for this page (Light, Dark, Orchard OS pinstripes, Antique OS bevels, or Broadsheet editorial).", "E-Ink Theme")}</span>
+        <select id="pm-theme">
+          <option value="" ${!curTheme ? "selected" : ""}>Default (${escapeAttr((config.display && config.display.theme) || "light")})</option>
+          <option value="light" ${curTheme === "light" ? "selected" : ""}>Light</option>
+          <option value="dark" ${curTheme === "dark" ? "selected" : ""}>Dark</option>
+          <option value="orchard_os" ${curTheme === "orchard_os" ? "selected" : ""}>Orchard OS</option>
+          <option value="antique_os" ${curTheme === "antique_os" ? "selected" : ""}>Antique OS</option>
+          <option value="broadsheet" ${curTheme === "broadsheet" ? "selected" : ""}>Broadsheet</option>
+        </select>
+      </label>
+      `}
       <div class="form-grid">
         <label><span class="lbl-help">Start Hr${helpTipHtml("Hour (0–23) when this page becomes active in Time-of-Day schedule mode.", "Start Hour")}</span><input type="number" id="pm-start" aria-label="Start Hour" min="0" max="23" value="${page.schedule.start_hour}"></label>
         <label><span class="lbl-help">End Hr${helpTipHtml("Hour (1–24) when this page stops showing in Time-of-Day schedule mode.", "End Hour")}</span><input type="number" id="pm-end" aria-label="End Hour" min="1" max="24" value="${page.schedule.end_hour}"></label>
@@ -6977,6 +6998,8 @@
       mcm_dark: "Mid-Century Dark",
       mcm_auto: "Mid-Century Auto",
       antique_os: "Antique OS",
+      orchard_os: "Orchard OS",
+      broadsheet: "Broadsheet",
     };
     const rawTheme = (dev && dev.theme && dev.theme !== "auto" ? dev.theme : null) || td.theme || "ambient_dark";
     const themeLabel = themeLabels[rawTheme] || rawTheme;

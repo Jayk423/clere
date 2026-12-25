@@ -3452,6 +3452,7 @@ async def build_dashboard_html(
     viewport_width: Optional[int] = None,
     viewport_height: Optional[int] = None,
     dpr: float = 1.0,
+    color_eink: bool = False,
 ) -> str:
     is_tablet = mode == "tablet"
     offsets = scroll_offsets or {}
@@ -3567,14 +3568,16 @@ async def build_dashboard_html(
     bg_thumb = _get_bg_thumb(str(bg_data.get("data_uri") or "")) if is_tablet else None
     is_mcm = False
     is_antique = False
+    is_orchard = False
     is_sys_theme = False
     if is_tablet:
         t_theme = page.theme or config.tablet_display.theme
         is_mcm = t_theme in ("mcm_light", "mcm_dark", "mcm_auto")
         is_antique = t_theme == "antique_os"
+        is_orchard = t_theme == "orchard_os"
         if theme_override in ("light", "dark"):
             is_dark = theme_override == "dark"
-        elif t_theme in ("light", "glass_light", "mcm_light", "antique_os"):
+        elif t_theme in ("light", "glass_light", "mcm_light", "antique_os", "orchard_os"):
             is_dark = False
         elif t_theme in ("dark", "ambient_dark", "mcm_dark"):
             is_dark = True
@@ -3868,14 +3871,16 @@ async def build_dashboard_html(
 
     is_mcm = False
     is_antique = False
+    is_orchard = False
     is_sys_theme = False
     if is_tablet:
         t_theme = page.theme or config.tablet_display.theme
         is_mcm = t_theme in ("mcm_light", "mcm_dark", "mcm_auto")
         is_antique = t_theme == "antique_os"
+        is_orchard = t_theme == "orchard_os"
         if theme_override in ("light", "dark"):
             is_dark = theme_override == "dark"
-        elif t_theme in ("light", "glass_light", "mcm_light", "antique_os"):
+        elif t_theme in ("light", "glass_light", "mcm_light", "antique_os", "orchard_os"):
             is_dark = False
         elif t_theme in ("dark", "ambient_dark", "mcm_dark"):
             is_dark = True
@@ -3886,11 +3891,26 @@ async def build_dashboard_html(
             is_dark = now.hour < 7 or now.hour >= 19
         ambient_dark_bg = _ambient_gradient_for_hour(now.hour, True)
         ambient_light_bg = _ambient_gradient_for_hour(now.hour, False)
-        style_cls = " style-mcm" if is_mcm else (" style-antique" if is_antique else "")
+        style_cls = (
+            " style-mcm"
+            if is_mcm
+            else " style-antique"
+            if is_antique
+            else " style-orchard"
+            if is_orchard
+            else ""
+        )
         sys_cls = " theme-system" if is_sys_theme else ""
         body_theme_cls = f"device-tablet {'theme-dark' if is_dark else 'theme-light'}{style_cls}{sys_cls}"
     else:
-        eff_theme = config.display.theme
+        eff_theme = page.theme or config.display.theme
+        eink_style_cls = ""
+        if eff_theme == "orchard_os":
+            eink_style_cls = " eink-orchard"
+        elif eff_theme == "antique_os":
+            eink_style_cls = " eink-antique"
+        elif eff_theme == "broadsheet":
+            eink_style_cls = " eink-broadsheet"
         if theme_override in ("light", "dark"):
             is_dark = theme_override == "dark"
         else:
@@ -3905,7 +3925,8 @@ async def build_dashboard_html(
                         is_dark = hr >= qh.start_hour or hr < qh.end_hour
         ambient_dark_bg = "#0f172a"
         ambient_light_bg = "#e2e8f0"
-        body_theme_cls = "theme-dark" if is_dark else "theme-light"
+        color_cls = " eink-color" if color_eink else ""
+        body_theme_cls = f"{'theme-dark' if is_dark else 'theme-light'}{eink_style_cls}{color_cls}"
 
     mcm_font_link = (
         '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
@@ -7859,6 +7880,285 @@ async def build_dashboard_html(
     color: #000080 !important;
     filter: none !important;
   }}
+
+  /* --- Orchard OS Theme Preset (4 Surface Eras: Platinum Solid, Aqua Glass, Vibrancy Dark, Tiger Widget) --- */
+  body.device-tablet.style-orchard {{
+    background: linear-gradient(155deg, #5c7fa8 0%, #3a5c88 52%, #243b5a 100%) !important;
+    color: #111827 !important;
+    font-family: "Lucida Grande", "Geneva", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-solid,
+  body.device-tablet.style-orchard .card.card-bg-solid.card-has-accent,
+  body.device-tablet.style-orchard .card.card-bg-solid.card-tint-tinted,
+  body.device-tablet.style-orchard .card.card-bg-solid.card-auto-light {{
+    border-radius: 2px !important;
+    background: #ededed !important;
+    color: #000000 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1.5px solid #000000 !important;
+    box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #9e9e9e, 3px 3px 0 #000000 !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-solid .card-title {{
+    background: repeating-linear-gradient(180deg, #b8b8b8 0 1px, #efefef 1px 3px) !important;
+    color: #000000 !important;
+    font-weight: 800 !important;
+    font-size: 0.82em !important;
+    text-transform: none !important;
+    letter-spacing: 0.01em !important;
+    padding: 4px 10px !important;
+    margin: -10px -12px 10px -12px !important;
+    border-bottom: 1.5px solid #000000 !important;
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-solid .card-title::before {{
+    content: "";
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-size: 13px 13px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 13 13'%3E%3Crect x='0.75' y='0.75' width='11.5' height='11.5' fill='%23ffffff' stroke='%23000000' stroke-width='1.5'/%3E%3Crect x='2.5' y='2.5' width='8' height='8' fill='%23dcdcdc' stroke='%23777777' stroke-width='0.8'/%3E%3C/svg%3E");
+  }}
+  body.device-tablet.style-orchard .card.card-bg-glass,
+  body.device-tablet.style-orchard .card.card-bg-glass.card-has-accent,
+  body.device-tablet.style-orchard .card.card-bg-glass.card-tint-tinted,
+  body.device-tablet.style-orchard .card.card-bg-glass.card-auto-light {{
+    border-radius: 10px !important;
+    color: #0f172a !important;
+    background:
+      repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0 1px, rgba(236, 242, 250, 0.12) 1px 3px),
+      rgba(244, 248, 254, 0.84) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    border: 1px solid rgba(15, 23, 42, 0.24) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 14px 34px rgba(0, 0, 0, 0.34) !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-glass .card-title {{
+    background: linear-gradient(180deg, #f3f5f8 0%, #dcdde2 50%, #cccfd6 51%, #e3e5ea 100%) !important;
+    color: #1f2937 !important;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+    font-weight: 700 !important;
+    font-size: 0.84em !important;
+    text-transform: none !important;
+    letter-spacing: 0.01em !important;
+    padding: 5px 12px !important;
+    margin: -10px -12px 10px -12px !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.18) !important;
+    border-radius: 9px 9px 0 0;
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-glass .card-title::before {{
+    content: "";
+    display: inline-block;
+    width: 48px;
+    height: 13px;
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-size: 48px 13px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='13' viewBox='0 0 48 13'%3E%3Cdefs%3E%3CradialGradient id='a' cx='50%25' cy='30%25' r='65%25'%3E%3Cstop offset='0' stop-color='%23ff9c97'/%3E%3Cstop offset='1' stop-color='%23e0443e'/%3E%3C/radialGradient%3E%3CradialGradient id='b' cx='50%25' cy='30%25' r='65%25'%3E%3Cstop offset='0' stop-color='%23ffe08a'/%3E%3Cstop offset='1' stop-color='%23dea123'/%3E%3C/radialGradient%3E%3CradialGradient id='c' cx='50%25' cy='30%25' r='65%25'%3E%3Cstop offset='0' stop-color='%238ef09b'/%3E%3Cstop offset='1' stop-color='%231aab29'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='6.5' cy='6.5' r='5.8' fill='url(%23a)' stroke='%23a62823' stroke-width='0.9'/%3E%3Ccircle cx='24' cy='6.5' r='5.8' fill='url(%23b)' stroke='%23a87412' stroke-width='0.9'/%3E%3Ccircle cx='41.5' cy='6.5' r='5.8' fill='url(%23c)' stroke='%23117a1d' stroke-width='0.9'/%3E%3C/svg%3E");
+  }}
+  body.device-tablet.style-orchard .card.card-bg-scrim,
+  body.device-tablet.style-orchard .card.card-bg-scrim.card-has-accent,
+  body.device-tablet.style-orchard .card.card-bg-scrim.card-tint-tinted,
+  body.device-tablet.style-orchard .card.card-bg-scrim.card-auto-light {{
+    border-radius: 12px !important;
+    color: #f8fafc !important;
+    background: rgba(28, 30, 36, 0.78) !important;
+    backdrop-filter: blur(26px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(165%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 14px 36px rgba(0, 0, 0, 0.5) !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-scrim .card-title {{
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: #f1f5f9 !important;
+    font-weight: 600 !important;
+    font-size: 0.83em !important;
+    text-transform: none !important;
+    padding: 5px 12px !important;
+    margin: -10px -12px 10px -12px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-radius: 11px 11px 0 0;
+    display: flex !important;
+    align-items: center;
+    gap: 10px;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-scrim .card-title::before {{
+    content: "";
+    display: inline-block;
+    width: 44px;
+    height: 11px;
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-size: 44px 11px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='11' viewBox='0 0 44 11'%3E%3Ccircle cx='5.5' cy='5.5' r='5' fill='%23ff5f57'/%3E%3Ccircle cx='22' cy='5.5' r='5' fill='%23febc2e'/%3E%3Ccircle cx='38.5' cy='5.5' r='5' fill='%2328c840'/%3E%3C/svg%3E");
+  }}
+  body.device-tablet.style-orchard .card.card-bg-transparent,
+  body.device-tablet.style-orchard .card.card-bg-transparent.card-has-accent,
+  body.device-tablet.style-orchard .card.card-bg-transparent.card-tint-tinted {{
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #ffffff !important;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+  }}
+  body.device-tablet.style-orchard .card.card-sb-top.card-bg-solid,
+  body.device-tablet.style-orchard .card.card-sb-bottom.card-bg-solid,
+  body.device-tablet.style-orchard .card.card-sb-pill.card-bg-solid,
+  body.device-tablet.style-orchard .card.card-sb-top.card-bg-glass,
+  body.device-tablet.style-orchard .card.card-sb-bottom.card-bg-glass,
+  body.device-tablet.style-orchard .card.card-sb-pill.card-bg-glass {{
+    background: linear-gradient(180deg, #ffffff 0%, #e8ebf0 100%) !important;
+    border: 1px solid rgba(0, 0, 0, 0.35) !important;
+    border-radius: 999px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+    padding: 4px 18px !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-solid .w-sb,
+  body.device-tablet.style-orchard .card.card-bg-glass .w-sb {{
+    color: #000000 !important;
+    font-size: 15px !important;
+    font-weight: 700;
+  }}
+  body.device-tablet.style-orchard .card.card-sb-top.card-bg-scrim,
+  body.device-tablet.style-orchard .card.card-sb-bottom.card-bg-scrim,
+  body.device-tablet.style-orchard .card.card-sb-pill.card-bg-scrim {{
+    background: rgba(24, 26, 32, 0.84) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 999px !important;
+    padding: 4px 18px !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-scrim .w-sb {{ color: #f8fafc !important; }}
+  body.device-tablet.style-orchard .card.card-bg-solid .kl-btn,
+  body.device-tablet.style-orchard .card.card-bg-solid .kg-tile,
+  body.device-tablet.style-orchard .card.card-bg-solid .ha-tile,
+  body.device-tablet.style-orchard .card.card-bg-glass .kl-btn,
+  body.device-tablet.style-orchard .card.card-bg-glass .kg-tile,
+  body.device-tablet.style-orchard .card.card-bg-glass .ha-tile {{
+    background: linear-gradient(180deg, #ffffff 0%, #eef2f7 50%, #dfe6f0 51%, #f5f8fc 100%) !important;
+    color: #0f172a !important;
+    border: 1px solid rgba(15, 23, 42, 0.22) !important;
+    border-radius: 8px !important;
+    box-shadow: inset 0 1px 0 #ffffff, 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-solid .kl-lbl,
+  body.device-tablet.style-orchard .card.card-bg-solid .kl-chev,
+  body.device-tablet.style-orchard .card.card-bg-glass .kl-lbl,
+  body.device-tablet.style-orchard .card.card-bg-glass .kl-chev,
+  body.device-tablet.style-orchard .card.card-bg-solid .clock-date,
+  body.device-tablet.style-orchard .card.card-bg-solid .clock-time,
+  body.device-tablet.style-orchard .card.card-bg-glass .clock-date,
+  body.device-tablet.style-orchard .card.card-bg-glass .clock-time,
+  body.device-tablet.style-orchard .card.card-bg-solid .astro-moon-name,
+  body.device-tablet.style-orchard .card.card-bg-solid .astro-grid strong,
+  body.device-tablet.style-orchard .card.card-bg-glass .astro-moon-name,
+  body.device-tablet.style-orchard .card.card-bg-glass .astro-grid strong {{ color: #0f172a !important; }}
+  body.device-tablet.style-orchard .card.card-bg-solid .kl-sub,
+  body.device-tablet.style-orchard .card.card-bg-solid .wx-loc,
+  body.device-tablet.style-orchard .card.card-bg-solid .wx-sub,
+  body.device-tablet.style-orchard .card.card-bg-solid .astro-sub,
+  body.device-tablet.style-orchard .card.card-bg-solid .astro-grid .k,
+  body.device-tablet.style-orchard .card.card-bg-solid .hourly-meta,
+  body.device-tablet.style-orchard .card.card-bg-glass .kl-sub,
+  body.device-tablet.style-orchard .card.card-bg-glass .wx-loc,
+  body.device-tablet.style-orchard .card.card-bg-glass .wx-sub,
+  body.device-tablet.style-orchard .card.card-bg-glass .astro-sub,
+  body.device-tablet.style-orchard .card.card-bg-glass .astro-grid .k,
+  body.device-tablet.style-orchard .card.card-bg-glass .hourly-meta {{ color: #334155 !important; }}
+  body.device-tablet.style-orchard .card.card-bg-solid .stk-up,
+  body.device-tablet.style-orchard .card.card-bg-glass .stk-up {{ color: #047857 !important; font-weight: 800 !important; }}
+  body.device-tablet.style-orchard .card.card-bg-solid .stk-down,
+  body.device-tablet.style-orchard .card.card-bg-glass .stk-down {{ color: #b91c1c !important; font-weight: 800 !important; }}
+  body.device-tablet.style-orchard .card.card-bg-solid .mc-today,
+  body.device-tablet.style-orchard .card.card-bg-glass .mc-today {{ background: #2563eb !important; color: #ffffff !important; border-radius: 999px !important; }}
+  body.device-tablet.style-orchard .card.card-bg-solid .wd-fill,
+  body.device-tablet.style-orchard .card.card-bg-glass .wd-fill {{
+    background: linear-gradient(180deg, #7dd3fc 0%, #2563eb 50%, #1d4ed8 51%, #3b82f6 100%) !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-solid .w-hourly svg text,
+  body.device-tablet.style-orchard .card.card-bg-glass .w-hourly svg text {{ fill: #0f172a !important; }}
+  body.device-tablet.style-orchard .card.card-bg-solid .w-hourly svg path,
+  body.device-tablet.style-orchard .card.card-bg-solid .w-hourly svg polyline,
+  body.device-tablet.style-orchard .card.card-bg-glass .w-hourly svg path,
+  body.device-tablet.style-orchard .card.card-bg-glass .w-hourly svg polyline {{ stroke: #2563eb !important; }}
+  body.device-tablet.style-orchard .card.card-bg-scrim .hourly-meta,
+  body.device-tablet.style-orchard .card.card-bg-transparent .hourly-meta {{ color: #f8fafc !important; }}
+  body.device-tablet.style-orchard .card.card-bg-scrim .w-hourly svg text,
+  body.device-tablet.style-orchard .card.card-bg-transparent .w-hourly svg text {{ fill: #f8fafc !important; }}
+  body.device-tablet.style-orchard .card.card-bg-transparent .kl-btn,
+  body.device-tablet.style-orchard .card.card-bg-transparent .kg-tile {{
+    background: rgba(15, 23, 42, 0.48) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  }}
+  body.device-tablet.style-orchard .card.card-bg-transparent .kl-lbl,
+  body.device-tablet.style-orchard .card.card-bg-transparent .kl-chev {{ color: #ffffff !important; }}
+  body.device-tablet.style-orchard .card.card-bg-transparent .kl-sub {{ color: rgba(226, 232, 240, 0.88) !important; }}
+
+  /* --- Dedicated E-Ink Style Themes (Orchard OS, Antique OS, Broadsheet) & Kaleido 3 Color E-Ink --- */
+  body.eink-orchard .card-bordered {{
+    border: 2px solid #000000 !important;
+    border-radius: 2px !important;
+    box-shadow: 3px 3px 0 #000000 !important;
+  }}
+  body.eink-orchard .card-title {{
+    background: repeating-linear-gradient(180deg, #000000 0 1px, #ffffff 1px 3px) !important;
+    color: #000000 !important;
+    border-bottom: 2px solid #000000 !important;
+    padding: 3px 8px !important;
+    margin: -8px -10px 8px -10px !important;
+    font-weight: 900 !important;
+    text-transform: none !important;
+    letter-spacing: 0.02em !important;
+    text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff, 0 0 3px #ffffff;
+  }}
+  body.eink-antique .card-bordered {{
+    border: 2px solid #000000 !important;
+    border-radius: 0 !important;
+    box-shadow: inset 1px 1px 0 #ffffff, inset -2px -2px 0 #888888, 2px 2px 0 #000000 !important;
+  }}
+  body.eink-antique .card-title {{
+    background: #000000 !important;
+    color: #ffffff !important;
+    padding: 3px 8px !important;
+    margin: -8px -10px 8px -10px !important;
+    border-bottom: none !important;
+    font-weight: 800 !important;
+    text-transform: none !important;
+  }}
+  body.eink-broadsheet {{
+    font-family: "Georgia", "Liberation Serif", "Times New Roman", serif !important;
+  }}
+  body.eink-broadsheet .card-bordered {{
+    border: none !important;
+    border-top: 3px double #000000 !important;
+    border-bottom: 1.5px solid #000000 !important;
+    border-radius: 0 !important;
+  }}
+  body.eink-broadsheet .card-title {{
+    font-family: "Georgia", "Liberation Serif", serif !important;
+    font-size: 0.92em !important;
+    font-weight: 900 !important;
+    letter-spacing: 0.09em !important;
+    border-bottom: 1px solid #000000 !important;
+  }}
+  body.eink-color .wx-icon svg,
+  body.eink-color .wx-day-icon svg {{ color: #d97706 !important; }}
+  body.eink-color .wx-day-precip {{ color: #1d4ed8 !important; font-weight: 800; }}
+  body.eink-color .w-hourly svg path,
+  body.eink-color .w-hourly svg polyline {{ stroke: #1d4ed8 !important; }}
+  body.eink-color .w-hourly svg circle {{ fill: #d97706 !important; }}
+  body.eink-color .stk-up {{ color: #15803d !important; }}
+  body.eink-color .stk-down {{ color: #b91c1c !important; }}
+  body.eink-color.eink-antique .card-title {{ background: #000080 !important; color: #ffffff !important; }}
 </style>
 </head>
 <body class="{body_theme_cls}">

@@ -1429,6 +1429,30 @@ def test_antique_os_theme_renders_classic_98_classes():
     assert "#1084d0" in html_out
 
 
+def test_orchard_os_eink_themes_and_color_eink():
+    import asyncio
+    cfg = build_default_config()
+    # Tablet Orchard OS
+    tpage = cfg.tablet_pages[0]
+    tpage.theme = "orchard_os"
+    t_html = asyncio.run(build_dashboard_html(cfg, tpage, mode="tablet", offline_mock=True))
+    assert "style-orchard" in t_html
+    assert "#5c7fa8" in t_html
+
+    # E-Ink Orchard OS + Color E-Ink
+    epage = cfg.pages[0]
+    epage.theme = "orchard_os"
+    e_html = asyncio.run(build_dashboard_html(cfg, epage, mode="eink", offline_mock=True, color_eink=True))
+    assert "eink-orchard" in e_html
+    assert "eink-color" in e_html
+
+    # E-Ink Broadsheet
+    epage.theme = "broadsheet"
+    b_html = asyncio.run(build_dashboard_html(cfg, epage, mode="eink", offline_mock=True))
+    assert "eink-broadsheet" in b_html
+
+
+
 
 
 
