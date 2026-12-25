@@ -32,6 +32,13 @@ Full-color interactive wall display with looping ambient video wallpapers, frost
 
 ![Clere Tablet Kiosk Mode with Moving Wallpaper](docs/screenshots/kiosk-moving-wallpaper.gif)
 
+### Retro OS Themes — Antique OS & Orchard OS
+Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinct classic OS era — from **98 Solid**, **Aero Glass**, and **Win 10 Acrylic** under **Antique OS** to **Platinum**, **Aqua Glass**, and **Vibrancy Dark** under **Orchard OS** (including matching Taskbar / Menu Bar status bars and interactive detail & arcade modals).
+
+| Antique OS *(98 Solid · Aero Glass · Acrylic · Gadget)* | Orchard OS *(Platinum · Aqua Glass · Vibrancy · Widget)* |
+| :---: | :---: |
+| ![Antique OS Theme](docs/screenshots/theme-antique-os.png) | ![Orchard OS Theme](docs/screenshots/theme-orchard-os.png) |
+
 ---
 
 ## Highlights
