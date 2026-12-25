@@ -697,6 +697,174 @@
       border-bottom: 1.5px solid var(--kg-border);
       flex-shrink: 0;
     }
+
+    /* Kiosk Games Modal — Full Theme & Surface Era Alignment */
+    dialog.kg-modal:not(.km-theme-mcm):not(.km-theme-light):not(.km-theme-antique):not(.km-theme-orchard) {
+      --kg-bg: rgba(15, 23, 42, 0.94);
+      --kg-surface: rgba(255, 255, 255, 0.07);
+      --kg-surface-hi: rgba(255, 255, 255, 0.14);
+      --kg-border: rgba(255, 255, 255, 0.16);
+      --kg-fg: #f8fafc;
+      --kg-muted: rgba(203, 213, 225, 0.74);
+      --kg-accent: #38bdf8;
+    }
+    dialog.kg-modal.km-theme-light,
+    dialog.kg-modal.km-theme-mcm-light {
+      --kg-bg: #f6f3ec;
+      --kg-surface: rgba(15, 23, 42, 0.06);
+      --kg-surface-hi: rgba(15, 23, 42, 0.12);
+      --kg-border: rgba(15, 23, 42, 0.16);
+      --kg-fg: #0f172a;
+      --kg-muted: #475569;
+      --kg-accent: #2563eb;
+    }
+    dialog.kg-modal.km-theme-mcm-light { --kg-accent: #c9522e; }
+
+    /* Antique OS · 98 Solid Games Modal */
+    dialog.kg-modal.km-theme-antique.km-era-solid {
+      --kg-bg: #c0c0c0;
+      --kg-surface: #ffffff;
+      --kg-surface-hi: #dfdfdf;
+      --kg-border: #808080;
+      --kg-fg: #000000;
+      --kg-muted: #333333;
+      --kg-accent: #000080;
+      font-family: "Tahoma", "MS Sans Serif", "Segoe UI", sans-serif;
+    }
+    dialog.kg-modal.km-theme-antique.km-era-solid .kg-shell {
+      border-radius: 0;
+      border: 2px solid;
+      border-color: #ffffff #404040 #404040 #ffffff;
+      box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080, 6px 6px 0 rgba(0, 0, 0, 0.45);
+    }
+    dialog.kg-modal.km-theme-antique.km-era-solid .kg-topbar {
+      background: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+      color: #ffffff;
+      border-bottom: 2px solid #808080;
+    }
+    dialog.kg-modal.km-theme-antique.km-era-solid .kg-tab,
+    dialog.kg-modal.km-theme-antique.km-era-solid .kg-close {
+      background: #c0c0c0;
+      color: #000000;
+      border-radius: 0;
+      border: 2px solid;
+      border-color: #ffffff #404040 #404040 #ffffff;
+    }
+    dialog.kg-modal.km-theme-antique.km-era-solid .kg-tab.active {
+      background: #ffffff;
+      border-color: #404040 #ffffff #ffffff #404040;
+      color: #000080;
+    }
+
+    /* Antique OS · Aero Glass Games Modal */
+    dialog.kg-modal.km-theme-antique.km-era-glass {
+      --kg-bg: rgba(228, 242, 254, 0.92);
+      --kg-surface: rgba(255, 255, 255, 0.80);
+      --kg-surface-hi: rgba(210, 232, 252, 0.92);
+      --kg-border: rgba(15, 23, 42, 0.24);
+      --kg-fg: #0f172a;
+      --kg-muted: #334155;
+      --kg-accent: #1d4ed8;
+      font-family: "Segoe UI", "Tahoma", sans-serif;
+    }
+    dialog.kg-modal.km-theme-antique.km-era-glass .kg-shell {
+      border-radius: 12px;
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 24px 64px rgba(0, 0, 0, 0.48);
+    }
+    dialog.kg-modal.km-theme-antique.km-era-glass .kg-topbar {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(186, 224, 252, 0.42) 50%, rgba(125, 190, 242, 0.46) 51%, rgba(210, 236, 255, 0.55) 100%);
+    }
+    dialog.kg-modal.km-theme-antique.km-era-glass .kg-close {
+      background: linear-gradient(180deg, #f49c91 0%, #dc4c3e 48%, #b52317 52%, #d85546 100%);
+      color: #ffffff;
+      border-radius: 5px;
+      border: 1px solid rgba(90, 15, 10, 0.78);
+    }
+
+    /* Antique OS · Win 10 Acrylic & Gadget Games Modal */
+    dialog.kg-modal.km-theme-antique.km-era-scrim,
+    dialog.kg-modal.km-theme-antique.km-era-transparent {
+      --kg-bg: rgba(18, 22, 30, 0.93);
+      --kg-surface: rgba(255, 255, 255, 0.07);
+      --kg-surface-hi: rgba(255, 255, 255, 0.14);
+      --kg-border: rgba(255, 255, 255, 0.18);
+      --kg-fg: #f8fafc;
+      --kg-muted: rgba(203, 213, 225, 0.76);
+      --kg-accent: #38bdf8;
+      font-family: "Segoe UI", -apple-system, sans-serif;
+    }
+    dialog.kg-modal.km-theme-antique.km-era-scrim .kg-shell,
+    dialog.kg-modal.km-theme-antique.km-era-transparent .kg-shell {
+      border-radius: 0;
+      backdrop-filter: blur(26px) saturate(140%);
+      -webkit-backdrop-filter: blur(26px) saturate(140%);
+    }
+
+    /* Orchard OS · Platinum Solid Games Modal */
+    dialog.kg-modal.km-theme-orchard.km-era-solid {
+      --kg-bg: #ededed;
+      --kg-surface: #ffffff;
+      --kg-surface-hi: #dcdcdc;
+      --kg-border: #000000;
+      --kg-fg: #000000;
+      --kg-muted: #333333;
+      --kg-accent: #1d4ed8;
+      font-family: "Lucida Grande", "Geneva", -apple-system, sans-serif;
+    }
+    dialog.kg-modal.km-theme-orchard.km-era-solid .kg-shell {
+      border-radius: 2px;
+      border: 1.5px solid #000000;
+      box-shadow: inset 1px 1px 0 #ffffff, 5px 5px 0 #000000;
+    }
+    dialog.kg-modal.km-theme-orchard.km-era-solid .kg-topbar {
+      background: repeating-linear-gradient(180deg, #b8b8b8 0 1px, #efefef 1px 3px);
+      border-bottom: 1.5px solid #000000;
+    }
+
+    /* Orchard OS · Aqua Glass Games Modal */
+    dialog.kg-modal.km-theme-orchard.km-era-glass {
+      --kg-bg: rgba(244, 248, 254, 0.95);
+      --kg-surface: rgba(255, 255, 255, 0.84);
+      --kg-surface-hi: rgba(219, 234, 254, 0.88);
+      --kg-border: rgba(15, 23, 42, 0.22);
+      --kg-fg: #0f172a;
+      --kg-muted: #475569;
+      --kg-accent: #2563eb;
+      font-family: "Lucida Grande", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    dialog.kg-modal.km-theme-orchard.km-era-glass .kg-shell {
+      border-radius: 14px;
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+    }
+    dialog.kg-modal.km-theme-orchard.km-era-glass .kg-topbar {
+      background: linear-gradient(180deg, #f3f5f8 0%, #dcdde2 50%, #cccfd6 51%, #e3e5ea 100%);
+    }
+    dialog.kg-modal.km-theme-orchard.km-era-glass .kg-close {
+      background: linear-gradient(180deg, #ff9c97 0%, #e0443e 100%);
+      color: #ffffff;
+      border: 1px solid #a62823;
+    }
+
+    /* Orchard OS · Vibrancy Dark & Widget Games Modal */
+    dialog.kg-modal.km-theme-orchard.km-era-scrim,
+    dialog.kg-modal.km-theme-orchard.km-era-transparent {
+      --kg-bg: rgba(28, 30, 36, 0.93);
+      --kg-surface: rgba(255, 255, 255, 0.08);
+      --kg-surface-hi: rgba(255, 255, 255, 0.16);
+      --kg-border: rgba(255, 255, 255, 0.16);
+      --kg-fg: #f8fafc;
+      --kg-muted: rgba(203, 213, 225, 0.76);
+      --kg-accent: #38bdf8;
+    }
+    dialog.kg-modal.km-theme-orchard.km-era-scrim .kg-shell,
+    dialog.kg-modal.km-theme-orchard.km-era-transparent .kg-shell {
+      border-radius: 16px;
+      backdrop-filter: blur(28px) saturate(165%);
+      -webkit-backdrop-filter: blur(28px) saturate(165%);
+    }
     .kg-top-controls {
       flex: 1 1 auto;
       min-width: 0;

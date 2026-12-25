@@ -344,12 +344,13 @@
 
   let activeModalEra = "glass";
 
-  function detectWidgetEra(widgetId) {
+  function detectWidgetEra(widgetId, fallbackWidgetType) {
     try {
-      const iframe = slides.get(activePageId);
-      const doc = iframe && iframe.contentDocument;
-      if (doc && widgetId) {
-        const card = doc.querySelector(`.card[data-widget-id="${CSS.escape(widgetId)}"]`);
+      const entry = slideMap.get(activePageId);
+      const doc = entry && entry.frame && entry.frame.contentDocument;
+      if (doc) {
+        const card = (widgetId && doc.querySelector(`.card[data-widget-id="${CSS.escape(widgetId)}"]`))
+          || (fallbackWidgetType && doc.querySelector(`.card[data-widget-type="${CSS.escape(fallbackWidgetType)}"]`));
         if (card) {
           if (card.classList.contains("card-bg-solid")) return "solid";
           if (card.classList.contains("card-bg-scrim")) return "scrim";
@@ -361,19 +362,24 @@
     return "glass";
   }
 
+  function applyModalTheme(el, era) {
+    if (!el) return;
+    const activePage = pages[activeIndex];
+    const pTheme = String((activePage && activePage.theme) || (displayCfg && displayCfg.theme) || "");
+    el.classList.toggle("km-theme-mcm", pTheme.startsWith("mcm_"));
+    el.classList.toggle("km-theme-mcm-light", pTheme === "mcm_light");
+    el.classList.toggle("km-theme-light", pTheme === "glass_light" || pTheme === "light");
+    el.classList.toggle("km-theme-antique", pTheme === "antique_os");
+    el.classList.toggle("km-theme-orchard", pTheme === "orchard_os");
+    for (const e of ["solid", "glass", "scrim", "transparent"]) {
+      el.classList.toggle(`km-era-${e}`, era === e);
+    }
+  }
+
   function openModal(title, sub, html, eraOverride) {
     if (!modalEl) return;
     if (eraOverride) activeModalEra = eraOverride;
-    const activePage = pages[activeIndex];
-    const pTheme = String((activePage && activePage.theme) || (displayCfg && displayCfg.theme) || "");
-    modalEl.classList.toggle("km-theme-mcm", pTheme.startsWith("mcm_"));
-    modalEl.classList.toggle("km-theme-mcm-light", pTheme === "mcm_light");
-    modalEl.classList.toggle("km-theme-light", pTheme === "glass_light" || pTheme === "light");
-    modalEl.classList.toggle("km-theme-antique", pTheme === "antique_os");
-    modalEl.classList.toggle("km-theme-orchard", pTheme === "orchard_os");
-    for (const e of ["solid", "glass", "scrim", "transparent"]) {
-      modalEl.classList.toggle(`km-era-${e}`, activeModalEra === e);
-    }
+    applyModalTheme(modalEl, activeModalEra);
     modalEl.removeAttribute("data-closing");
     modalTitle.textContent = title || "Details";
     modalSub.textContent = sub || "";
@@ -1126,6 +1132,8 @@
     if (ev.data.type === "kiosk-refresh") {
       refreshSlide(activePageId, true);
     } else if (ev.data.type === "kiosk-games-open") {
+      const kgEl = document.getElementById("kg-dialog");
+      applyModalTheme(kgEl, detectWidgetEra(ev.data.widgetId, "kiosk_games"));
       if (window.KioskGames && typeof window.KioskGames.open === "function") {
         window.KioskGames.open(ev.data.game || "wordle", notifyGameStatsUpdated, {
           aiEnabled: ev.data.aiEnabled !== false,
