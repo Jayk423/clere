@@ -127,13 +127,34 @@ docker compose up -d --build
    ./scripts/deploy.sh --skip-kindle
    ```
 
-### Installing the Kindle Paperwhite 1 Client
+### Installing the Kindle Paperwhite 1 Client *(Verified)*
 1. Ensure your Kindle Paperwhite 1 is jailbroken with USBNetwork/SSH enabled and KUAL installed.
 2. Set `KINDLE_IP` in `deploy.env` (or in **Devices & Settings** in the UI) and run:
    ```bash
    ./scripts/deploy.sh --rebuild-kindle
    ```
    This cross-compiles `kindle-client/src/inkycal_push.c` via Docker/Zig into a static ARMv7 binary, pushes `kindle-client/` + `config.env` to `/mnt/us/dashboard`, and starts the daemon.
+
+### Other Popular E-Readers *(Conceptual · Untested)*
+> **Note:** The workflows below have **not** been tested on physical hardware yet — they are conceptual starting points built around Clere's device-agnostic HTTP endpoints (`GET /api/devices/<device_id>/render.png` and `GET /api/devices/<device_id>/meta.json`). Community testing and PRs are very welcome!
+
+For any device below, start by adding a matching profile in **Devices & Settings → Devices & Profiles** in Clere and copying its `device_id`.
+
+- **Newer Kindles (PW2 / PW3 / PW4 / PW5 / Oasis / Scribe)**:
+  - Jailbreak the device and install KUAL + USBNetwork/SSH + [`FBInk`](https://github.com/NiLuJe/FBInk).
+  - *i.MX6/7 models (PW2–PW4, Oasis)* use `mxcfb` similar to PW1; *MediaTek models (PW5 11th Gen+, Scribe)* use `hwtcon` where `FBInk` handles framebuffer ioctls automatically.
+  - Run a lightweight polling loop (or adapt `kindle-client/update_dashboard.sh`) that fetches `/api/devices/<device_id>/render.png` and blits it via `fbink -c -g file=/tmp/clere.png,w=-1,h=-1`.
+- **Kobo (Clara, Libra, Sage, Elipsa)**:
+  - Install **NickelMenu** and [`FBInk`](https://github.com/NiLuJe/FBInk) (no invasive jailbreak required).
+  - Copy [`clients/kobo/kobo_dashboard.sh`](clients/kobo/kobo_dashboard.sh) to `/mnt/onboard/.adds/clere/`, set `SERVER_BASE` and `DEVICE_ID`, and launch from NickelMenu or SSH. See [`clients/kobo/README.md`](clients/kobo/README.md).
+- **PocketBook (InkPad Color 3, Era, Verse)**:
+  - PocketBook runs open Linux with the official **InkView SDK** (no jailbreak needed — drop a compiled `.app` into `/applications/`).
+  - Enable `color_eink` in the Clere device profile for Kaleido 3 color PNGs and compile [`clients/pocketbook/pocketbook_dashboard.c`](clients/pocketbook/pocketbook_dashboard.c) against `libinkview` and `libcurl`. See [`clients/pocketbook/README.md`](clients/pocketbook/README.md).
+- **Android E-Ink Tablets (Onyx Boox, Bigme, Supernote)**:
+  - No custom client or root required. Open `http://<your-server>:8087/kiosk/?device=<device_id>` in **Fully Kiosk Browser**, **EinkBro**, or Chrome.
+  - Clere's E-Ink WebView mode automatically strips CSS animations and transitions for clean partial refreshes.
+- **reMarkable (1 / 2 / Paper Pro) & DIY ESP32 / Inkplate / TRMNL Panels**:
+  - Any device with Wi-Fi and a PNG/framebuffer loader can poll `GET /api/devices/<device_id>/render.png` (exact native resolution & 8-bit grayscale quantization) and read refresh timing from `GET /api/devices/<device_id>/meta.json`, then deep-sleep between intervals.
 
 ---
 

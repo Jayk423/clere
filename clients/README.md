@@ -4,7 +4,7 @@ Clere supports multiple E-Ink and Tablet/Wall displays from a single server inst
 
 ## Verified Clients
 - **Kindle Paperwhite 1 (EY21)** — [`kindle-client/`](../kindle-client/): Static ARMv7 C push daemon (`inkycal_push.c`) with direct `/dev/fb0` `mxcfb` blitting, 16-LUT hardware page transitions, touch gestures, and `cyttsp` ghost-touch filtering.
-- **Tablets & Wall Displays** — Built-in Web Kiosk (`/dashboards/kiosk/?device=<device_id>`): Verified on Lenovo Tab P11 Plus (Fully Kiosk Browser / Chrome).
+- **Tablets & Wall Displays** — Built-in Web Kiosk (`/kiosk/?device=<device_id>`): Verified on Lenovo Tab P11 Plus (Fully Kiosk Browser / Chrome).
 
 ## Untested Community Starters (PRs Welcome!)
 | Directory | Target Hardware | Transport | Status |
@@ -18,4 +18,4 @@ Clere supports multiple E-Ink and Tablet/Wall displays from a single server inst
 Create a device under **Devices & Settings → Devices & Profiles**, then point your client at:
 - **Metadata**: `GET /api/devices/<device_id>/meta.json`
 - **Native PNG (Grayscale or Kaleido 3 Color)**: `GET /api/devices/<device_id>/render.png`
-- **Web Kiosk**: `GET /dashboards/kiosk/?device=<device_id>`
+- **Web Kiosk**: `GET /kiosk/?device=<device_id>`
