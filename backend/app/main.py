@@ -81,7 +81,7 @@ scheduler = RenderScheduler(store)
 async def lifespan(_app: FastAPI):
     if (
         os.environ.get("DASHBOARDS_DISABLE_SCHEDULER") != "1"
-        and os.environ.get("INKYCAL_DISABLE_SCHEDULER") != "1"
+        and os.environ.get("CLERE_DISABLE_SCHEDULER") != "1"
     ):
         scheduler.start()
     yield
@@ -152,7 +152,7 @@ async def optional_studio_auth(request: Request, call_next):
         "/api/kiosk/",
         "/kiosk",
         "/kindle",
-        "/inkycal.png",
+        "/clere.png",
         "/meta.json",
     )
     if path.startswith(open_prefixes) or (
@@ -239,7 +239,7 @@ async def put_config(config: DashboardConfig):
         except Exception:
             pass
         if (
-            os.environ.get("INKYCAL_DISABLE_SCHEDULER") != "1"
+            os.environ.get("CLERE_DISABLE_SCHEDULER") != "1"
             and saved.display.kindle_ip
             and scheduler.push_hub.kindle_client_count == 0
             and (
@@ -552,7 +552,7 @@ async def device_render_png(device_id: str, request: Request, page_id: Optional[
     if target is None:
         target = pool[0]
     if dev.kind == "eink" and dev.id == "default-eink" and not page_id:
-        png_path = get_output_dir() / "inkycal.png"
+        png_path = get_output_dir() / "clere.png"
         if png_path.exists():
             return FileResponse(png_path, media_type="image/png", headers={"Cache-Control": "no-store"})
     # Live warm-CDP render using logical HiDPI viewport + deviceScaleFactor
@@ -1330,7 +1330,7 @@ async def kiosk_ai_tldr(body: KioskAiTldrRequest):
 
 @app.get("/api/preview.png")
 async def preview_png():
-    png_path = get_output_dir() / "inkycal.png"
+    png_path = get_output_dir() / "clere.png"
     if not png_path.exists():
         raise HTTPException(status_code=404, detail="No rendered image yet. Click Render Now.")
     return FileResponse(

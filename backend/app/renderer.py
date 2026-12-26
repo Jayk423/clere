@@ -20,7 +20,7 @@ from .config_store import get_output_dir
 from .html_builder import compute_scroll_zones, page_has_live_market
 from .schemas import DashboardConfig, PageConfig
 
-logger = logging.getLogger("inkycal.renderer")
+logger = logging.getLogger("clere.renderer")
 
 
 def postprocess_for_kindle_with_gray(
@@ -161,7 +161,7 @@ async def render_page_thumbnail(
     theme: str = "light",
     output_dir: Optional[Path] = None,
 ) -> Optional[Path]:
-    """Capture a page's thumbnail on-demand without touching inkycal.png or meta.json."""
+    """Capture a page's thumbnail on-demand without touching clere.png or meta.json."""
     chromium = find_chromium_binary()
     if not chromium:
         return None
@@ -180,7 +180,7 @@ async def render_page_thumbnail(
 
 
 def find_chromium_binary() -> Optional[str]:
-    override = os.environ.get("INKYCAL_CHROMIUM_BIN")
+    override = os.environ.get("CLERE_CHROMIUM_BIN")
     if override and shutil.which(override):
         return override
     for candidate in ("chromium", "chromium-browser", "google-chrome"):
@@ -267,7 +267,7 @@ class _WarmChromiumCDP:
             return
 
         await self._teardown_unlocked()
-        self._profile_dir = tempfile.mkdtemp(prefix="inkycal-warm-cdp-")
+        self._profile_dir = tempfile.mkdtemp(prefix="clere-warm-cdp-")
         cmd = [
             chromium,
             "--headless=new",
@@ -382,7 +382,7 @@ async def shutdown_warm_chromium() -> None:
 
 
 async def _oneshot_screenshot(chromium: str, render_url: str, win_w: int, win_h: int) -> bytes:
-    with tempfile.TemporaryDirectory(prefix="inkycal-render-") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="clere-render-") as tmpdir:
         raw_png = Path(tmpdir) / "raw.png"
         user_data_dir = Path(tmpdir) / "profile"
         cmd = [
@@ -434,12 +434,12 @@ async def render_page_to_png(
 ) -> dict:
     out_dir = output_dir or get_output_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
-    png_path = out_dir / "inkycal.png"
+    png_path = out_dir / "clere.png"
     meta_path = out_dir / "meta.json"
 
     chromium = find_chromium_binary()
     if not chromium:
-        raise RuntimeError("Chromium binary not found in PATH (set INKYCAL_CHROMIUM_BIN or install chromium).")
+        raise RuntimeError("Chromium binary not found in PATH (set CLERE_CHROMIUM_BIN or install chromium).")
 
     phys_w = config.display.width
     phys_h = config.display.height

@@ -48,8 +48,8 @@ if [ -n "$SSH_KEY" ]; then
   SSH_OPTS=(-i "$SSH_KEY")
 fi
 
-KINDLE_SRC="$ROOT_DIR/kindle-client/src/inkycal_push.c"
-KINDLE_BIN="$ROOT_DIR/kindle-client/bin/inkycal-push"
+KINDLE_SRC="$ROOT_DIR/kindle-client/src/clere_push.c"
+KINDLE_BIN="$ROOT_DIR/kindle-client/bin/clere-push"
 
 if [ "$SKIP_KINDLE" -eq 0 ]; then
   if [ "$REBUILD_KINDLE" -eq 1 ] || [ ! -x "$KINDLE_BIN" ] || [ "$KINDLE_SRC" -nt "$KINDLE_BIN" ]; then
@@ -118,9 +118,9 @@ if [ "$SKIP_KINDLE" -eq 0 ]; then
     fi
     KSSH='sudo -u clere ssh -i /var/lib/clere/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
     if \$KSSH \"root@\$KINDLE_IP\" 'mkdir -p /mnt/us/dashboard/bin' 2>/dev/null; then
-      \$KSSH \"root@\$KINDLE_IP\" 'tar -xzf - -C /mnt/us/dashboard && chmod +x /mnt/us/dashboard/*.sh /mnt/us/dashboard/touch_daemon.lua 2>/dev/null || true; [ -f /mnt/us/dashboard/bin/inkycal-push ] && chmod +x /mnt/us/dashboard/bin/inkycal-push || true' < /tmp/kindle-client.tar.gz
+      \$KSSH \"root@\$KINDLE_IP\" 'tar -xzf - -C /mnt/us/dashboard && chmod +x /mnt/us/dashboard/*.sh /mnt/us/dashboard/touch_daemon.lua 2>/dev/null || true; [ -f /mnt/us/dashboard/bin/clere-push ] && chmod +x /mnt/us/dashboard/bin/clere-push || true' < /tmp/kindle-client.tar.gz
       \$KSSH \"root@\$KINDLE_IP\" 'printf \"SERVER_HOST=%s\nSERVER_PORT=%s\n\" \"$SERVER_HOST\" \"$SERVER_PORT\" > /mnt/us/dashboard/config.env'
-      \$KSSH \"root@\$KINDLE_IP\" 'if [ -f /tmp/inkycal_dashboard.pid ] && kill -0 \$(cat /tmp/inkycal_dashboard.pid 2>/dev/null) 2>/dev/null; then sh /mnt/us/dashboard/start_dashboard.sh; fi'
+      \$KSSH \"root@\$KINDLE_IP\" 'if [ -f /tmp/clere_dashboard.pid ] && kill -0 \$(cat /tmp/clere_dashboard.pid 2>/dev/null) 2>/dev/null; then sh /mnt/us/dashboard/start_dashboard.sh; fi'
       echo \"==> Kindle (\$KINDLE_IP) updated!\"
     else
       echo \"WARN: Kindle (\$KINDLE_IP) unreachable over SSH; skipping Kindle deploy.\"

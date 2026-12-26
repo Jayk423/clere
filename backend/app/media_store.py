@@ -16,7 +16,7 @@ def get_media_dir() -> Path:
     return Path(
         os.environ.get("DASHBOARDS_MEDIA_DIR")
         or os.environ.get("DASHBOARD_MEDIA_DIR")
-        or os.environ.get("INKYCAL_MEDIA_DIR")
+        or os.environ.get("CLERE_MEDIA_DIR")
         or "/var/lib/clere/photos"
     )
 
@@ -28,7 +28,7 @@ def get_video_dir() -> Path:
     if (
         os.environ.get("DASHBOARDS_MEDIA_DIR")
         or os.environ.get("DASHBOARD_MEDIA_DIR")
-        or os.environ.get("INKYCAL_MEDIA_DIR")
+        or os.environ.get("CLERE_MEDIA_DIR")
     ):
         return get_media_dir().parent / "videos"
     return Path("/var/lib/clere/videos")

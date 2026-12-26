@@ -10,7 +10,7 @@ import httpx
 from .fetchers.hue import normalize_bridge_ip, parse_hue_item_id
 from .schemas import DashboardConfig, PageConfig
 
-logger = logging.getLogger("inkycal.hue_sse")
+logger = logging.getLogger("clere.hue_sse")
 
 _RELEVANT_SSE_TYPES = frozenset(
     {

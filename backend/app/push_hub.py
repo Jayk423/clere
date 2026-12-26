@@ -10,7 +10,7 @@ from typing import Any, AsyncIterator, Optional
 
 from PIL import Image, ImageChops
 
-logger = logging.getLogger("inkycal.push_hub")
+logger = logging.getLogger("clere.push_hub")
 
 MAGIC = b"INKY"
 HEADER_FMT = "<4sBBHHHHHII"

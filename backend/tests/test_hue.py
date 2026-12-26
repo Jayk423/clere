@@ -442,7 +442,7 @@ def test_html_builder_renders_philips_hue_eink_and_tablet():
 
 def test_hue_api_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DASHBOARDS_CONFIG_PATH", str(tmp_path / "config.json"))
-    monkeypatch.setenv("INKYCAL_DISABLE_SCHEDULER", "1")
+    monkeypatch.setenv("CLERE_DISABLE_SCHEDULER", "1")
     from app import main as app_main
 
     store = ConfigStore(tmp_path / "config.json")

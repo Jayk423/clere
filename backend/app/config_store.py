@@ -12,7 +12,7 @@ from .schemas import DashboardConfig, build_default_config, build_default_tablet
 def get_config_path() -> Path:
     return Path(
         os.environ.get("DASHBOARDS_CONFIG_PATH")
-        or os.environ.get("INKYCAL_CONFIG_PATH")
+        or os.environ.get("CLERE_CONFIG_PATH")
         or "/etc/dashboards/config.json"
     )
 
@@ -20,7 +20,7 @@ def get_config_path() -> Path:
 def get_output_dir() -> Path:
     return Path(
         os.environ.get("DASHBOARDS_OUTPUT_DIR")
-        or os.environ.get("INKYCAL_OUTPUT_DIR")
+        or os.environ.get("CLERE_OUTPUT_DIR")
         or "/var/www/dashboards"
     )
 

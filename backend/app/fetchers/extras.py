@@ -745,7 +745,7 @@ class _WarmWebRtcChromium:
 
         await self.shutdown()
         chromium = (
-            os.environ.get("INKYCAL_CHROMIUM_BIN")
+            os.environ.get("CLERE_CHROMIUM_BIN")
             or shutil.which("chromium")
             or shutil.which("chromium-browser")
             or shutil.which("google-chrome")
@@ -753,7 +753,7 @@ class _WarmWebRtcChromium:
         if not chromium:
             raise RuntimeError("Chromium not available for WebRTC capture")
 
-        self._profile_dir = tempfile.mkdtemp(prefix="inkycal-webrtc-")
+        self._profile_dir = tempfile.mkdtemp(prefix="clere-webrtc-")
         self._proc = await asyncio.create_subprocess_exec(
             chromium,
             "--headless=new",

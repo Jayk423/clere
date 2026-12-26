@@ -19,7 +19,7 @@ from PIL import Image, ImageEnhance, ImageOps
 
 from ..config_store import get_output_dir
 
-logger = logging.getLogger("inkycal.ai")
+logger = logging.getLogger("clere.ai")
 
 # Runtime AI health & quota tracking
 _AI_CALLS_DATE: str = ""

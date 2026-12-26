@@ -22,7 +22,7 @@ def test_landscape_rotation_and_quiet_frontlight(tmp_path: Path):
     assert "height: 758px;" in html_out
 
     src = tmp_path / "raw_land.png"
-    dst = tmp_path / "inkycal_land.png"
+    dst = tmp_path / "clere_land.png"
     Image.new("RGB", (1024, 758), (240, 240, 240)).save(src, format="PNG")
     postprocess_for_kindle(src, dst, width=758, height=1024, orientation="landscape_cw")
     with Image.open(dst) as out:
@@ -95,7 +95,7 @@ def test_html_builder_offline():
 
 def test_postprocess_for_kindle_produces_exact_8bit_grayscale_png(tmp_path: Path):
     src = tmp_path / "raw_rgba.png"
-    dst = tmp_path / "inkycal.png"
+    dst = tmp_path / "clere.png"
     Image.new("RGBA", (800, 1100), (200, 220, 255, 255)).save(src, format="PNG")
 
     sha, size_bytes = postprocess_for_kindle(src, dst, width=758, height=1024, contrast=1.15, dither=False)
@@ -111,7 +111,7 @@ def test_postprocess_for_kindle_produces_exact_8bit_grayscale_png(tmp_path: Path
 
 def test_postprocess_dither_keeps_mode_L(tmp_path: Path):
     src = tmp_path / "raw_rgb.png"
-    dst = tmp_path / "inkycal_dither.png"
+    dst = tmp_path / "clere_dither.png"
     Image.new("RGB", (758, 1024), (128, 128, 128)).save(src, format="PNG")
 
     postprocess_for_kindle(src, dst, width=758, height=1024, dither=True)
@@ -658,7 +658,7 @@ def test_sync_meta_from_config_updates_fl_timeout_immediately(tmp_path):
 def test_brainteaser_cliche_and_history_dedup(tmp_path, monkeypatch):
     from app.fetchers import gemini_ai
 
-    monkeypatch.setenv("INKYCAL_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("CLERE_OUTPUT_DIR", str(tmp_path))
     assert gemini_ai._is_cliche_or_repeat(
         "ai_riddle",
         "I am lighter than a feather, yet even the strongest human cannot hold me for long.",
@@ -770,7 +770,7 @@ def test_gemini_text_model_fallback_on_high_demand(monkeypatch):
 def test_daily_jokes_live_fetch_and_cache(tmp_path, monkeypatch):
     from app.fetchers import quotes
 
-    monkeypatch.setenv("INKYCAL_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("CLERE_OUTPUT_DIR", str(tmp_path))
     quotes._JOKE_MEM_CACHE.clear()
     calls = []
 

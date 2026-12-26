@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Cross-compile kindle-client/src/inkycal_push.c into a static ARMv7 softfp
+# Cross-compile kindle-client/src/clere_push.c into a static ARMv7 softfp
 # musl binary compatible with Kindle Paperwhite 1 (EY21, Linux 2.6.31).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$ROOT_DIR/kindle-client/bin"
-OUT_BIN="$OUT_DIR/inkycal-push"
-IMAGE_TAG="inkycal-kindle-builder:arm-musl-v2"
+OUT_BIN="$OUT_DIR/clere-push"
+IMAGE_TAG="clere-kindle-builder:arm-musl-v2"
 
 mkdir -p "$OUT_DIR"
 
 if ! command -v docker >/dev/null 2>&1; then
-    echo "ERROR: docker is required to cross-compile kindle-client/bin/inkycal-push" >&2
+    echo "ERROR: docker is required to cross-compile kindle-client/bin/clere-push" >&2
     exit 1
 fi
 
@@ -48,16 +48,16 @@ RUN curl -fsSL https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.
 EOF
 fi
 
-echo "==> Cross-compiling inkycal_push.c -> kindle-client/bin/inkycal-push (arm-linux-musleabi static)..."
+echo "==> Cross-compiling clere_push.c -> kindle-client/bin/clere-push (arm-linux-musleabi static)..."
 docker run --rm --platform "$DOCKER_PLAT" \
     -v "$ROOT_DIR/kindle-client:/work" \
     "$IMAGE_TAG" \
     zig cc -target arm-linux-musleabi -mcpu=cortex_a8 -Os -s -static \
     -Wall -Wextra -Werror \
     -I/opt/arm-sysroot/include \
-    /work/src/inkycal_push.c \
+    /work/src/clere_push.c \
     /opt/arm-sysroot/lib/libz.a \
-    -o /work/bin/inkycal-push
+    -o /work/bin/clere-push
 
 chmod +x "$OUT_BIN"
 ls -lh "$OUT_BIN"

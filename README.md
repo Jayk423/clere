@@ -52,7 +52,7 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 - **Multi-Device Profiles & Custom URLs**: Manage multiple named **E-Ink** and **Tablet / Wall Display** devices from a single Clere instance — each with its own hardware profile, resolution, orientation, theme, page deck, and optional custom URL slug (e.g. `http://<server>:8087/kitchen/` or `/office-eink/`, plus `/<slug>/render.png` and `/<slug>/meta.json`).
 
 ### E-Ink Engine (Kindle Paperwhite 1 Verified + Community Profiles)
-- **Real-time dirty-rect framebuffer pushing** (`inkycal-push`, static ARMv7 C daemon) over plain HTTP with zlib compression and automatic waveform selection (`DU`, `GL16`, `GC16`).
+- **Real-time dirty-rect framebuffer pushing** (`clere-push`, static ARMv7 C daemon) over plain HTTP with zlib compression and automatic waveform selection (`DU`, `GL16`, `GC16`).
 - **16-LUT Hardware-Accelerated Page Transitions**: Sweep (`L→R`, `T→B`), 16-Block Diagonal, Random Mosaic, Checkerboard, Center-Out Ripple, Inward Spiral, Center-Out Curtain, and Random — keeping minute-by-minute clock ticks crisp and instant.
 - **Touch Gestures & Hot Corners**: Swipe page turns, widget scrolling, Quick Settings & Page Picker overlays (with idle auto-dismiss), soft standby, Battery Save stages, and `cyttsp` capacitive ghost-touch filtering.
 
@@ -140,7 +140,7 @@ docker compose up -d --build
    ```bash
    ./scripts/deploy.sh --rebuild-kindle
    ```
-   This cross-compiles `kindle-client/src/inkycal_push.c` via Docker/Zig into a static ARMv7 binary, pushes `kindle-client/` + `config.env` to `/mnt/us/dashboard`, and starts the daemon.
+   This cross-compiles `kindle-client/src/clere_push.c` via Docker/Zig into a static ARMv7 binary, pushes `kindle-client/` + `config.env` to `/mnt/us/dashboard`, and starts the daemon.
 
 ### Other Popular E-Readers *(Conceptual · Untested)*
 > **Note:** The workflows below have **not** been tested on physical hardware yet — they are conceptual starting points built around Clere's device-agnostic HTTP endpoints (`GET /api/devices/<device_id>/render.png` and `GET /api/devices/<device_id>/meta.json`). Community testing and PRs are very welcome!

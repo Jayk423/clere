@@ -6,9 +6,9 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 SERVER_HOST="${SERVER_HOST:-192.168.1.100}"
 SERVER_PORT="${SERVER_PORT:-8086}"
 SERVER_BASE="http://${SERVER_HOST}:${SERVER_PORT}"
-STANDBY_FLAG="/tmp/inkycal_standby"
-SAVED_FL_FILE="/tmp/inkycal_saved_fl"
-LOCK_DIR="/tmp/inkycal_standby.lock"
+STANDBY_FLAG="/tmp/clere_standby"
+SAVED_FL_FILE="/tmp/clere_saved_fl"
+LOCK_DIR="/tmp/clere_standby.lock"
 MODE="${1:-toggle}"
 
 # Simple atomic lock to prevent overlapping power-button / tap toggles
@@ -37,9 +37,9 @@ if [ "$MODE" = "on" ]; then
             printf 'fl_only\n' > "$STANDBY_FLAG"
             case "$RESP" in
                 *'"sb_refresh":true'*|*'"sb_refresh": true'*)
-                    if wget -q -T 15 -O /tmp/inkycal_sb.png "${SERVER_BASE}/inkycal.png" && [ -s /tmp/inkycal_sb.png ]; then
-                        mv /tmp/inkycal_sb.png /tmp/inkycal_current.png
-                        /usr/sbin/eips -g /tmp/inkycal_current.png >/dev/null 2>&1
+                    if wget -q -T 15 -O /tmp/clere_sb.png "${SERVER_BASE}/clere.png" && [ -s /tmp/clere_sb.png ]; then
+                        mv /tmp/clere_sb.png /tmp/clere_current.png
+                        /usr/sbin/eips -g /tmp/clere_current.png >/dev/null 2>&1
                     fi
                     ;;
             esac
@@ -52,20 +52,20 @@ if [ "$MODE" = "on" ]; then
             ;;
         *'"redraw":"full"'*|*'"redraw": "full"'*)
             printf 'page\n' > "$STANDBY_FLAG"
-            wget -q -T 10 -O /tmp/inkycal_meta.json "${SERVER_BASE}/meta.json" 2>/dev/null && cp /tmp/inkycal_meta.json /tmp/meta.json 2>/dev/null || true
-            if wget -q -T 15 -O /tmp/inkycal_standby.png "${SERVER_BASE}/inkycal.png" && [ -s /tmp/inkycal_standby.png ]; then
+            wget -q -T 10 -O /tmp/clere_meta.json "${SERVER_BASE}/meta.json" 2>/dev/null && cp /tmp/clere_meta.json /tmp/meta.json 2>/dev/null || true
+            if wget -q -T 15 -O /tmp/clere_standby.png "${SERVER_BASE}/clere.png" && [ -s /tmp/clere_standby.png ]; then
                 /usr/sbin/eips -c >/dev/null 2>&1
                 sleep 1
-                /usr/sbin/eips -f -g /tmp/inkycal_standby.png >/dev/null 2>&1
+                /usr/sbin/eips -f -g /tmp/clere_standby.png >/dev/null 2>&1
             fi
             ;;
         *)
             printf 'keep\n' > "$STANDBY_FLAG"
             case "$RESP" in
                 *'"sb_refresh":true'*|*'"sb_refresh": true'*)
-                    if wget -q -T 15 -O /tmp/inkycal_sb.png "${SERVER_BASE}/inkycal.png" && [ -s /tmp/inkycal_sb.png ]; then
-                        mv /tmp/inkycal_sb.png /tmp/inkycal_current.png
-                        /usr/sbin/eips -g /tmp/inkycal_current.png >/dev/null 2>&1
+                    if wget -q -T 15 -O /tmp/clere_sb.png "${SERVER_BASE}/clere.png" && [ -s /tmp/clere_sb.png ]; then
+                        mv /tmp/clere_sb.png /tmp/clere_current.png
+                        /usr/sbin/eips -g /tmp/clere_current.png >/dev/null 2>&1
                     fi
                     ;;
             esac
@@ -78,21 +78,21 @@ else
     rm -f "$STANDBY_FLAG"
 
     # Refresh meta.json so restored frontlight and auto-off timer honor current settings
-    if wget -q -T 10 -O /tmp/inkycal_meta.tmp "${SERVER_BASE}/meta.json" 2>/dev/null && [ -s /tmp/inkycal_meta.tmp ]; then
-        mv /tmp/inkycal_meta.tmp /tmp/inkycal_meta.json
-        cp /tmp/inkycal_meta.json /tmp/meta.json 2>/dev/null || true
+    if wget -q -T 10 -O /tmp/clere_meta.tmp "${SERVER_BASE}/meta.json" 2>/dev/null && [ -s /tmp/clere_meta.tmp ]; then
+        mv /tmp/clere_meta.tmp /tmp/clere_meta.json
+        cp /tmp/clere_meta.json /tmp/meta.json 2>/dev/null || true
     else
-        rm -f /tmp/inkycal_meta.tmp
+        rm -f /tmp/clere_meta.tmp
     fi
 
     RESTORE_FL=""
     if [ -f "$SAVED_FL_FILE" ]; then
         RESTORE_FL=$(cat "$SAVED_FL_FILE" 2>/dev/null | tr -cd '0-9')
     fi
-    if { [ -z "$RESTORE_FL" ] || [ "$RESTORE_FL" -eq 0 ]; } && [ -s /tmp/inkycal_meta.json ]; then
-        META_FL=$(sed -n 's/.*"fl_intensity"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/inkycal_meta.json | head -n 1)
+    if { [ -z "$RESTORE_FL" ] || [ "$RESTORE_FL" -eq 0 ]; } && [ -s /tmp/clere_meta.json ]; then
+        META_FL=$(sed -n 's/.*"fl_intensity"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/clere_meta.json | head -n 1)
         if [ -z "$META_FL" ] || [ "$META_FL" -eq 0 ]; then
-            META_FL=$(sed -n 's/.*"daytime_fl_intensity"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/inkycal_meta.json | head -n 1)
+            META_FL=$(sed -n 's/.*"daytime_fl_intensity"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/clere_meta.json | head -n 1)
         fi
         [ -n "$META_FL" ] && RESTORE_FL="$META_FL"
     fi
@@ -101,7 +101,7 @@ else
         if [ "$RESTORE_FL" -gt 0 ]; then
             sh /mnt/us/dashboard/wake_frontlight.sh "$RESTORE_FL" timer_only >/dev/null 2>&1 &
         else
-            rm -f /tmp/inkycal_fl_timer_id
+            rm -f /tmp/clere_fl_timer_id
         fi
     fi
 
@@ -112,21 +112,21 @@ else
     if [ "$PREV_MODE" = "fl_only" ]; then
         case "$RESP" in
             *'"sb_refresh":true'*|*'"sb_refresh": true'*)
-                if wget -q -T 15 -O /tmp/inkycal_wake.png "${SERVER_BASE}/inkycal.png" && [ -s /tmp/inkycal_wake.png ]; then
-                    mv /tmp/inkycal_wake.png /tmp/inkycal_current.png
-                    /usr/sbin/eips -g /tmp/inkycal_current.png >/dev/null 2>&1
+                if wget -q -T 15 -O /tmp/clere_wake.png "${SERVER_BASE}/clere.png" && [ -s /tmp/clere_wake.png ]; then
+                    mv /tmp/clere_wake.png /tmp/clere_current.png
+                    /usr/sbin/eips -g /tmp/clere_current.png >/dev/null 2>&1
                 fi
                 ;;
         esac
         exit 0
     fi
 
-    if wget -q -T 15 -O /tmp/inkycal_wake.png "${SERVER_BASE}/inkycal.png" && [ -s /tmp/inkycal_wake.png ]; then
-        mv /tmp/inkycal_wake.png /tmp/inkycal_current.png
+    if wget -q -T 15 -O /tmp/clere_wake.png "${SERVER_BASE}/clere.png" && [ -s /tmp/clere_wake.png ]; then
+        mv /tmp/clere_wake.png /tmp/clere_current.png
         if [ "$PREV_MODE" = "blank_white" ] || [ "$PREV_MODE" = "page" ]; then
-            /usr/sbin/eips -f -g /tmp/inkycal_current.png >/dev/null 2>&1
+            /usr/sbin/eips -f -g /tmp/clere_current.png >/dev/null 2>&1
         else
-            /usr/sbin/eips -g /tmp/inkycal_current.png >/dev/null 2>&1
+            /usr/sbin/eips -g /tmp/clere_current.png >/dev/null 2>&1
         fi
     fi
 fi
