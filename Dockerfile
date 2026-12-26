@@ -2,11 +2,15 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    DASHBOARD_CONFIG_PATH=/data/config/config.json \
-    DASHBOARD_OUTPUT_DIR=/data/output \
-    DASHBOARD_MEDIA_DIR=/data/media
+    INKYCAL_CHROMIUM_BIN=/usr/bin/chromium \
+    DASHBOARDS_CONFIG_PATH=/data/config/config.json \
+    DASHBOARDS_OUTPUT_DIR=/data/output \
+    DASHBOARDS_MEDIA_DIR=/data/media \
+    DASHBOARDS_VIDEO_DIR=/data/videos \
+    DASHBOARD_FRONTEND_DIR=/app/frontend
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium \
     ffmpeg \
     curl \
     fonts-dejavu-core \
@@ -16,14 +20,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --no-cache-dir -r /app/backend/requirements.txt \
-    && playwright install chromium \
-    && playwright install-deps chromium
+RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 COPY backend /app/backend
 COPY frontend /app/frontend
 
-RUN mkdir -p /data/config /data/output /data/media
+RUN mkdir -p /data/config /data/output /data/media /data/videos
 
 EXPOSE 8087
 
