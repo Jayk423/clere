@@ -3,7 +3,7 @@
 Clere supports multiple E-Ink and Tablet/Wall displays from a single server instance.
 
 ## Verified Clients
-- **Kindle Paperwhite 1 (EY21)** — [`kindle-client/`](../kindle-client/): Static ARMv7 C push daemon (`inkycal_push.c`) with direct `/dev/fb0` `mxcfb` blitting, 16-LUT hardware page transitions, touch gestures, and `cyttsp` ghost-touch filtering.
+- **Kindle Paperwhite 1 (EY21)** — [`kindle-client/`](../kindle-client/): Static ARMv7 C push daemon (`clere_push.c`) with direct `/dev/fb0` `mxcfb` blitting, 16-LUT hardware page transitions, touch gestures, and `cyttsp` ghost-touch filtering.
 - **Tablets & Wall Displays** — Built-in Web Kiosk (`/kiosk/?device=<device_id>`): Verified on Lenovo Tab P11 Plus (Fully Kiosk Browser / Chrome).
 
 ## Untested Community Starters (PRs Welcome!)

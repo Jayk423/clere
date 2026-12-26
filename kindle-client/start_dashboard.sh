@@ -3,13 +3,13 @@
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 
 DASH_DIR="/mnt/us/dashboard"
-PID_FILE="/tmp/inkycal_dashboard.pid"
-PUSH_PID_FILE="/tmp/inkycal_push.pid"
-TOUCH_PID_FILE="/tmp/inkycal_touch.pid"
-POWER_PID_FILE="/tmp/inkycal_power.pid"
+PID_FILE="/tmp/clere_dashboard.pid"
+PUSH_PID_FILE="/tmp/clere_push.pid"
+TOUCH_PID_FILE="/tmp/clere_touch.pid"
+POWER_PID_FILE="/tmp/clere_power.pid"
 
 # Stop any prior loop, push daemon, touch daemon, & power button daemon
-killall inkycal-push >/dev/null 2>&1 || true
+killall clere-push >/dev/null 2>&1 || true
 for pf in "$PID_FILE" "$PUSH_PID_FILE" "$TOUCH_PID_FILE" "$POWER_PID_FILE"; do
     if [ -f "$pf" ]; then
         OLD_PID=$(cat "$pf" 2>/dev/null)
@@ -17,7 +17,7 @@ for pf in "$PID_FILE" "$PUSH_PID_FILE" "$TOUCH_PID_FILE" "$POWER_PID_FILE"; do
         rm -f "$pf"
     fi
 done
-rm -f /tmp/inkycal_standby /tmp/inkycal_saved_fl
+rm -f /tmp/clere_standby /tmp/clere_saved_fl
 
 # Stop Kindle UI framework, pillow (top status bar), and lab126_gui so nothing overwrites the framebuffer
 initctl stop framework >/dev/null 2>&1 || /etc/init.d/framework stop >/dev/null 2>&1 || true
@@ -27,23 +27,23 @@ sleep 2
 
 # Prevent screensaver & force immediate initial render
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1
-rm -f /tmp/inkycal.hash
+rm -f /tmp/clere.hash
 sh "${DASH_DIR}/update_dashboard.sh" force
 
 # Launch lightweight evdev touch gesture daemon
 if [ -f "${DASH_DIR}/touch_daemon.lua" ] && [ -x /usr/bin/lua ]; then
-    /usr/bin/lua "${DASH_DIR}/touch_daemon.lua" >>/tmp/inkycal_dashboard.log 2>&1 &
+    /usr/bin/lua "${DASH_DIR}/touch_daemon.lua" >>/tmp/clere_dashboard.log 2>&1 &
     echo $! > "$TOUCH_PID_FILE"
 fi
 
 # Launch power-button soft-standby interceptor
 if [ -f "${DASH_DIR}/power_button_daemon.sh" ]; then
-    sh "${DASH_DIR}/power_button_daemon.sh" >>/tmp/inkycal_dashboard.log 2>&1 &
+    sh "${DASH_DIR}/power_button_daemon.sh" >>/tmp/clere_dashboard.log 2>&1 &
     echo $! > "$POWER_PID_FILE"
 fi
 
 # Background polling loop: aligns to ~:06 past each minute when the page has a clock
-# (unless paused by Battery Save Mode), otherwise sleeps poll_seconds from /tmp/inkycal_meta.json.
+# (unless paused by Battery Save Mode), otherwise sleeps poll_seconds from /tmp/clere_meta.json.
 # In Stage 2 (critical battery), turns frontlight & Wi-Fi off and polls locally for USB plug-in.
 (
     trap '' HUP
@@ -53,8 +53,8 @@ fi
     SERVER_BASE="http://${SERVER_HOST}:${SERVER_PORT}"
     while true; do
         # Stage 2: Critical Battery Save (Wi-Fi off + frontlight true 0 + local charging poll)
-        if [ -s /tmp/inkycal_meta.json ] && grep -q '"battery_save_stage"[[:space:]]*:[[:space:]]*"critical"' /tmp/inkycal_meta.json; then
-            WAKE_MIN=$(sed -n 's/.*"critical_wake_minutes"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/inkycal_meta.json | head -n 1)
+        if [ -s /tmp/clere_meta.json ] && grep -q '"battery_save_stage"[[:space:]]*:[[:space:]]*"critical"' /tmp/clere_meta.json; then
+            WAKE_MIN=$(sed -n 's/.*"critical_wake_minutes"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/clere_meta.json | head -n 1)
             [ -z "$WAKE_MIN" ] || [ "$WAKE_MIN" -lt 15 ] && WAKE_MIN=60
             WAKE_SEC=$((WAKE_MIN * 60))
             sh "${DASH_DIR}/set_frontlight.sh" 0 >/dev/null 2>&1
@@ -90,8 +90,8 @@ fi
         fi
 
         # Real-time push daemon (preferred when static ARM binary is present)
-        if [ -x "${DASH_DIR}/bin/inkycal-push" ]; then
-            "${DASH_DIR}/bin/inkycal-push" --host "${SERVER_HOST}" --port "${SERVER_PORT}" >>/tmp/inkycal_dashboard.log 2>&1 &
+        if [ -x "${DASH_DIR}/bin/clere-push" ]; then
+            "${DASH_DIR}/bin/clere-push" --host "${SERVER_HOST}" --port "${SERVER_PORT}" >>/tmp/clere_dashboard.log 2>&1 &
             PUSH_PID=$!
             echo "$PUSH_PID" > "$PUSH_PID_FILE"
             wait "$PUSH_PID"
@@ -107,21 +107,21 @@ fi
 
         SLEEP_SEC=900
         PAUSE_CLK=0
-        if [ -s /tmp/inkycal_meta.json ] && grep -q '"battery_save_pause_clock"[[:space:]]*:[[:space:]]*true' /tmp/inkycal_meta.json; then
+        if [ -s /tmp/clere_meta.json ] && grep -q '"battery_save_pause_clock"[[:space:]]*:[[:space:]]*true' /tmp/clere_meta.json; then
             PAUSE_CLK=1
         fi
-        if [ "$PAUSE_CLK" = "0" ] && [ -s /tmp/inkycal_meta.json ] && grep -q '"has_clock"[[:space:]]*:[[:space:]]*true' /tmp/inkycal_meta.json; then
+        if [ "$PAUSE_CLK" = "0" ] && [ -s /tmp/clere_meta.json ] && grep -q '"has_clock"[[:space:]]*:[[:space:]]*true' /tmp/clere_meta.json; then
             SEC=$(date +%S | sed 's/^0//')
             [ -z "$SEC" ] && SEC=0
             SLEEP_SEC=$((66 - SEC))
             [ "$SLEEP_SEC" -lt 6 ] && SLEEP_SEC=$((SLEEP_SEC + 60))
-        elif [ -s /tmp/inkycal_meta.json ]; then
-            P=$(sed -n 's/.*"poll_seconds"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/inkycal_meta.json | head -n 1)
+        elif [ -s /tmp/clere_meta.json ]; then
+            P=$(sed -n 's/.*"poll_seconds"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' /tmp/clere_meta.json | head -n 1)
             [ -n "$P" ] && [ "$P" -ge 60 ] && SLEEP_SEC="$P"
         fi
         sleep "$SLEEP_SEC"
         sh "${DASH_DIR}/update_dashboard.sh"
     done
-) >/tmp/inkycal_dashboard.log 2>&1 &
+) >/tmp/clere_dashboard.log 2>&1 &
 
 echo $! > "$PID_FILE"

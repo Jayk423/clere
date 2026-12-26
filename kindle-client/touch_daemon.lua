@@ -3,7 +3,7 @@
 -- Supports Edge-Zone Gestures + In-Widget Paginated Scrolling + 3s Long-Press.
 
 local EVENT_DEV = "/dev/input/event0"
-local META_PATHS = { "/tmp/inkycal_meta.json", "/tmp/meta.json" }
+local META_PATHS = { "/tmp/clere_meta.json", "/tmp/meta.json" }
 local function load_server_base()
   local host, port = "192.168.1.100", "8086"
   local cf = io.open("/mnt/us/dashboard/config.env", "r")
@@ -138,11 +138,11 @@ local function set_frontlight(level, show_banner)
   if clamped > 0 then
     os.execute(string.format('/bin/sh /mnt/us/dashboard/wake_frontlight.sh %d timer_only >/dev/null 2>&1 &', clamped))
   else
-    os.execute('rm -f /tmp/inkycal_fl_timer_id')
+    os.execute('rm -f /tmp/clere_fl_timer_id')
   end
   if show_banner ~= false then
     print_banner(string.format("Light: %d%%", pct))
-    os.execute('(TS=$$; echo $TS > /tmp/inkycal_banner_id; sleep 2; [ "$(cat /tmp/inkycal_banner_id 2>/dev/null)" = "$TS" ] && [ -f /tmp/inkycal.png ] && /usr/sbin/eips -g /tmp/inkycal.png >/dev/null 2>&1) &')
+    os.execute('(TS=$$; echo $TS > /tmp/clere_banner_id; sleep 2; [ "$(cat /tmp/clere_banner_id 2>/dev/null)" = "$TS" ] && [ -f /tmp/clere.png ] && /usr/sbin/eips -g /tmp/clere.png >/dev/null 2>&1) &')
   end
 end
 
@@ -179,7 +179,7 @@ local function find_scroll_widget(cfg, x, y)
 end
 
 local function is_push_daemon_running()
-  local f = io.open("/tmp/inkycal_push.pid", "r")
+  local f = io.open("/tmp/clere_push.pid", "r")
   if not f then return false end
   local pid = (f:read("*a") or ""):match("%d+")
   f:close()
@@ -268,11 +268,11 @@ local function handle_tap(cfg, px, py)
     return
   end
   if redraw == "fast" then
-    os.execute('wget -q -T 10 -O /tmp/inkycal_meta.tmp "' .. SERVER_BASE .. '/meta.json" 2>/dev/null && [ -s /tmp/inkycal_meta.tmp ] && mv /tmp/inkycal_meta.tmp /tmp/inkycal_meta.json && cp /tmp/inkycal_meta.json /tmp/meta.json 2>/dev/null || true; if grep -q \'"fl_timeout_seconds"[[:space:]]*:[[:space:]]*0\\([^0-9]\\|$\\)\' /tmp/inkycal_meta.json 2>/dev/null; then rm -f /tmp/inkycal_fl_timer_id; fi')
-    os.execute('wget -q -T 10 -O /tmp/inkycal_fast.png "' .. SERVER_BASE .. '/inkycal.png" && mv /tmp/inkycal_fast.png /tmp/inkycal.png && /usr/sbin/eips -g /tmp/inkycal.png >/dev/null 2>&1')
+    os.execute('wget -q -T 10 -O /tmp/clere_meta.tmp "' .. SERVER_BASE .. '/meta.json" 2>/dev/null && [ -s /tmp/clere_meta.tmp ] && mv /tmp/clere_meta.tmp /tmp/clere_meta.json && cp /tmp/clere_meta.json /tmp/meta.json 2>/dev/null || true; if grep -q \'"fl_timeout_seconds"[[:space:]]*:[[:space:]]*0\\([^0-9]\\|$\\)\' /tmp/clere_meta.json 2>/dev/null; then rm -f /tmp/clere_fl_timer_id; fi')
+    os.execute('wget -q -T 10 -O /tmp/clere_fast.png "' .. SERVER_BASE .. '/clere.png" && mv /tmp/clere_fast.png /tmp/clere.png && /usr/sbin/eips -g /tmp/clere.png >/dev/null 2>&1')
     local settle = tonumber(resp:match('"settle_sec"%s*:%s*(%d+)'))
     if settle and settle > 0 then
-      os.execute(string.format('(sleep %d; wget -q -T 10 -O /tmp/inkycal_settle.png "%s/inkycal.png" && mv /tmp/inkycal_settle.png /tmp/inkycal.png && /usr/sbin/eips -g /tmp/inkycal.png) >/dev/null 2>&1 &', settle, SERVER_BASE))
+      os.execute(string.format('(sleep %d; wget -q -T 10 -O /tmp/clere_settle.png "%s/clere.png" && mv /tmp/clere_settle.png /tmp/clere.png && /usr/sbin/eips -g /tmp/clere.png) >/dev/null 2>&1 &', settle, SERVER_BASE))
     end
   elseif redraw == "full" then
     os.execute('sh /mnt/us/dashboard/update_dashboard.sh force')
@@ -301,7 +301,7 @@ local function handle_vertical_swipe(cfg, phys_sx, phys_sy, log_dy)
       if is_push_daemon_running() then
         os.execute('wget -q -T 15 -O /dev/null "' .. url .. '" >/dev/null 2>&1')
       else
-        os.execute('wget -q -T 15 -O /dev/null "' .. url .. '" && wget -q -T 10 -O /tmp/inkycal_fast.png "' .. SERVER_BASE .. '/inkycal.png" && mv /tmp/inkycal_fast.png /tmp/inkycal.png && /usr/sbin/eips -g /tmp/inkycal.png >/dev/null 2>&1')
+        os.execute('wget -q -T 15 -O /dev/null "' .. url .. '" && wget -q -T 10 -O /tmp/clere_fast.png "' .. SERVER_BASE .. '/clere.png" && mv /tmp/clere_fast.png /tmp/clere.png && /usr/sbin/eips -g /tmp/clere.png >/dev/null 2>&1')
       end
       return
     end
@@ -390,7 +390,7 @@ while true do
       end
 
       if now_t >= burst_cooldown_until and (now_t - last_action_t) >= DEBOUNCE_SEC then
-        local sf = io.open("/tmp/inkycal_standby", "r")
+        local sf = io.open("/tmp/clere_standby", "r")
         local standby_mode = nil
         if sf then
           standby_mode = (sf:read("*a") or ""):gsub("%s+", "")

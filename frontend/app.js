@@ -1030,8 +1030,8 @@
     card.dataset.autoScale = isAuto ? "1" : "0";
     card.style.setProperty("--widget-scale", effScale.toFixed(2));
     card.style.fontSize = `${effScale.toFixed(2)}em`;
-    if (isAuto && iframe.contentWindow && typeof iframe.contentWindow.__inkycalFitCard === "function") {
-      iframe.contentWindow.__inkycalFitCard(card);
+    if (isAuto && iframe.contentWindow && typeof iframe.contentWindow.__clereFitCard === "function") {
+      iframe.contentWindow.__clereFitCard(card);
     }
     card.classList.toggle("card-bordered", !!w.show_border);
     card.classList.toggle("card-plain", !w.show_border);

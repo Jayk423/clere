@@ -10,7 +10,7 @@ exec /usr/bin/lua - <<'EOF'
 local LOG_PATH = "/var/log/messages"
 local TOGGLE_CMD = "sh /mnt/us/dashboard/toggle_standby.sh toggle >/dev/null 2>&1"
 local BATT_CURR_PATH = "/sys/devices/system/yoshi_battery/yoshi_battery0/battery_current"
-local META_PATH = "/tmp/inkycal_meta.json"
+local META_PATH = "/tmp/clere_meta.json"
 local function load_server_base()
   local host, port = "192.168.1.100", "8086"
   local cf = io.open("/mnt/us/dashboard/config.env", "r")

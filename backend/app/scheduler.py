@@ -60,7 +60,7 @@ from .schemas import (
     RenderStatus,
 )
 
-logger = logging.getLogger("inkycal.scheduler")
+logger = logging.getLogger("clere.scheduler")
 
 
 def is_in_quiet_hours(config: DashboardConfig, now_local: datetime) -> bool:
@@ -379,8 +379,8 @@ class RenderScheduler:
         return self.get_held_page_id() or self.status.active_page_id
 
     def _base_url(self) -> str:
-        host = os.environ.get("INKYCAL_HOST", "127.0.0.1")
-        port = os.environ.get("INKYCAL_PORT", "8087")
+        host = os.environ.get("CLERE_HOST", "127.0.0.1")
+        port = os.environ.get("CLERE_PORT", "8087")
         return f"http://{host}:{port}"
 
     async def render_now(
@@ -1744,7 +1744,7 @@ class RenderScheduler:
         page_id: Optional[str] = None,
         todo_hitboxes: Optional[list[dict]] = None,
     ) -> dict:
-        """Emulate a Kindle tap in the Studio Designer without overwriting inkycal.png."""
+        """Emulate a Kindle tap in the Studio Designer without overwriting clere.png."""
         prev_manual_id = self._manual_page_id
         prev_manual_until = self._manual_hold_until
         self._preview_target_page_id = page_id

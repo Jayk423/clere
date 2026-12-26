@@ -9,7 +9,7 @@ import websockets
 
 from .schemas import DashboardConfig, PageConfig
 
-logger = logging.getLogger("inkycal.ha_ws")
+logger = logging.getLogger("clere.ha_ws")
 
 
 def extract_page_ha_entities(page: Optional[PageConfig]) -> Set[str]:

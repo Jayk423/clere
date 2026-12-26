@@ -84,7 +84,7 @@ def override_cached_frontlight(ip: str, fl_intensity: int) -> None:
 def _get_ssh_key_path() -> Path:
     return Path(
         os.environ.get("DASHBOARDS_SSH_KEY")
-        or os.environ.get("INKYCAL_SSH_KEY")
+        or os.environ.get("CLERE_SSH_KEY")
         or "/var/lib/dashboards/.ssh/id_ed25519"
     )
 
@@ -151,12 +151,12 @@ async def get_kindle_status(ip: str, server_hash: Optional[str] = None) -> Dict[
         'CURR=$(cat /sys/devices/system/yoshi_battery/yoshi_battery0/battery_current 2>/dev/null || echo ""); '
         'TEMP=$(cat /sys/devices/system/yoshi_battery/yoshi_battery0/battery_temperature 2>/dev/null || echo ""); '
         'RUN=0; '
-        'if [ -f /tmp/inkycal_dashboard.pid ]; then '
-        '  PID=$(cat /tmp/inkycal_dashboard.pid 2>/dev/null); '
+        'if [ -f /tmp/clere_dashboard.pid ]; then '
+        '  PID=$(cat /tmp/clere_dashboard.pid 2>/dev/null); '
         '  [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null && RUN=1; '
         'fi; '
         'AUTO=0; [ -f /mnt/us/dashboard/autostart ] && AUTO=1; '
-        'HASH=$(cat /tmp/inkycal.hash 2>/dev/null || echo ""); '
+        'HASH=$(cat /tmp/clere.hash 2>/dev/null || echo ""); '
         'MAC=$(ifconfig wlan0 2>/dev/null | sed -n "s/.*HWaddr \\([^ ]*\\).*/\\1/p" | head -n 1); '
         'FW=$(cat /etc/prettyversion.txt 2>/dev/null | head -n 1); '
         'UP=$(uptime 2>/dev/null | sed "s/.*up //; s/,.*load average.*//"); '
@@ -234,7 +234,7 @@ async def get_kindle_logs(ip: str, lines: int = 30) -> Dict[str, Any]:
     target = validate_lan_ip(ip)
     n = max(5, min(100, int(lines)))
     cmd = (
-        f'if [ -f /tmp/inkycal_dashboard.log ]; then tail -n {n} /tmp/inkycal_dashboard.log; '
+        f'if [ -f /tmp/clere_dashboard.log ]; then tail -n {n} /tmp/clere_dashboard.log; '
         'else echo "(No dashboard log entries yet)"; fi'
     )
     rc, out, err = await _run_kindle_ssh(target, cmd, timeout=8.0)
@@ -285,9 +285,9 @@ async def run_kindle_action(
             )
         else:
             cmd = (
-                f'rm -f /tmp/inkycal_fl_timer_id; '
-                f'if [ -f /tmp/inkycal_standby ] && [ "$(cat /tmp/inkycal_standby 2>/dev/null)" = "fl_only" ]; then '
-                f'rm -f /tmp/inkycal_standby; fi; '
+                f'rm -f /tmp/clere_fl_timer_id; '
+                f'if [ -f /tmp/clere_standby ] && [ "$(cat /tmp/clere_standby 2>/dev/null)" = "fl_only" ]; then '
+                f'rm -f /tmp/clere_standby; fi; '
                 f'if [ -f /mnt/us/dashboard/set_frontlight.sh ]; then '
                 f'sh /mnt/us/dashboard/set_frontlight.sh {level}; '
                 f'else export PATH="/usr/bin:/bin:$PATH"; lipc-set-prop com.lab126.powerd flIntensity {level}; fi'

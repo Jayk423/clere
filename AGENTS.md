@@ -7,7 +7,7 @@ This file documents the architecture, conventions, workflows, and guardrails for
 ## 1. Project Overview
 
 **Clere** is a self-hosted, multi-device visual dashboard studio and rendering engine that drives two distinct classes of displays from a single FastAPI backend:
-1. **E-Ink Displays** (Kindle Paperwhite 1 verified via static ARMv7 C push daemon + community Kobo/PocketBook/Boox profiles) — rendered server-side via headless Chromium to monochrome/grayscale PNGs and pushed over plain HTTP using dirty-rect zlib frames (`push_hub.py` → `inkycal_push.c`).
+1. **E-Ink Displays** (Kindle Paperwhite 1 verified via static ARMv7 C push daemon + community Kobo/PocketBook/Boox profiles) — rendered server-side via headless Chromium to monochrome/grayscale PNGs and pushed over plain HTTP using dirty-rect zlib frames (`push_hub.py` → `clere_push.c`).
 2. **Tablet & Wall Kiosks** (`/kiosk/`) — rendered live in the browser with full-color themes (Modern, Mid-Century Modern, Molten Silica), looping video wallpapers, interactive touch games, and real-time Home Assistant / Philips Hue controls.
 
 ---
@@ -50,7 +50,7 @@ clere/
 ├── systemd/clere.service       # Linux / Raspberry Pi systemd unit
 ├── scripts/
 │   ├── deploy.sh               # SSH deployment script for Raspberry Pi + Kindle PW1
-│   └── build_kindle_client.sh  # Docker/Zig ARMv7 cross-compiler for inkycal-push
+│   └── build_kindle_client.sh  # Docker/Zig ARMv7 cross-compiler for clere-push
 ├── docs/screenshots/           # README UI screenshots
 ├── Dockerfile                  # Multi-arch container image (amd64 / arm64)
 ├── docker-compose.yml          # Standalone Docker Compose stack

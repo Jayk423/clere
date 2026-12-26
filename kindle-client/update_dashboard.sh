@@ -8,15 +8,15 @@ SERVER_HOST="${SERVER_HOST:-192.168.1.100}"
 SERVER_PORT="${SERVER_PORT:-8086}"
 SERVER_BASE="http://${SERVER_HOST}:${SERVER_PORT}"
 META_URL="${SERVER_BASE}/meta.json"
-IMG_URL="${SERVER_BASE}/inkycal.png"
+IMG_URL="${SERVER_BASE}/clere.png"
 
-TMP_META="/tmp/inkycal_meta.json"
-TMP_IMG="/tmp/inkycal_new.png"
-CUR_IMG="/tmp/inkycal_current.png"
-HASH_FILE="/tmp/inkycal.hash"
-TICK_FILE="/tmp/inkycal_clock_ticks"
-STANDBY_FLAG="/tmp/inkycal_standby"
-LOG_FILE="/tmp/inkycal_dashboard.log"
+TMP_META="/tmp/clere_meta.json"
+TMP_IMG="/tmp/clere_new.png"
+CUR_IMG="/tmp/clere_current.png"
+HASH_FILE="/tmp/clere.hash"
+TICK_FILE="/tmp/clere_clock_ticks"
+STANDBY_FLAG="/tmp/clere_standby"
+LOG_FILE="/tmp/clere_dashboard.log"
 FORCE="${1:-0}"
 
 log_msg() {
@@ -74,7 +74,7 @@ if [ "$IN_STANDBY" = "1" ]; then
     fi
 fi
 if [ "$FL_MUTED" = "1" ]; then
-    rm -f /tmp/inkycal_fl_timer_id
+    rm -f /tmp/clere_fl_timer_id
     sh /mnt/us/dashboard/set_frontlight.sh 0 >/dev/null 2>&1
 elif [ -n "$FL_LEVEL" ]; then
     FL_TIMEOUT=$(sed -n 's/.*"fl_timeout_seconds"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$TMP_META" | head -n 1)
@@ -84,11 +84,11 @@ elif [ -n "$FL_LEVEL" ]; then
     NOW_CHG=$(lipc-get-prop com.lab126.powerd isCharging 2>/dev/null | tr -cd '0-9')
     if [ "$FL_TIMEOUT" -gt 0 ] && ! { [ "$FL_USB_ON" = "1" ] && [ "$NOW_CHG" = "1" ]; }; then
         # Timeout mode active: scheduled/background refreshes never wake the frontlight
-        if [ ! -f /tmp/inkycal_fl_timer_id ]; then
+        if [ ! -f /tmp/clere_fl_timer_id ]; then
             sh /mnt/us/dashboard/set_frontlight.sh 0 >/dev/null 2>&1
         fi
     else
-        rm -f /tmp/inkycal_fl_timer_id
+        rm -f /tmp/clere_fl_timer_id
         sh /mnt/us/dashboard/set_frontlight.sh "$FL_LEVEL" >/dev/null 2>&1
     fi
 fi

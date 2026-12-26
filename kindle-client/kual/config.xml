@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <extension>
     <information>
-        <name>Inkycal Dashboard</name>
+        <name>Clere Dashboard</name>
         <version>1.0</version>
         <author>Homelab</author>
-        <id>inkycal-dashboard</id>
+        <id>clere-dashboard</id>
     </information>
     <menus>
         <menu type="json" dynamic="true">menu.json</menu>

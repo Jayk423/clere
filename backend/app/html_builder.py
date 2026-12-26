@@ -9080,8 +9080,8 @@ _AUTO_FIT_SCRIPT = """<script>
 
   window.__dashFitCard = fitCard;
   window.__dashFitAll = fitAll;
-  window.__inkycalFitCard = fitCard;
-  window.__inkycalFitAll = fitAll;
+  window.__clereFitCard = fitCard;
+  window.__clereFitAll = fitAll;
   fitAll();
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(fitAll);

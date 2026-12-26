@@ -1,5 +1,5 @@
 /*
- * inkycal_push.c - Real-time dirty-rect push & /dev/fb0 blitter for Kindle PW1 (EY21)
+ * clere_push.c - Real-time dirty-rect push & /dev/fb0 blitter for Kindle PW1 (EY21)
  *
  * Connects over plain HTTP to appserver:8086/action/stream, receives INKY-framed
  * zlib-compressed dirty-rect grayscale updates and JSON metadata, and blits
@@ -633,8 +633,8 @@ static int is_usb_charging(void) {
 
 static void apply_frontlight_policy(const meta_state_t *st) {
     char sb[64] = {0};
-    if (read_file_trim("/tmp/inkycal_standby", sb, sizeof(sb)) == 0) {
-        unlink("/tmp/inkycal_fl_timer_id");
+    if (read_file_trim("/tmp/clere_standby", sb, sizeof(sb)) == 0) {
+        unlink("/tmp/clere_fl_timer_id");
         (void)system("sh /mnt/us/dashboard/set_frontlight.sh 0 >/dev/null 2>&1");
         return;
     }
@@ -643,11 +643,11 @@ static void apply_frontlight_policy(const meta_state_t *st) {
     int usb_on = st->fl_always_on_usb && is_usb_charging();
     if (st->fl_timeout_seconds > 0 && !usb_on) {
         struct stat st_buf;
-        if (stat("/tmp/inkycal_fl_timer_id", &st_buf) != 0) {
+        if (stat("/tmp/clere_fl_timer_id", &st_buf) != 0) {
             (void)system("sh /mnt/us/dashboard/set_frontlight.sh 0 >/dev/null 2>&1");
         }
     } else {
-        unlink("/tmp/inkycal_fl_timer_id");
+        unlink("/tmp/clere_fl_timer_id");
         char cmd[128];
         snprintf(cmd, sizeof(cmd), "sh /mnt/us/dashboard/set_frontlight.sh %d >/dev/null 2>&1", st->fl_intensity);
         (void)system(cmd);
@@ -660,13 +660,13 @@ static int handle_meta(meta_state_t *st, const uint8_t *payload, uint32_t len) {
     memcpy(json, payload, len);
     json[len] = '\0';
 
-    /* Atomically write /tmp/inkycal_meta.json and /tmp/meta.json */
-    FILE *f = fopen("/tmp/inkycal_meta.json.tmp", "wb");
+    /* Atomically write /tmp/clere_meta.json and /tmp/meta.json */
+    FILE *f = fopen("/tmp/clere_meta.json.tmp", "wb");
     if (f) {
         fwrite(json, 1, len, f);
         fputc('\n', f);
         fclose(f);
-        rename("/tmp/inkycal_meta.json.tmp", "/tmp/inkycal_meta.json");
+        rename("/tmp/clere_meta.json.tmp", "/tmp/clere_meta.json");
     }
     FILE *f2 = fopen("/tmp/meta.json.tmp", "wb");
     if (f2) {
@@ -679,7 +679,7 @@ static int handle_meta(meta_state_t *st, const uint8_t *payload, uint32_t len) {
     char hbuf[80] = {0};
     if (json_get_str(json, "hash", hbuf, sizeof(hbuf)) == 0 && hbuf[0]) {
         strncpy(st->hash, hbuf, sizeof(st->hash) - 1);
-        FILE *hf = fopen("/tmp/inkycal.hash", "wb");
+        FILE *hf = fopen("/tmp/clere.hash", "wb");
         if (hf) {
             fprintf(hf, "%s\n", st->hash);
             fclose(hf);
@@ -713,7 +713,7 @@ static int handle_meta(meta_state_t *st, const uint8_t *payload, uint32_t len) {
 
 static int standby_allows_frame(const meta_state_t *st, uint16_t flags) {
     char sb[64] = {0};
-    if (read_file_trim("/tmp/inkycal_standby", sb, sizeof(sb)) != 0) {
+    if (read_file_trim("/tmp/clere_standby", sb, sizeof(sb)) != 0) {
         return 1; /* not in standby */
     }
     if (flags & FLAG_FORCE) return 1;
@@ -854,14 +854,14 @@ static int connect_stream(const char *host, int port, const char *since_hash, ht
                            "GET /action/stream?since=%s HTTP/1.1\r\n"
                            "Host: %s:%d\r\n"
                            "Connection: keep-alive\r\n"
-                           "User-Agent: inkycal-push/1.0\r\n\r\n",
+                           "User-Agent: clere-push/1.0\r\n\r\n",
                            since_hash, host, port);
     } else {
         req_len = snprintf(req, sizeof(req),
                            "GET /action/stream HTTP/1.1\r\n"
                            "Host: %s:%d\r\n"
                            "Connection: keep-alive\r\n"
-                           "User-Agent: inkycal-push/1.0\r\n\r\n",
+                           "User-Agent: clere-push/1.0\r\n\r\n",
                            host, port);
     }
 
@@ -931,7 +931,7 @@ int main(int argc, char **argv) {
     meta_state_t meta;
     memset(&meta, 0, sizeof(meta));
     meta.fl_intensity = -1;
-    (void)read_file_trim("/tmp/inkycal.hash", meta.hash, sizeof(meta.hash));
+    (void)read_file_trim("/tmp/clere.hash", meta.hash, sizeof(meta.hash));
 
     size_t raw_cap = 1024 * 1024; /* 1 MB >= 758*1024 */
     uint8_t *raw_buf = malloc(raw_cap);

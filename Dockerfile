@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    INKYCAL_CHROMIUM_BIN=/usr/bin/chromium \
+    CLERE_CHROMIUM_BIN=/usr/bin/chromium \
     DASHBOARDS_CONFIG_PATH=/data/config/config.json \
     DASHBOARDS_OUTPUT_DIR=/data/output \
     DASHBOARDS_MEDIA_DIR=/data/media \

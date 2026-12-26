@@ -4,9 +4,9 @@
 # Optional arg $2: "timer_only" to start/reset the off timer without changing current brightness.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 
-META_FILE="/tmp/inkycal_meta.json"
-STANDBY_FLAG="/tmp/inkycal_standby"
-TIMER_ID_FILE="/tmp/inkycal_fl_timer_id"
+META_FILE="/tmp/clere_meta.json"
+STANDBY_FLAG="/tmp/clere_standby"
+TIMER_ID_FILE="/tmp/clere_fl_timer_id"
 OVERRIDE_FL="${1:-}"
 MODE="${2:-}"
 
