@@ -76,6 +76,78 @@ def mirek_to_kelvin(mirek: int) -> int:
     return int(round(1_000_000 / m))
 
 
+def kelvin_to_rgb(kelvin: int) -> List[int]:
+    """Map color temperature (2000K..6500K) to a vibrant, readable UI sRGB triple."""
+    k = max(2000, min(6500, int(kelvin)))
+    stops = (
+        (2000, (255, 147, 44)),
+        (2700, (255, 196, 118)),
+        (3400, (255, 224, 178)),
+        (4200, (248, 246, 240)),
+        (5500, (216, 236, 255)),
+        (6500, (180, 218, 255)),
+    )
+    for i in range(len(stops) - 1):
+        k0, c0 = stops[i]
+        k1, c1 = stops[i + 1]
+        if k0 <= k <= k1:
+            t = (k - k0) / float(k1 - k0)
+            return [int(round(c0[j] + (c1[j] - c0[j]) * t)) for j in range(3)]
+    return list(stops[-1][1])
+
+
+def build_gradient_colors(
+    rgb_list: List[List[int]],
+    max_stops: int = 5,
+    dedup_dist: float = 34.0,
+) -> Tuple[Optional[List[int]], List[List[int]]]:
+    """Deduplicate near-identical RGB colors, sort smoothly by hue, and return (primary_rgb, gradient_stops).
+
+    Returns (None, []) if empty, (rgb, []) if only 1 distinct color, or (primary_rgb, stops) for 2..max_stops.
+    """
+    valid: List[List[int]] = []
+    for c in rgb_list:
+        if isinstance(c, (list, tuple)) and len(c) == 3:
+            rgb = [max(0, min(255, int(c[0]))), max(0, min(255, int(c[1]))), max(0, min(255, int(c[2])))]
+            if not any(
+                math.sqrt((rgb[0] - e[0]) ** 2 + (rgb[1] - e[1]) ** 2 + (rgb[2] - e[2]) ** 2) < dedup_dist
+                for e in valid
+            ):
+                valid.append(rgb)
+    if not valid:
+        return (None, [])
+    if len(valid) == 1:
+        return (valid[0], [])
+
+    def _hue_sort_key(rgb: List[int]) -> Tuple[int, float]:
+        r, g, b = rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0
+        mx, mn = max(r, g, b), min(r, g, b)
+        d = mx - mn
+        sat = 0.0 if mx <= 1e-6 else (d / mx)
+        if d <= 1e-6:
+            hue = 0.0
+        elif mx == r:
+            hue = ((g - b) / d) % 6.0
+        elif mx == g:
+            hue = ((b - r) / d) + 2.0
+        else:
+            hue = ((r - g) / d) + 4.0
+        # Place low-saturation whites/neutrals gracefully at the start, then chromatic hues smoothly
+        return (0 if sat < 0.16 else 1, hue)
+
+    valid.sort(key=_hue_sort_key)
+    if len(valid) > max_stops:
+        idxs = [int(round(i * (len(valid) - 1) / float(max_stops - 1))) for i in range(max_stops)]
+        valid = [valid[i] for i in idxs]
+
+    # Pick the most chromatic stop as primary_rgb for single-color accents (status text / glow fallback)
+    def _chroma(rgb: List[int]) -> int:
+        return max(rgb) - min(rgb)
+
+    primary = max(valid, key=_chroma)
+    return (primary, valid)
+
+
 def parse_hue_item_id(item_id: str) -> Tuple[str, str, str]:
     """Parse composite item_id '<bridge_id>:<kind>:<resource_id>'."""
     parts = (item_id or "").split(":", 2)
@@ -317,6 +389,8 @@ def index_bridge_resources(
             "supports_color": False,
             "supports_color_temp": False,
             "rgb_color": None,
+            "gradient_colors": [],
+            "archetype": "home",
             "scenes": scenes_by_group.get(bh_id, []),
         }
 
@@ -331,7 +405,9 @@ def index_bridge_resources(
             if not gl_id or gl_id not in grouped_lights:
                 continue
             gl = grouped_lights[gl_id]
-            name = str((grp.get("metadata") or {}).get("name") or kind.title())
+            grp_meta = grp.get("metadata") or {}
+            name = str(grp_meta.get("name") or kind.title())
+            grp_arch = str(grp_meta.get("archetype") or "").strip().lower()
             is_on = bool((gl.get("on") or {}).get("on", False))
             dim = gl.get("dimming") or {}
             bri = int(round(float(dim["brightness"]))) if "brightness" in dim and dim["brightness"] is not None else None
@@ -365,6 +441,8 @@ def index_bridge_resources(
                 "supports_color": False,
                 "supports_color_temp": False,
                 "rgb_color": None,
+                "gradient_colors": [],
+                "archetype": grp_arch,
                 "scenes": scenes_by_group.get(gid, []),
                 "member_light_ids": member_lids,
             }
@@ -395,10 +473,16 @@ def index_bridge_resources(
         col = lt.get("color") or {}
         supports_color = (not is_plug) and isinstance(col.get("xy"), dict)
         rgb_color = None
-        if supports_color and isinstance(col.get("xy"), dict):
-            xy = col["xy"]
-            if "x" in xy and "y" in xy:
-                rgb_color = xy_to_rgb(float(xy["x"]), float(xy["y"]), (bri or 100) / 100.0)
+        mirek_valid = bool(ct.get("mirek_valid")) and cur_kelvin is not None
+        if not is_plug:
+            if mirek_valid and cur_kelvin is not None:
+                rgb_color = kelvin_to_rgb(cur_kelvin)
+            elif supports_color and isinstance(col.get("xy"), dict) and "x" in col["xy"] and "y" in col["xy"]:
+                rgb_color = xy_to_rgb(float(col["xy"]["x"]), float(col["xy"]["y"]), 1.0)
+            elif cur_kelvin is not None:
+                rgb_color = kelvin_to_rgb(cur_kelvin)
+            elif has_dimming:
+                rgb_color = [255, 214, 153]
 
         if is_plug:
             val_txt = "On" if is_on else "Off"
@@ -430,8 +514,41 @@ def index_bridge_resources(
             "max_mirek": max_mirek,
             "color_temp_kelvin": cur_kelvin,
             "rgb_color": rgb_color,
+            "gradient_colors": [],
+            "archetype": meta_arch or prod_arch,
             "scenes": [],
         }
+
+    # 3b. Aggregate live colors & multi-stop gradients for Rooms, Zones, and Master from currently-On member lights
+    light_items_by_rid = {
+        it["resource_id"]: it
+        for it in items.values()
+        if it.get("kind") == "light" and it.get("bridge_id") == bid
+    }
+    all_on_light_rgbs = [
+        it["rgb_color"]
+        for it in light_items_by_rid.values()
+        if it.get("is_on") and isinstance(it.get("rgb_color"), list)
+    ]
+    for it in items.values():
+        k = it.get("kind")
+        if k in ("room", "zone"):
+            if it.get("is_on"):
+                on_rgbs = [
+                    light_items_by_rid[lid]["rgb_color"]
+                    for lid in (it.get("member_light_ids") or [])
+                    if lid in light_items_by_rid
+                    and light_items_by_rid[lid].get("is_on")
+                    and isinstance(light_items_by_rid[lid].get("rgb_color"), list)
+                ]
+                primary_rgb, grad_stops = build_gradient_colors(on_rgbs)
+                it["rgb_color"] = primary_rgb
+                it["gradient_colors"] = grad_stops
+        elif k == "master":
+            if it.get("is_on"):
+                primary_rgb, grad_stops = build_gradient_colors(all_on_light_rgbs)
+                it["rgb_color"] = primary_rgb
+                it["gradient_colors"] = grad_stops
 
     # 4. Standalone Scenes
     for sid, sc in scenes.items():

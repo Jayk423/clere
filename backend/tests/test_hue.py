@@ -440,6 +440,143 @@ def test_html_builder_renders_philips_hue_eink_and_tablet():
     assert "/dashboards/api/kiosk/hue/states" in tablet_html
 
 
+def test_hue_tablet_adaptive_grid_hero_and_list_layouts():
+    from datetime import datetime
+    from app.html_builder import _render_widget_body
+
+    eight_rooms = [
+        {
+            "item_id": f"hue-1:room:r{i}",
+            "kind": "zone" if i == 6 else "room",
+            "label": f"Room {i}",
+            "value": "Off",
+            "is_on": False,
+            "toggleable": True,
+            "supports_brightness": True,
+            "brightness_pct": 0,
+        }
+        for i in range(8)
+    ]
+    ctx = {"is_tablet": True}
+    now = datetime(2026, 12, 27, 12, 0)
+
+    # 8 rooms on a full-screen 1280x800 and 2000x1200 tablet card should choose 4x2 (--hue-cols:4), not 2x4
+    w_tiles = WidgetConfig(id="w-hue-8", type="philips_hue", title="", settings={"layout": "tiles"})
+    html_1280 = _render_widget_body(w_tiles, {"items": eight_rooms}, now, "Lights", False, card_w=1232, card_h=735, page_ctx=ctx)
+    assert "--hue-cols:4;" in html_1280
+    assert "--hue-tw:" in html_1280 and "--hue-th:" in html_1280
+    assert "hue-compact" not in html_1280
+    assert "hue-tile-kind" in html_1280
+    assert "hue-tile-inline-lbl" in html_1280
+    assert "ha-slider-wrap" in html_1280
+
+    html_2000 = _render_widget_body(w_tiles, {"items": eight_rooms}, now, "Lights", False, card_w=1926, card_h=1099, page_ctx=ctx)
+    assert "--hue-cols:4;" in html_2000
+
+    # Short height should trigger Step 1 (hue-compact: large inline heading + slider kept), ultra-short triggers Step 2 (hue-ultra-compact)
+    html_short = _render_widget_body(w_tiles, {"items": eight_rooms}, now, "Lights", False, card_w=1286, card_h=380, page_ctx=ctx)
+    assert "hue-compact" in html_short
+    assert "hue-ultra-compact" not in html_short
+    html_ultrashort = _render_widget_body(w_tiles, {"items": eight_rooms}, now, "Lights", False, card_w=1286, card_h=220, page_ctx=ctx)
+    assert "hue-compact" in html_ultrashort
+    assert "hue-ultra-compact" in html_ultrashort
+
+    # Auto layout with 8 items on a spacious tablet card should also use adaptive tiles
+    w_auto = WidgetConfig(id="w-hue-auto", type="philips_hue", title="", settings={"layout": "auto"})
+    html_auto = _render_widget_body(w_auto, {"items": eight_rooms}, now, "Lights", False, card_w=1232, card_h=735, page_ctx=ctx)
+    assert "hue-tiles-adaptive" in html_auto
+    assert "--hue-cols:4;" in html_auto
+
+    # Hero layout should use full-space hue-hero-tablet with inline compact heading + mid stage + slider
+    w_hero = WidgetConfig(id="w-hue-hero", type="philips_hue", title="", settings={"layout": "hero"})
+    html_hero = _render_widget_body(w_hero, {"items": [eight_rooms[0]]}, now, "Lights", False, card_w=600, card_h=400, page_ctx=ctx)
+    assert "hue-hero-tablet" in html_hero
+    assert "hue-hero-mid" in html_hero
+    assert "hue-hero-inline-lbl" in html_hero
+    assert 'data-hue-label="Room 0"' in html_hero
+    assert "ha-slider-wrap" in html_hero
+
+    # List layout on tablet should stretch tactile rows with inline sliders and 2 columns when wide & dense
+    w_list = WidgetConfig(id="w-hue-list", type="philips_hue", title="", settings={"layout": "list"})
+    html_list = _render_widget_body(w_list, {"items": eight_rooms}, now, "Lights", False, card_w=1200, card_h=500, page_ctx=ctx)
+    assert "hue-list-tablet" in html_list
+    assert "--hue-list-cols:2;" in html_list
+    assert "hue-row-tablet" in html_list
+    assert "hue-row-slider" in html_list
+
+
+def test_hue_and_ha_live_colors_gradients_and_icons():
+    from datetime import datetime
+    from app.fetchers.hue import build_gradient_colors, kelvin_to_rgb
+    from app.fetchers.extras import _build_ha_entity_dict
+    from app.html_builder import _render_widget_body, _smart_home_svg
+
+    # 1. Kelvin-to-RGB warm vs cool ramp
+    warm = kelvin_to_rgb(2000)
+    cool = kelvin_to_rgb(6500)
+    assert warm[0] > warm[2]  # warm amber
+    assert cool[2] > cool[0]  # cool ice-blue
+
+    # 2. Deduplication & multi-stop gradient ordering
+    p1, g1 = build_gradient_colors([[255, 100, 0], [250, 105, 5]])
+    assert p1 == [255, 100, 0] and g1 == []  # near-identical deduplicated to solid color
+    p2, g2 = build_gradient_colors([[56, 189, 248], [168, 85, 247], [245, 158, 11]])
+    assert p2 is not None and len(g2) == 3
+
+    # 3. Room gradient aggregation from On member lights only
+    snap = [
+        {"id": "room-1", "type": "room", "metadata": {"name": "Living Room", "archetype": "living_room"},
+         "services": [{"rid": "gl-1", "rtype": "grouped_light"}],
+         "children": [{"rid": "l1", "rtype": "light"}, {"rid": "l2", "rtype": "light"}, {"rid": "l3", "rtype": "light"}]},
+        {"id": "gl-1", "type": "grouped_light", "on": {"on": True}, "dimming": {"brightness": 75.0}},
+        {"id": "l1", "type": "light", "metadata": {"name": "Lamp A", "archetype": "table_shade"},
+         "on": {"on": True}, "dimming": {"brightness": 40.0}, "color": {"xy": {"x": 0.15, "y": 0.06}}},
+        {"id": "l2", "type": "light", "metadata": {"name": "Lamp B", "archetype": "hue_lightstrip"},
+         "on": {"on": True}, "dimming": {"brightness": 80.0}, "color": {"xy": {"x": 0.67, "y": 0.32}}},
+        {"id": "l3", "type": "light", "metadata": {"name": "Lamp Off"},
+         "on": {"on": False}, "dimming": {"brightness": 100.0}, "color": {"xy": {"x": 0.17, "y": 0.70}}},
+    ]
+    br = HueBridgeConfig(id="hue-1", name="Bridge", ip="192.168.1.50", app_key="k1")
+    indexed = index_bridge_resources(br, snap)
+    room = indexed["hue-1:room:gl-1"]
+    assert room["archetype"] == "living_room"
+    assert len(room["gradient_colors"]) == 2  # only l1 and l2 (l3 is Off)
+    assert room["rgb_color"] is not None
+
+    # 4. Rendered Hue & HA tiles include --ha-grad, ha-has-grad, and archetype/MDI SVG icons
+    now = datetime(2026, 12, 27, 12, 0)
+    ctx = {"is_tablet": True}
+    w_hue = WidgetConfig(id="w-hue-g", type="philips_hue", title="", settings={"layout": "tiles"})
+    hue_html = _render_widget_body(w_hue, {"items": [room]}, now, "Lights", False, card_w=600, card_h=400, page_ctx=ctx)
+    assert "ha-has-grad" in hue_html
+    assert "--ha-grad:linear-gradient(90deg," in hue_html
+
+    ha_ent = _build_ha_entity_dict(
+        "light.patio_lights",
+        "light",
+        "Patio Lights",
+        {
+            "state": "on",
+            "attributes": {
+                "friendly_name": "Patio Lights",
+                "icon": "mdi:string-lights",
+                "supported_color_modes": ["color_temp"],
+                "color_temp_kelvin": 2700,
+                "brightness": 180,
+            },
+        },
+    )
+    assert ha_ent["icon"] == "mdi:string-lights"
+    assert ha_ent["rgb_color"] == kelvin_to_rgb(2700)
+    ha_ent["gradient_colors"] = [[255, 196, 118], [56, 189, 248]]
+    w_ha = WidgetConfig(id="w-ha-g", type="home_assistant", title="", settings={"layout": "tiles"})
+    ha_html = _render_widget_body(w_ha, {"entities": [ha_ent]}, now, "Patio", False, card_w=600, card_h=400, page_ctx=ctx)
+    assert "ha-has-grad" in ha_html
+    assert "--ha-grad:linear-gradient(90deg," in ha_html
+    assert _smart_home_svg("room", archetype="bedroom") != _smart_home_svg("room", archetype="dining")
+    assert _smart_home_svg("light", icon="mdi:ceiling-light") != _smart_home_svg("light", icon="mdi:wall-sconce")
+
+
 def test_hue_api_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DASHBOARDS_CONFIG_PATH", str(tmp_path / "config.json"))
     monkeypatch.setenv("CLERE_DISABLE_SCHEDULER", "1")

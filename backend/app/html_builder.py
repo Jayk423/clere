@@ -305,6 +305,121 @@ def _ha_domain_svg(domain: str) -> str:
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>'
 
 
+def _smart_home_svg(
+    kind_or_domain: str,
+    *,
+    archetype: str = "",
+    icon: str = "",
+    device_class: str = "",
+) -> str:
+    """Resolve rich inline SVG icon from Philips Hue archetype or Home Assistant MDI icon / device_class."""
+    arch = (archetype or "").strip().lower()
+    ico = (icon or "").strip().lower()
+    if ico.startswith("mdi:"):
+        ico = ico[4:]
+    dcls = (device_class or "").strip().lower()
+    key = arch or ico or dcls
+
+    # Room / Zone / Space archetypes & MDI icons
+    if key in ("bedroom", "bed", "bed-king", "bed-queen", "bed-double", "bed-empty", "nursery"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18v-7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v7"/><path d="M2 14h20"/><path d="M6 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3"/></svg>'
+    if key in ("living_room", "lounge", "sofa", "sofa-outline", "sofa-single", "couch", "chair-rolling"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M2 11a2 2 0 0 1 2 2v4h16v-4a2 2 0 0 1 2-2"/><path d="M4 17v2M20 17v2"/></svg>'
+    if key in ("dining", "dining_room", "kitchen", "silverware", "silverware-fork-knife", "silverware-variant", "stove"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>'
+    if key in ("office", "computer", "study", "reading", "desk", "monitor", "laptop", "desktop-classic"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>'
+    if key in ("tv", "recreation", "entertainment", "media_room", "television", "television-classic", "movie", "speaker"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/></svg>'
+    if key in ("gym", "dojo", "dumbbell", "weight-lifter", "yoga", "meditation"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/><path d="M21 9v6"/><path d="M6.5 12h11"/></svg>'
+    if key in ("attic", "upstairs", "loft", "stairs", "stairs-up", "home-roof"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-4h3v-3h3"/></svg>'
+    if key in ("downstairs", "basement", "stairs-down"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5v4h5v4h6"/><path d="M4 18h16"/></svg>'
+    if key in ("bathroom", "toilet", "shower", "shower-head", "bathtub"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-3Z"/><path d="M6 12V6a2 2 0 0 1 2-2h1"/><path d="M7 19v2M17 19v2"/></svg>'
+    if key in ("garage", "carport", "driveway", "garage-variant", "garage-open"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3V10z"/><path d="M7 20v-7h10v7"/><path d="M7 16h10"/></svg>'
+    if key in ("terrace", "garden", "porch", "balcony", "front_door", "barbecue", "pool", "patio", "flower", "tree", "pine-tree"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-7"/><path d="M12 15a5 5 0 0 0 5-5c0-3-2.5-6-5-8-2.5 2-5 5-5 8a5 5 0 0 0 5 5z"/></svg>'
+    if key in ("hallway", "staircase", "entry", "door", "door-open", "door-closed"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="13.5" cy="12" r="1"/></svg>'
+    if key in ("home", "house", "other", "home-lightbulb"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><circle cx="12" cy="14" r="2.2"/></svg>'
+
+    # Light fixture archetypes & MDI light icons
+    if any(t in key for t in ("ceiling", "pendant", "chandelier", "recessed")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v5"/><path d="M5 14a7 7 0 0 1 14 0H5Z"/><path d="M9.5 17.5a2.5 2.5 0 0 0 5 0"/></svg>'
+    if any(t in key for t in ("floor_shade", "floor_lantern", "floor-lamp", "standing")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9l2-5h6l2 5H7z"/><path d="M12 9v12"/><path d="M8 21h8"/></svg>'
+    if any(t in key for t in ("table_shade", "desk-lamp", "table_wash", "bedside", "lamp")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12l2-7h8l2 7H6z"/><path d="M12 12v7"/><path d="M8 19h8"/></svg>'
+    if any(t in key for t in ("lightstrip", "led-strip", "strip", "tube", "hue_play", "play")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M7 12h10"/><path d="M8 5v1M12 4v2M16 5v1M8 18v1M12 18v2M16 18v1"/></svg>'
+    if any(t in key for t in ("wall", "sconce", "lantern", "coach-lamp", "outdoor-lamp")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v14"/><path d="M5 12h5"/><path d="M10 8h5a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3h-5V8z"/></svg>'
+    if any(t in key for t in ("spot", "flood", "track")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12l-3 9H9L6 4z"/><path d="M7 17l-2 3M12 17v4M17 17l2 3"/></svg>'
+    if any(t in key for t in ("string", "fairy", "christmas")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7c4 4 16 4 20 0"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="14" r="2"/><circle cx="18" cy="12" r="2"/></svg>'
+    if any(t in key for t in ("fan",)):
+        return _ha_domain_svg("fan")
+    if any(t in key for t in ("lock",)):
+        return _ha_domain_svg("lock")
+    if any(t in key for t in ("plug", "outlet", "power-socket")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>'
+    if any(t in key for t in ("blind", "curtain", "shade", "shutter", "window")):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18M3 13h18M12 13v8"/></svg>'
+    if any(t in key for t in ("lightbulb", "bulb", "candle")):
+        return _ha_domain_svg("light")
+
+    # Fallback to Hue kind or HA domain icon
+    kd = (kind_or_domain or "").lower()
+    if kd == "master":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><circle cx="12" cy="14" r="2.2"/></svg>'
+    if kd in ("room", "zone"):
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M12 4v16"/></svg>'
+    if kd == "plug":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>'
+    if kd == "scene":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M5 19l.9 2.1L8 22l-2.1.9L5 25" transform="translate(0,-4)"/></svg>'
+    if kd == "motion":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M10 9l-3 5h4l-1 6"/><path d="M14 9l3 3.5"/><path d="M12 9v4l3 2.5"/></svg>'
+    if kd == "temperature":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>'
+    if kd == "light_level":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+    if kd == "contact":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="10" height="18" rx="1.5"/><path d="M14 3l6 2v14l-6 2"/><circle cx="11" cy="12" r="1"/></svg>'
+    if kd == "battery":
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11v2M10 11v2"/></svg>'
+    return _ha_domain_svg(kd)
+
+
+def _build_ha_color_css_vars(item: Dict[str, Any], default_rgb: str = "") -> Tuple[str, bool]:
+    """Return (css_var_declarations, has_gradient) for a Hue or Home Assistant tablet control."""
+    rgb = item.get("rgb_color")
+    grads = item.get("gradient_colors") or []
+    parts: List[str] = []
+    if isinstance(rgb, list) and len(rgb) == 3:
+        parts.append(f"--ha-rgb:{int(rgb[0])},{int(rgb[1])},{int(rgb[2])};")
+    elif default_rgb:
+        parts.append(f"--ha-rgb:{default_rgb};")
+    valid_grads = [c for c in grads if isinstance(c, list) and len(c) == 3]
+    if len(valid_grads) >= 2:
+        solid_stops = ", ".join(f"rgb({int(c[0])},{int(c[1])},{int(c[2])})" for c in valid_grads)
+        soft_dark_stops = ", ".join(f"rgba({int(c[0])},{int(c[1])},{int(c[2])},0.28)" for c in valid_grads)
+        soft_light_stops = ", ".join(f"rgba({int(c[0])},{int(c[1])},{int(c[2])},0.32)" for c in valid_grads)
+        ico_stops = ", ".join(f"rgba({int(c[0])},{int(c[1])},{int(c[2])},0.46)" for c in valid_grads)
+        parts.append(f"--ha-grad:linear-gradient(90deg,{solid_stops});")
+        parts.append(f"--ha-grad-soft:linear-gradient(145deg,{soft_dark_stops},rgba(8,12,20,0.72));")
+        parts.append(f"--ha-grad-soft-light:linear-gradient(145deg,{soft_light_stops},rgba(255,255,255,0.62));")
+        parts.append(f"--ha-grad-ico:linear-gradient(135deg,{ico_stops});")
+        return ("".join(parts), True)
+    return ("".join(parts), False)
+
+
 async def _fetch_widget_data(
     widget: WidgetConfig,
     tz_name: str,
@@ -1762,28 +1877,28 @@ def _render_widget_body(
                 )
             return f'<span class="ha-tile-val" data-ha-val="1">{_esc(val_txt)}</span>'
 
-        def _ha_rgb_style(ent: Dict[str, Any]) -> str:
+        def _ha_rgb_style(ent: Dict[str, Any]) -> Tuple[str, str]:
             if not is_tablet_ha:
-                return ""
-            rgb = ent.get("rgb_color")
-            if isinstance(rgb, list) and len(rgb) == 3:
-                return f' style="--ha-rgb:{rgb[0]},{rgb[1]},{rgb[2]};"'
+                return ("", "")
             dom = str(ent.get("domain", ""))
-            if dom == "light":
-                return ' style="--ha-rgb:245,158,11;"'
-            if dom == "fan":
-                return ' style="--ha-rgb:56,189,248;"'
-            return ""
+            default_rgb = "245,158,11" if dom == "light" else ("56,189,248" if dom == "fan" else "")
+            css_vars, has_grad = _build_ha_color_css_vars(ent, default_rgb)
+            return (f' style="{css_vars}"' if css_vars else "", " ha-has-grad" if has_grad else "")
 
         if mode == "hero":
             e = ents[0]
             p_lbl = pulses.get(e["entity_id"])
             is_on = True if p_lbl else bool(e.get("is_on"))
             val_txt = p_lbl or e["value"]
-            cls = "ha-hero ha-hero-on" if is_on else "ha-hero"
+            ha_style, ha_grad_cls = _ha_rgb_style(e)
+            cls = ("ha-hero ha-hero-on" if is_on else "ha-hero") + ha_grad_cls
             if e.get("unavailable"):
                 cls += " ha-unavail"
-            ico = _ha_domain_svg(str(e.get("domain", "sensor")))
+            ico = _smart_home_svg(
+                str(e.get("domain", "sensor")),
+                icon=str(e.get("icon", "")),
+                device_class=str(e.get("device_class", "")),
+            )
             tap_hint = '<span class="ha-hero-hint">· TAP TO TOGGLE</span>' if (e.get("toggleable") and not is_tablet_ha) else ""
             ctrl_html = _ha_controls_html(e)
             hero_sub_html = (
@@ -1792,7 +1907,7 @@ def _render_widget_body(
                 else f'<div class="ha-hero-sub"><span class="ha-hero-val" data-ha-val="1">{_esc(val_txt)}</span>{tap_hint}</div>'
             )
             return (
-                f'<div class="{cls}" data-ha-entity="{_esc(e["entity_id"])}" data-ha-domain="{_esc(e.get("domain", ""))}" data-ha-toggleable="{"1" if e.get("toggleable") else "0"}"{_ha_rgb_style(e)}>'
+                f'<div class="{cls}" data-ha-entity="{_esc(e["entity_id"])}" data-ha-domain="{_esc(e.get("domain", ""))}" data-ha-toggleable="{"1" if e.get("toggleable") else "0"}"{ha_style}>'
                 f'  <div class="ha-hero-top">'
                 f'    <span class="ha-ico ha-ico-lg">{ico}</span>'
                 f'    <span class="ha-hero-lbl">{_esc(e["label"])}</span>'
@@ -1808,15 +1923,20 @@ def _render_widget_body(
                 p_lbl = pulses.get(e["entity_id"])
                 is_on = True if p_lbl else bool(e.get("is_on"))
                 val_txt = p_lbl or e["value"]
-                tcls = "ha-tile ha-tile-on" if is_on else "ha-tile"
+                ha_style, ha_grad_cls = _ha_rgb_style(e)
+                tcls = ("ha-tile ha-tile-on" if is_on else "ha-tile") + ha_grad_cls
                 if e.get("unavailable"):
                     tcls += " ha-unavail"
-                ico = _ha_domain_svg(str(e.get("domain", "sensor")))
+                ico = _smart_home_svg(
+                    str(e.get("domain", "sensor")),
+                    icon=str(e.get("icon", "")),
+                    device_class=str(e.get("device_class", "")),
+                )
                 ctrl_html = _ha_controls_html(e)
                 if ctrl_html:
                     tcls += " ha-tile-has-ctrl"
                 tiles.append(
-                    f'<div class="{tcls}" data-ha-entity="{_esc(e["entity_id"])}" data-ha-domain="{_esc(e.get("domain", ""))}" data-ha-toggleable="{"1" if e.get("toggleable") else "0"}"{_ha_rgb_style(e)}>'
+                    f'<div class="{tcls}" data-ha-entity="{_esc(e["entity_id"])}" data-ha-domain="{_esc(e.get("domain", ""))}" data-ha-toggleable="{"1" if e.get("toggleable") else "0"}"{ha_style}>'
                     f'  <div class="ha-tile-top">'
                     f'    <span class="ha-ico">{ico}</span>'
                     f'    {_ha_switch_html(e, is_on, val_txt)}'
@@ -1837,7 +1957,11 @@ def _render_widget_body(
             is_on = True if p_lbl else bool(e.get("is_on"))
             val_txt = p_lbl or e["value"]
             badge_cls = "ha-val ha-on" if is_on else "ha-val"
-            ico = _ha_domain_svg(str(e.get("domain", "sensor")))
+            ico = _smart_home_svg(
+                str(e.get("domain", "sensor")),
+                icon=str(e.get("icon", "")),
+                device_class=str(e.get("device_class", "")),
+            )
             rows.append(
                 f'<div class="ha-row" data-ha-entity="{_esc(e["entity_id"])}" data-ha-domain="{_esc(e.get("domain", ""))}" data-ha-toggleable="{"1" if e.get("toggleable") else "0"}">'
                 f'  <span class="ha-lbl-wrap"><span class="ha-ico">{ico}</span><span class="ha-lbl">{_esc(e["label"])}</span></span>'
@@ -1854,45 +1978,50 @@ def _render_widget_body(
             return f'<div class="empty-msg">{_esc(data.get("empty_hint", "Pair a Philips Hue Bridge in Settings → Philips Hue."))}</div>'
         pulses = ha_pulses or {}
         is_tablet_hue = bool(page_ctx and page_ctx.get("is_tablet"))
+        hue_ui_scale = float((page_ctx or {}).get("ui_scale", 1.0) or 1.0) if is_tablet_hue else 1.0
+        hue_card_w = float(card_w) * hue_ui_scale
+        hue_card_h = float(card_h) * hue_ui_scale
+        raw_hue_layout = str(widget.settings.get("layout", "auto") or "auto").lower()
         mode = resolve_ha_layout(widget, len(h_items), card_w)
+        if raw_hue_layout == "auto" and is_tablet_hue and 2 <= len(h_items) <= 12 and hue_card_w >= 320 and hue_card_h >= 200:
+            mode = "tiles"
 
-        def _hue_svg(kind: str) -> str:
-            if kind == "master":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><circle cx="12" cy="14" r="2.2"/></svg>'
-            if kind in ("room", "zone"):
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/><path d="M12 4v16"/></svg>'
-            if kind == "plug":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>'
-            if kind == "scene":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M5 19l.9 2.1L8 22l-2.1.9L5 25" transform="translate(0,-4)"/></svg>'
-            if kind == "motion":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M10 9l-3 5h4l-1 6"/><path d="M14 9l3 3.5"/><path d="M12 9v4l3 2.5"/></svg>'
-            if kind == "temperature":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>'
-            if kind == "light_level":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
-            if kind == "contact":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="10" height="18" rx="1.5"/><path d="M14 3l6 2v14l-6 2"/><circle cx="11" cy="12" r="1"/></svg>'
-            if kind == "battery":
-                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11v2M10 11v2"/></svg>'
-            return _ha_domain_svg("light")
+        _hue_kind_labels = {
+            "room": "Room",
+            "zone": "Zone",
+            "light": "Light",
+            "scene": "Scene",
+            "plug": "Plug",
+            "master": "All Lights",
+            "motion": "Motion",
+            "temperature": "Temp",
+            "light_level": "Lux",
+            "contact": "Contact",
+            "battery": "Battery",
+        }
 
-        def _hue_rgb_style(it: Dict[str, Any]) -> str:
+        def _hue_kind_text(it: Dict[str, Any]) -> str:
+            return _hue_kind_labels.get(str(it.get("kind", "")).lower(), "")
+
+        def _hue_svg(it: Dict[str, Any]) -> str:
+            return _smart_home_svg(
+                str(it.get("kind", "light")),
+                archetype=str(it.get("archetype", "")),
+            )
+
+        def _hue_rgb_vars(it: Dict[str, Any]) -> Tuple[str, bool]:
             if not is_tablet_hue:
-                return ""
-            rgb = it.get("rgb_color")
-            if isinstance(rgb, list) and len(rgb) == 3:
-                return f' style="--ha-rgb:{rgb[0]},{rgb[1]},{rgb[2]};"'
+                return ("", False)
             k = str(it.get("kind", ""))
-            if k in ("light", "room", "zone", "master"):
-                return ' style="--ha-rgb:245,158,11;"'
-            if k == "scene":
-                return ' style="--ha-rgb:168,85,247;"'
-            if k == "plug":
-                return ' style="--ha-rgb:16,185,129;"'
-            if k in ("motion", "contact"):
-                return ' style="--ha-rgb:56,189,248;"'
-            return ""
+            default_rgb = (
+                "245,158,11" if k in ("light", "room", "zone", "master")
+                else ("168,85,247" if k == "scene" else ("16,185,129" if k == "plug" else ("56,189,248" if k in ("motion", "contact") else "")))
+            )
+            return _build_ha_color_css_vars(it, default_rgb)
+
+        def _hue_rgb_style(it: Dict[str, Any]) -> Tuple[str, str]:
+            css_vars, has_grad = _hue_rgb_vars(it)
+            return (f' style="{css_vars}"' if css_vars else "", " ha-has-grad" if has_grad else "")
 
         def _hue_switch_html(it: Dict[str, Any], is_on: bool, val_txt: str) -> str:
             if not is_tablet_hue:
@@ -1909,6 +2038,26 @@ def _render_widget_body(
                     f'</span>'
                 )
             return f'<span class="ha-tile-val" data-ha-val="1">{_esc(val_txt)}</span>'
+
+        def _hue_slider_html(it: Dict[str, Any], extra_cls: str = "") -> str:
+            if not is_tablet_hue or it.get("unavailable") or not it.get("supports_brightness"):
+                return ""
+            iid_esc = _esc(it["item_id"])
+            slider_val = int(it.get("brightness_pct") or 0) if it.get("is_on") else 0
+            slider_ico = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+            cls_attr = f"ha-slider-wrap {extra_cls}".strip()
+            return (
+                f'<div class="{cls_attr}" data-ha-slider-wrap="1" data-ha-provider="hue" '
+                f'data-ha-entity="{iid_esc}" data-ha-action="set_brightness" data-ha-step="1" style="--ha-pct:{slider_val}%;">'
+                f'  <div class="ha-slider-fill">'
+                f'    <div class="ha-slider-thumb" aria-hidden="true"><span class="ha-slider-ico">{slider_ico}</span></div>'
+                f'  </div>'
+                f'  <input type="range" class="ha-slider-input" min="0" max="100" step="1" '
+                f'value="{slider_val}" aria-label="{_esc(it["label"])} brightness" '
+                f'data-ha-entity="{iid_esc}" data-ha-provider="hue" data-ha-action="set_brightness"/>'
+                f'  <span class="ha-slider-pct">{slider_val}%</span>'
+                f'</div>'
+            )
 
         def _hue_controls_html(it: Dict[str, Any]) -> str:
             if not is_tablet_hue or it.get("unavailable"):
@@ -1950,21 +2099,9 @@ def _render_widget_body(
                     parts.append(f'<div class="ha-swatches">{"".join(swatches)}</div>')
 
             # Tactile brightness slider for lights, rooms, zones, master
-            if it.get("supports_brightness"):
-                slider_val = int(it.get("brightness_pct") or 0) if it.get("is_on") else 0
-                slider_ico = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
-                parts.append(
-                    f'<div class="ha-slider-wrap" data-ha-slider-wrap="1" data-ha-provider="hue" '
-                    f'data-ha-entity="{iid_esc}" data-ha-action="set_brightness" data-ha-step="1" style="--ha-pct:{slider_val}%;">'
-                    f'  <div class="ha-slider-fill">'
-                    f'    <div class="ha-slider-thumb" aria-hidden="true"><span class="ha-slider-ico">{slider_ico}</span></div>'
-                    f'  </div>'
-                    f'  <input type="range" class="ha-slider-input" min="0" max="100" step="1" '
-                    f'value="{slider_val}" aria-label="{_esc(it["label"])} brightness" '
-                    f'data-ha-entity="{iid_esc}" data-ha-provider="hue" data-ha-action="set_brightness"/>'
-                    f'  <span class="ha-slider-pct">{slider_val}%</span>'
-                    f'</div>'
-                )
+            slider_html = _hue_slider_html(it)
+            if slider_html:
+                parts.append(slider_html)
             elif it.get("toggleable"):
                 act_lbl = ("Active" if it.get("is_on") else "Tap to activate") if kind == "scene" else ("Active" if it.get("is_on") else "Tap to turn on")
                 parts.append(
@@ -1983,68 +2120,129 @@ def _render_widget_body(
             is_on = True if p_lbl else bool(it.get("is_on"))
             val_txt = p_lbl or it["value"]
             cls = "ha-hero ha-hero-on" if is_on else "ha-hero"
+            if is_tablet_hue:
+                cls += " hue-hero-tablet"
             if it.get("unavailable"):
                 cls += " ha-unavail"
-            ico = _hue_svg(str(it.get("kind", "light")))
+            ico = _hue_svg(it)
+            lbl_esc = _esc(it["label"])
+            kind_txt = _hue_kind_text(it)
+            ctrl_html = _hue_controls_html(it)
+            if is_tablet_hue:
+                hero_w = max(160.0, hue_card_w - 36.0)
+                hero_h = max(80.0, hue_card_h - (66.0 if widget.title.strip() else 28.0))
+                pad_est = min(30.0, max(14.0, min(hue_card_w * 0.024, hue_card_h * 0.036)))
+                inner_h = hero_h - 2.0 * pad_est
+                if inner_h <= 175.0:
+                    cls += " hue-compact"
+                if inner_h <= 92.0:
+                    cls += " hue-ultra-compact"
+                if hero_w <= 235.0:
+                    cls += " hue-narrow"
+                rgb_css, has_grad = _hue_rgb_vars(it)
+                if has_grad:
+                    cls += " ha-has-grad"
+                hero_style = f' style="{rgb_css}--hue-tw:{hero_w / 100.0:.3f}px;--hue-th:{hero_h / 100.0:.3f}px;"'
+                kind_html = f'<div class="hue-hero-kind">{_esc(kind_txt)}</div>' if kind_txt else ""
+                return (
+                    f'<div class="{cls}" data-ha-provider="hue" data-ha-entity="{_esc(it["item_id"])}" '
+                    f'data-ha-domain="{_esc(it.get("kind", ""))}" data-hue-label="{lbl_esc}" '
+                    f'data-ha-toggleable="{"1" if it.get("toggleable") else "0"}"{hero_style}>'
+                    f'  <div class="ha-hero-top hue-hero-top-inline">'
+                    f'    <span class="ha-ico ha-ico-lg">{ico}</span>'
+                    f'    <span class="hue-hero-inline-lbl">{lbl_esc}</span>'
+                    f'    {_hue_switch_html(it, is_on, val_txt)}'
+                    f'  </div>'
+                    f'  <div class="hue-hero-mid">'
+                    f'    <div class="ha-hero-lbl">{lbl_esc}</div>'
+                    f'    {kind_html}'
+                    f'  </div>'
+                    f'  {ctrl_html}'
+                    f'</div>'
+                )
             tap_hint = (
                 f'<span class="ha-hero-hint">· TAP TO {"ACTIVATE" if it.get("kind") == "scene" else "TOGGLE"}</span>'
-                if (it.get("toggleable") and not is_tablet_hue)
+                if it.get("toggleable")
                 else ""
             )
-            ctrl_html = _hue_controls_html(it)
-            hero_sub_html = (
-                ""
-                if is_tablet_hue
-                else f'<div class="ha-hero-sub"><span class="ha-hero-val" data-ha-val="1">{_esc(val_txt)}</span>{tap_hint}</div>'
-            )
+            hero_sub_html = f'<div class="ha-hero-sub"><span class="ha-hero-val" data-ha-val="1">{_esc(val_txt)}</span>{tap_hint}</div>'
             return (
                 f'<div class="{cls}" data-ha-provider="hue" data-ha-entity="{_esc(it["item_id"])}" '
-                f'data-ha-domain="{_esc(it.get("kind", ""))}" data-ha-toggleable="{"1" if it.get("toggleable") else "0"}"{_hue_rgb_style(it)}>'
+                f'data-ha-domain="{_esc(it.get("kind", ""))}" data-hue-label="{lbl_esc}" '
+                f'data-ha-toggleable="{"1" if it.get("toggleable") else "0"}">'
                 f'  <div class="ha-hero-top">'
                 f'    <span class="ha-ico ha-ico-lg">{ico}</span>'
-                f'    <span class="ha-hero-lbl">{_esc(it["label"])}</span>'
-                f'    {_hue_switch_html(it, is_on, val_txt) if is_tablet_hue else ""}'
+                f'    <span class="ha-hero-lbl">{lbl_esc}</span>'
                 f'  </div>'
                 f'  {hero_sub_html}'
-                f'  {ctrl_html}'
                 f'</div>'
             )
         if mode == "tiles":
             n_items = len(h_items)
             hue_cols = 2
+            tile_w_est = 300.0
+            tile_h_est = 260.0
+            grid_extra_cls = ""
             if is_tablet_hue:
-                body_w = max(160.0, float(card_w) - 36.0)
-                body_h = max(80.0, float(card_h) - (66.0 if widget.title.strip() else 28.0))
-                max_c = max(1, min(n_items, 6, int((body_w + 16.0) // 245.0)))
+                body_w = max(160.0, hue_card_w - 36.0)
+                body_h = max(80.0, hue_card_h - (66.0 if widget.title.strip() else 28.0))
+                gap_est = min(18.0, max(10.0, hue_card_w * 0.012))
+                max_c = max(1, min(n_items, 6, int((body_w + gap_est) // 220.0)))
                 best_c = 1
                 best_score = -1e9
                 for c in range(1, max_c + 1):
                     r = math.ceil(n_items / c)
-                    tw = body_w / c
-                    th = body_h / r
-                    sc = min(th, 260.0) * 1.4 + min(tw, 460.0) * 0.45 - (r * c - n_items) * 8.0
+                    tw = (body_w - (c - 1) * gap_est) / c
+                    th = (body_h - (r - 1) * gap_est) / r
+                    ar = max(tw, 1.0) / max(th, 1.0)
+                    ar_err = abs(math.log(ar / 1.25))
+                    empty_frac = (r * c - n_items) / float(r * c)
+                    short_pen = max(0.0, 145.0 - th) * 2.4
+                    narrow_pen = max(0.0, 210.0 - tw) * 1.5
+                    sc = (
+                        min(th, 420.0) * 1.15
+                        + min(tw, 520.0) * 0.55
+                        - ar_err * 155.0
+                        - empty_frac * 190.0
+                        - short_pen
+                        - narrow_pen
+                    )
                     if sc > best_score:
                         best_score = sc
                         best_c = c
                 hue_cols = best_c
+                best_r = math.ceil(n_items / hue_cols)
+                tile_w_est = max(100.0, (body_w - (hue_cols - 1) * gap_est) / hue_cols)
+                tile_h_est = max(60.0, (body_h - (best_r - 1) * gap_est) / best_r)
+                pad_est = min(22.0, max(12.0, min(hue_card_w * 0.015, hue_card_h * 0.022)))
+                inner_h = tile_h_est - 2.0 * pad_est
+                if inner_h <= 175.0:
+                    grid_extra_cls += " hue-compact"
+                if inner_h <= 92.0:
+                    grid_extra_cls += " hue-ultra-compact"
+                if tile_w_est <= 235.0:
+                    grid_extra_cls += " hue-narrow"
 
             tiles = []
             for it in h_items:
                 p_lbl = pulses.get(it["item_id"])
                 is_on = True if p_lbl else bool(it.get("is_on"))
                 val_txt = p_lbl or it["value"]
-                tcls = "ha-tile ha-tile-on" if is_on else "ha-tile"
+                hue_style, hue_grad_cls = _hue_rgb_style(it)
+                tcls = ("ha-tile ha-tile-on" if is_on else "ha-tile") + hue_grad_cls
                 if it.get("unavailable"):
                     tcls += " ha-unavail"
-                ico = _hue_svg(str(it.get("kind", "light")))
+                ico = _hue_svg(it)
                 ctrl_html = _hue_controls_html(it)
                 if ctrl_html:
                     tcls += " ha-tile-has-ctrl"
                 lbl_esc = _esc(it["label"])
+                kind_txt = _hue_kind_text(it)
+                kind_html = f'<div class="hue-tile-kind">{_esc(kind_txt)}</div>' if (is_tablet_hue and kind_txt) else ""
                 tiles.append(
                     f'<div class="{tcls}" data-ha-provider="hue" data-ha-entity="{_esc(it["item_id"])}" '
                     f'data-ha-domain="{_esc(it.get("kind", ""))}" data-hue-label="{lbl_esc}" '
-                    f'data-ha-toggleable="{"1" if it.get("toggleable") else "0"}"{_hue_rgb_style(it)}>'
+                    f'data-ha-toggleable="{"1" if it.get("toggleable") else "0"}"{hue_style}>'
                     f'  <div class="ha-tile-top hue-tile-top-inline">'
                     f'    <span class="ha-ico">{ico}</span>'
                     f'    <span class="hue-tile-inline-lbl">{lbl_esc}</span>'
@@ -2052,13 +2250,65 @@ def _render_widget_body(
                     f'  </div>'
                     f'  <div class="ha-tile-mid">'
                     f'    <div class="ha-tile-lbl">{lbl_esc}</div>'
+                    f'    {kind_html}'
                     f'  </div>'
                     f'  {ctrl_html}'
                     f'</div>'
                 )
-            grid_cls = "w-ha-tiles hue-tiles-adaptive" if is_tablet_hue else "w-ha-tiles"
-            grid_style = f' style="--hue-cols:{hue_cols};"' if is_tablet_hue else ""
+            grid_cls = f"w-ha-tiles hue-tiles-adaptive{grid_extra_cls}" if is_tablet_hue else "w-ha-tiles"
+            grid_style = (
+                f' style="--hue-cols:{hue_cols};--hue-tw:{tile_w_est / 100.0:.3f}px;--hue-th:{tile_h_est / 100.0:.3f}px;"'
+                if is_tablet_hue
+                else ""
+            )
             return f'<div class="{grid_cls}"{grid_style}>{"".join(tiles)}</div>'
+
+        if is_tablet_hue:
+            body_w = max(160.0, hue_card_w - 36.0)
+            body_h = max(80.0, hue_card_h - (66.0 if widget.title.strip() else 28.0))
+            list_cols = 2 if (body_w >= 680.0 and len(h_items) >= 5 and (body_h / max(1, len(h_items))) < 82.0) else 1
+            list_rows = math.ceil(len(h_items) / list_cols)
+            lgap = min(14.0, max(8.0, hue_card_w * 0.01))
+            rw_est = max(120.0, (body_w - (list_cols - 1) * lgap) / list_cols)
+            rh_est = max(44.0, (body_h - (list_rows - 1) * lgap) / list_rows)
+            list_extra_cls = ""
+            if rw_est < 380.0:
+                list_extra_cls += " hue-list-no-slider"
+            if rh_est < 68.0:
+                list_extra_cls += " hue-list-compact-h"
+            if rw_est < 250.0:
+                list_extra_cls += " hue-list-narrow"
+            rows = []
+            for it in h_items:
+                p_lbl = pulses.get(it["item_id"])
+                is_on = True if p_lbl else bool(it.get("is_on"))
+                val_txt = p_lbl or it["value"]
+                hue_style, hue_grad_cls = _hue_rgb_style(it)
+                rcls = ("ha-row hue-row-tablet ha-row-on" if is_on else "ha-row hue-row-tablet") + hue_grad_cls
+                if it.get("unavailable"):
+                    rcls += " ha-unavail"
+                ico = _hue_svg(it)
+                lbl_esc = _esc(it["label"])
+                kind_txt = _hue_kind_text(it)
+                kind_html = f'<span class="hue-row-kind">{_esc(kind_txt)}</span>' if kind_txt else ""
+                row_slider = _hue_slider_html(it, extra_cls="hue-row-slider")
+                rows.append(
+                    f'<div class="{rcls}" data-ha-provider="hue" data-ha-entity="{_esc(it["item_id"])}" '
+                    f'data-ha-domain="{_esc(it.get("kind", ""))}" data-hue-label="{lbl_esc}" '
+                    f'data-ha-toggleable="{"1" if it.get("toggleable") else "0"}"{hue_style}>'
+                    f'  <span class="ha-lbl-wrap">'
+                    f'    <span class="ha-ico">{ico}</span>'
+                    f'    <span class="hue-row-text"><span class="ha-lbl">{lbl_esc}</span>{kind_html}</span>'
+                    f'  </span>'
+                    f'  {row_slider}'
+                    f'  {_hue_switch_html(it, is_on, val_txt)}'
+                    f'</div>'
+                )
+            return (
+                f'<div class="w-ha hue-list-tablet{list_extra_cls}" '
+                f'style="--hue-list-cols:{list_cols};--hue-rw:{rw_est / 100.0:.3f}px;--hue-rh:{rh_est / 100.0:.3f}px;">'
+                f'{"".join(rows)}</div>'
+            )
 
         rows = []
         for it in h_items:
@@ -2066,7 +2316,7 @@ def _render_widget_body(
             is_on = True if p_lbl else bool(it.get("is_on"))
             val_txt = p_lbl or it["value"]
             badge_cls = "ha-val ha-on" if is_on else "ha-val"
-            ico = _hue_svg(str(it.get("kind", "light")))
+            ico = _hue_svg(it)
             rows.append(
                 f'<div class="ha-row" data-ha-provider="hue" data-ha-entity="{_esc(it["item_id"])}" '
                 f'data-ha-domain="{_esc(it.get("kind", ""))}" data-ha-toggleable="{"1" if it.get("toggleable") else "0"}">'
@@ -3627,6 +3877,7 @@ async def build_dashboard_html(
         "page_idx": cur_p_idx,
         "page_total": len(enabled_pages),
         "is_tablet": is_tablet,
+        "ui_scale": ui_scale,
         "fl_intensity": None if is_tablet else config.display.kindle_fl_intensity,
         "battery_save_stage": battery_save_stage,
         "hc_clear_tl": hc_pad if (hc_on and g.hot_corner_tl != "disabled") else 0,
@@ -6286,58 +6537,327 @@ async def build_dashboard_html(
   }}
   body.device-tablet .w-ha-tiles.hue-tiles-adaptive {{
     grid-template-columns: repeat(var(--hue-cols, 2), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: clamp(10px, 1.2cqw, 18px);
   }}
+  /* Philips Hue Tile: self-contained sizing via --hue-tw/--hue-th (works on Chrome 96+ Android WebView & modern browsers) */
   body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile {{
-    container-type: size;
     overflow: hidden;
+    padding: clamp(12px, min(1.5cqw, 2.2cqh), 22px);
+    gap: clamp(8px, 1.2cqh, 16px);
   }}
-  body.device-tablet .ha-tile-top.hue-tile-top-inline {{
-    gap: 10px;
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-ico {{
+    width: clamp(34px, min(calc(16 * var(--hue-tw, 3px)), calc(20 * var(--hue-th, 3px))), 68px);
+    height: clamp(34px, min(calc(16 * var(--hue-tw, 3px)), calc(20 * var(--hue-th, 3px))), 68px);
+    border-radius: clamp(10px, calc(4 * var(--hue-tw, 3px)), 20px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-switch,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-switch {{
+    --sw-w: clamp(46px, min(calc(18 * var(--hue-tw, 3px)), calc(22 * var(--hue-th, 3px))), 66px);
+    --sw-h: clamp(26px, min(calc(10.5 * var(--hue-tw, 3px)), calc(13 * var(--hue-th, 3px))), 38px);
+    --sw-t: clamp(18px, min(calc(7.6 * var(--hue-tw, 3px)), calc(9.5 * var(--hue-th, 3px))), 28px);
+    width: var(--sw-w);
+    height: var(--sw-h);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-switch {{
+    --sw-w: clamp(46px, min(calc(14 * var(--hue-rw, 4px)), calc(52 * var(--hue-rh, 1px))), 62px);
+    --sw-h: clamp(26px, min(calc(8.2 * var(--hue-rw, 4px)), calc(32 * var(--hue-rh, 1px))), 36px);
+    --sw-t: clamp(18px, min(calc(6 * var(--hue-rw, 4px)), calc(24 * var(--hue-rh, 1px))), 26px);
+    width: var(--sw-w);
+    height: var(--sw-h);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-switch-thumb,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-switch-thumb,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-switch-thumb {{
+    width: var(--sw-t);
+    height: var(--sw-t);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-switch.on .ha-switch-thumb,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-switch.on .ha-switch-thumb,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-switch.on .ha-switch-thumb {{
+    transform: translateX(calc(var(--sw-w) - var(--sw-t) - 9px));
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-tile-val {{
+    font-size: clamp(12px, min(calc(5.2 * var(--hue-tw, 3px)), calc(7.5 * var(--hue-th, 3px))), 20px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-tile-lbl {{
+    font-size: clamp(17px, min(calc(8.6 * var(--hue-tw, 3px)), calc(13 * var(--hue-th, 3px))), 36px);
+    line-height: 1.14;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-tile-kind {{
+    font-size: clamp(10px, min(calc(4 * var(--hue-tw, 3px)), calc(5.5 * var(--hue-th, 3px))), 14px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.56;
+    margin-top: 3px;
+    line-height: 1.1;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-swatch {{
+    width: clamp(20px, min(calc(8 * var(--hue-tw, 3px)), calc(9.5 * var(--hue-th, 3px))), 34px);
+    height: clamp(20px, min(calc(8 * var(--hue-tw, 3px)), calc(9.5 * var(--hue-th, 3px))), 34px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-slider-wrap,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-action-pill {{
+    --hue-sh: clamp(34px, calc(15 * var(--hue-th, 3px)), 54px);
+    height: var(--hue-sh);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-slider-fill,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-slider-fill,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-slider-fill {{
+    min-width: var(--hue-sh, 42px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile .ha-slider-thumb,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-slider-thumb,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-slider-thumb {{
+    width: calc(var(--hue-sh, 42px) - 10px);
+    height: calc(var(--hue-sh, 42px) - 10px);
+  }}
+  body.device-tablet .ha-tile-top.hue-tile-top-inline,
+  body.device-tablet .ha-hero-top.hue-hero-top-inline {{
+    gap: 12px;
     align-items: center;
   }}
-  body.device-tablet .hue-tile-inline-lbl {{
+  body.device-tablet .hue-tile-inline-lbl,
+  body.device-tablet .hue-hero-inline-lbl {{
     display: none;
     flex: 1 1 auto;
     min-width: 0;
-    font-size: clamp(14px, 1.8cqw, 20px);
+    font-size: clamp(19px, min(calc(6.6 * var(--hue-tw, 3px)), calc(20 * var(--hue-th, 1.5px))), 32px);
     font-weight: 800;
-    line-height: 1.15;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }}
-  @container (max-height: 185px) {{
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile-mid {{
-      display: none;
-    }}
-    body.device-tablet .card[data-widget-type="philips_hue"] .hue-tile-inline-lbl {{
-      display: block;
-    }}
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-swatches {{
-      display: none;
-    }}
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-ico {{
-      width: 34px;
-      height: 34px;
-      flex-shrink: 0;
-    }}
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-slider-wrap,
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-action-pill {{
-      height: 36px;
-    }}
+  /* Step 1 compact: pull heading LARGE into the top row with icon & switch; keep brightness slider */
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-compact .ha-tile-mid,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-compact .hue-hero-mid {{
+    display: none;
   }}
-  @container (max-height: 118px) {{
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-ctrl-dock {{
-      display: none;
-    }}
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile-top {{
-      margin: auto 0;
-    }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-compact .hue-tile-inline-lbl,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-compact .hue-hero-inline-lbl {{
+    display: block;
   }}
-  @container (max-width: 260px) {{
-    body.device-tablet .card[data-widget-type="philips_hue"] .ha-tile-val {{
-      display: none;
-    }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-compact .ha-swatches {{
+    display: none;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-compact .ha-ico {{
+    width: clamp(32px, calc(22 * var(--hue-th, 1.6px)), 44px);
+    height: clamp(32px, calc(22 * var(--hue-th, 1.6px)), 44px);
+    flex-shrink: 0;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-compact .ha-slider-wrap,
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-compact .ha-action-pill {{
+    --hue-sh: clamp(32px, calc(22 * var(--hue-th, 1.6px)), 44px);
+    height: var(--hue-sh);
+  }}
+  /* Step 2 ultra-compact: only hide brightness slider when there is truly no vertical room left */
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-ultra-compact .ha-ctrl-dock {{
+    display: none;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-ultra-compact .ha-tile-top,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-ultra-compact .ha-hero-top {{
+    margin: auto 0;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-ultra-compact .hue-tile-inline-lbl,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-ultra-compact .hue-hero-inline-lbl {{
+    font-size: clamp(18px, min(calc(7.2 * var(--hue-tw, 3px)), calc(32 * var(--hue-th, 1px))), 34px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-narrow .ha-tile-val {{
+    display: none;
+  }}
+
+  /* Philips Hue Single-Control Hero: uses 100% of widget height & width with progressive compacting */
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet {{
+    height: 100%;
+    width: 100%;
+    justify-content: space-between;
+    padding: clamp(14px, min(2.4cqw, 3.6cqh), 30px);
+    gap: clamp(10px, 2cqh, 20px);
+    overflow: hidden;
+  }}
+  body.device-tablet.theme-light .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet {{
+    border-color: rgba(15, 23, 42, 0.15);
+    background: linear-gradient(165deg, rgba(255, 255, 255, 0.64) 0%, rgba(241, 245, 249, 0.42) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+      inset 0 -2px 0 rgba(15, 23, 42, 0.08),
+      0 6px 18px rgba(15, 23, 42, 0.10);
+    color: #0f172a;
+  }}
+  body.device-tablet.style-mcm.theme-light .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet {{
+    border-color: rgba(120, 104, 86, 0.30);
+    background: linear-gradient(165deg, rgba(252, 248, 240, 0.62) 0%, rgba(235, 226, 210, 0.44) 100%);
+    color: #1c1917;
+  }}
+  body.device-tablet.style-mcm.theme-dark .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet {{
+    border-color: rgba(243, 236, 225, 0.16);
+    background: linear-gradient(165deg, rgba(255, 248, 235, 0.06) 0%, rgba(16, 13, 11, 0.72) 50%, rgba(8, 7, 6, 0.84) 100%);
+    color: #f3ece1;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-ico {{
+    width: clamp(38px, min(calc(14 * var(--hue-tw, 5px)), calc(20 * var(--hue-th, 4px))), 78px);
+    height: clamp(38px, min(calc(14 * var(--hue-tw, 5px)), calc(20 * var(--hue-th, 4px))), 78px);
+    border-radius: clamp(12px, calc(3.6 * var(--hue-tw, 5px)), 22px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-hero-mid {{
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-hero-lbl {{
+    font-size: clamp(22px, min(calc(10.5 * var(--hue-tw, 5px)), calc(17 * var(--hue-th, 4px))), 54px);
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-hero-kind {{
+    font-size: clamp(11px, min(calc(3.4 * var(--hue-tw, 5px)), calc(5.2 * var(--hue-th, 4px))), 16px);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.58;
+    margin-top: 6px;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-swatch {{
+    width: clamp(24px, min(calc(7.5 * var(--hue-tw, 5px)), calc(9.5 * var(--hue-th, 4px))), 40px);
+    height: clamp(24px, min(calc(7.5 * var(--hue-tw, 5px)), calc(9.5 * var(--hue-th, 4px))), 40px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-slider-wrap,
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-hero.hue-hero-tablet .ha-action-pill {{
+    --hue-sh: clamp(38px, calc(15 * var(--hue-th, 4px)), 60px);
+    height: var(--hue-sh);
+  }}
+
+  /* Philips Hue Tactile List: stretches rows across 100% of widget space with inline brightness sliders */
+  body.device-tablet .card[data-widget-type="philips_hue"] .w-ha.hue-list-tablet {{
+    display: grid;
+    grid-template-columns: repeat(var(--hue-list-cols, 1), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: clamp(8px, 1.0cqw, 14px);
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: clamp(10px, calc(2.2 * var(--hue-rw, 5px)), 18px);
+    padding: clamp(8px, 1.2cqh, 16px) clamp(12px, 1.8cqw, 22px);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    border-radius: clamp(12px, 1.6cqw, 20px);
+    background: linear-gradient(165deg, rgba(255, 255, 255, 0.06) 0%, rgba(10, 13, 20, 0.60) 55%, rgba(5, 7, 12, 0.76) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 14px rgba(0, 0, 0, 0.28);
+    min-width: 0;
+    min-height: 0;
+    font-size: 16px;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.10s ease;
+  }}
+  body.device-tablet.theme-light .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet {{
+    border-color: rgba(15, 23, 42, 0.14);
+    background: linear-gradient(165deg, rgba(255, 255, 255, 0.66) 0%, rgba(241, 245, 249, 0.44) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 12px rgba(15, 23, 42, 0.08);
+    color: #0f172a;
+  }}
+  body.device-tablet.style-mcm.theme-light .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet {{
+    border-color: rgba(120, 104, 86, 0.28);
+    background: linear-gradient(165deg, rgba(252, 248, 240, 0.64) 0%, rgba(235, 226, 210, 0.44) 100%);
+    color: #1c1917;
+  }}
+  body.device-tablet.style-mcm.theme-dark .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet {{
+    border-color: rgba(243, 236, 225, 0.16);
+    background: linear-gradient(165deg, rgba(255, 248, 235, 0.06) 0%, rgba(16, 13, 11, 0.72) 55%, rgba(8, 7, 6, 0.84) 100%);
+    color: #f3ece1;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet.ha-row-on {{
+    background: linear-gradient(155deg, rgba(var(--ha-rgb, 245, 158, 11), 0.24) 0%, rgba(var(--ha-rgb, 245, 158, 11), 0.09) 60%, rgba(8, 12, 20, 0.70) 100%) !important;
+    border-color: rgba(var(--ha-rgb, 245, 158, 11), 0.65) !important;
+    box-shadow: 0 6px 18px rgba(var(--ha-rgb, 245, 158, 11), 0.16), inset 0 1px 0 rgba(var(--ha-rgb, 245, 158, 11), 0.38) !important;
+    color: #f8fafc !important;
+  }}
+  body.device-tablet.theme-light .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet.ha-row-on {{
+    background: linear-gradient(155deg, rgba(var(--ha-rgb, 245, 158, 11), 0.28) 0%, rgba(255, 255, 255, 0.64) 100%) !important;
+    border-color: rgba(var(--ha-rgb, 245, 158, 11), 0.68) !important;
+    color: #0f172a !important;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet.ha-unavail {{
+    opacity: 0.50;
+    cursor: default;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-ico {{
+    width: clamp(32px, min(calc(9 * var(--hue-rw, 5px)), calc(54 * var(--hue-rh, 1px))), 50px);
+    height: clamp(32px, min(calc(9 * var(--hue-rw, 5px)), calc(54 * var(--hue-rh, 1px))), 50px);
+    border-radius: clamp(9px, calc(2 * var(--hue-rw, 5px)), 14px);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-ico svg {{
+    width: 54%;
+    height: 54%;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet.ha-row-on .ha-ico {{
+    background: radial-gradient(circle at 30% 25%, rgba(var(--ha-rgb, 245, 158, 11), 0.46), rgba(var(--ha-rgb, 245, 158, 11), 0.18));
+    border-color: rgba(var(--ha-rgb, 245, 158, 11), 0.78);
+    color: rgb(var(--ha-rgb, 245, 158, 11));
+    box-shadow: 0 0 16px rgba(var(--ha-rgb, 245, 158, 11), 0.36);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-lbl-wrap {{
+    gap: clamp(10px, calc(2 * var(--hue-rw, 5px)), 16px);
+    flex: 1 1 auto;
+    min-width: 0;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-row-text {{
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-lbl {{
+    font-size: clamp(16px, min(calc(4.2 * var(--hue-rw, 5px)), calc(30 * var(--hue-rh, 1px))), 26px);
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-row-kind {{
+    font-size: clamp(10px, min(calc(2.2 * var(--hue-rw, 5px)), calc(15 * var(--hue-rh, 1px))), 12.5px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.56;
+    line-height: 1.05;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .hue-row-slider {{
+    --hue-sh: clamp(30px, calc(48 * var(--hue-rh, 1px)), 44px);
+    height: var(--hue-sh);
+    flex: 0 1 clamp(120px, calc(34 * var(--hue-rw, 5px)), 280px);
+    min-width: 110px;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet .ha-tile-val {{
+    font-size: clamp(12px, min(calc(3.2 * var(--hue-rw, 5px)), calc(22 * var(--hue-rh, 1px))), 18px);
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .ha-row.hue-row-tablet.ha-row-on .ha-tile-val {{
+    opacity: 1;
+    color: rgb(var(--ha-rgb, 245, 158, 11));
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-list-no-slider .hue-row-slider {{
+    display: none;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-list-compact-h .hue-row-kind {{
+    display: none;
+  }}
+  body.device-tablet .card[data-widget-type="philips_hue"] .hue-list-narrow .ha-tile-val {{
+    display: none;
   }}
   body.device-tablet .hue-scene-pill:active {{
     transform: scale(0.96);
@@ -6733,6 +7253,29 @@ async def build_dashboard_html(
     border-color: rgba(var(--ha-rgb, 56, 189, 248), 0.72) !important;
     color: #0f172a !important;
   }}
+  /* Multi-light Room/Zone/Group Live Gradient Mix (Philips Hue & Home Assistant) */
+  body.device-tablet .ha-has-grad .ha-slider-fill {{
+    background: var(--ha-grad);
+  }}
+  body.device-tablet .ha-has-grad .ha-switch.on {{
+    background: var(--ha-grad);
+    border-color: rgba(255, 255, 255, 0.42);
+  }}
+  body.device-tablet .ha-tile-on.ha-has-grad,
+  body.device-tablet .ha-hero-on.ha-has-grad,
+  body.device-tablet .ha-row-on.ha-has-grad {{
+    background: var(--ha-grad-soft) !important;
+  }}
+  body.device-tablet.theme-light .ha-tile-on.ha-has-grad,
+  body.device-tablet.theme-light .ha-hero-on.ha-has-grad,
+  body.device-tablet.theme-light .ha-row-on.ha-has-grad {{
+    background: var(--ha-grad-soft-light) !important;
+  }}
+  body.device-tablet .ha-tile-on.ha-has-grad .ha-ico,
+  body.device-tablet .ha-hero-on.ha-has-grad .ha-ico,
+  body.device-tablet .ha-row-on.ha-has-grad .ha-ico {{
+    background: var(--ha-grad-ico);
+  }}
   body.device-tablet .ha-hero {{
     padding: clamp(18px, 2.4cqw, 30px);
     gap: 14px;
@@ -6975,11 +7518,17 @@ async def build_dashboard_html(
     background: #f59e0b;
   }}
   body.device-tablet.style-mcm.theme-dark .ha-tile-on,
-  body.device-tablet.style-mcm.theme-dark .ha-hero-on {{
-    background: rgba(217, 93, 57, 0.34) !important;
-    border-color: #e0704c !important;
-    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.32);
-    color: #fef3c7 !important;
+  body.device-tablet.style-mcm.theme-dark .ha-hero-on,
+  body.device-tablet.style-mcm.theme-dark .ha-row-on {{
+    background: linear-gradient(155deg, rgba(var(--ha-rgb, 217, 93, 57), 0.28) 0%, rgba(var(--ha-rgb, 217, 93, 57), 0.11) 58%, rgba(16, 13, 11, 0.72) 100%) !important;
+    border-color: rgba(var(--ha-rgb, 224, 112, 76), 0.72) !important;
+    box-shadow: 0 10px 26px rgba(var(--ha-rgb, 217, 93, 57), 0.18), inset 0 1.5px 0 rgba(var(--ha-rgb, 245, 158, 11), 0.38) !important;
+    color: #f8fafc !important;
+  }}
+  body.device-tablet.style-mcm.theme-dark .ha-tile-on.ha-has-grad,
+  body.device-tablet.style-mcm.theme-dark .ha-hero-on.ha-has-grad,
+  body.device-tablet.style-mcm.theme-dark .ha-row-on.ha-has-grad {{
+    background: var(--ha-grad-soft) !important;
   }}
   body.device-tablet.theme-dark .wc-word {{
     color: rgba(243, 236, 225, 0.26);
@@ -7250,14 +7799,17 @@ async def build_dashboard_html(
   body.device-tablet.style-mcm.theme-dark .card-bg-halo .w-hourly svg text {{
     stroke: rgba(28, 25, 23, 0.94);
   }}
-  body.device-tablet.style-mcm .ha-tile-on,
-  body.device-tablet.style-mcm .ha-hero-on {{
-    background: rgba(217, 93, 57, 0.18) !important;
-    border-color: #D95D39 !important;
-  }}
   body.device-tablet.style-mcm.theme-light .ha-tile-on,
-  body.device-tablet.style-mcm.theme-light .ha-hero-on {{
+  body.device-tablet.style-mcm.theme-light .ha-hero-on,
+  body.device-tablet.style-mcm.theme-light .ha-row-on {{
+    background: linear-gradient(155deg, rgba(var(--ha-rgb, 217, 93, 57), 0.24) 0%, rgba(252, 248, 240, 0.62) 100%) !important;
+    border-color: rgba(var(--ha-rgb, 217, 93, 57), 0.70) !important;
     color: #231F1C !important;
+  }}
+  body.device-tablet.style-mcm.theme-light .ha-tile-on.ha-has-grad,
+  body.device-tablet.style-mcm.theme-light .ha-hero-on.ha-has-grad,
+  body.device-tablet.style-mcm.theme-light .ha-row-on.ha-has-grad {{
+    background: var(--ha-grad-soft-light) !important;
   }}
   body.device-tablet.style-mcm.theme-light .kl-btn {{
     background: rgba(244, 239, 230, 0.42);
@@ -8456,11 +9008,28 @@ _TABLET_LIVE_SCRIPT = """<script>
         } else if (el.classList.contains('ha-hero')) {
           el.classList.toggle('ha-hero-on', isOn);
           el.classList.toggle('ha-unavail', isUnavail);
+        } else if (el.classList.contains('ha-row')) {
+          el.classList.toggle('ha-row-on', isOn);
+          el.classList.toggle('ha-unavail', isUnavail);
         }
         el.setAttribute('data-ha-toggleable', ent.toggleable ? '1' : '0');
         el.style.opacity = '';
         if (Array.isArray(ent.rgb_color) && ent.rgb_color.length === 3) {
           el.style.setProperty('--ha-rgb', ent.rgb_color[0] + ',' + ent.rgb_color[1] + ',' + ent.rgb_color[2]);
+        }
+        var grads = Array.isArray(ent.gradient_colors) ? ent.gradient_colors.filter(function(c) { return Array.isArray(c) && c.length === 3; }) : [];
+        if (isOn && grads.length >= 2) {
+          var gSolid = grads.map(function(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }).join(',');
+          var gDark = grads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.28)'; }).join(',');
+          var gLight = grads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.32)'; }).join(',');
+          var gIco = grads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.46)'; }).join(',');
+          el.style.setProperty('--ha-grad', 'linear-gradient(90deg,' + gSolid + ')');
+          el.style.setProperty('--ha-grad-soft', 'linear-gradient(145deg,' + gDark + ',rgba(8,12,20,0.72))');
+          el.style.setProperty('--ha-grad-soft-light', 'linear-gradient(145deg,' + gLight + ',rgba(255,255,255,0.62))');
+          el.style.setProperty('--ha-grad-ico', 'linear-gradient(135deg,' + gIco + ')');
+          el.classList.add('ha-has-grad');
+        } else {
+          el.classList.remove('ha-has-grad');
         }
         var valEl = el.querySelector('[data-ha-val="1"]');
         if (valEl) {
@@ -8541,11 +9110,12 @@ _TABLET_LIVE_SCRIPT = """<script>
           if (inp) inp.value = String(v);
           var pctEl = wrap.querySelector('.ha-slider-pct');
           if (pctEl) pctEl.textContent = v + '%';
-          var tile = wrap.closest('.ha-tile, .ha-hero');
+          var tile = wrap.closest('.ha-tile, .ha-hero, .ha-row');
           if (tile) {
             var isOnNow = v > 0;
             if (tile.classList.contains('ha-tile')) tile.classList.toggle('ha-tile-on', isOnNow);
             if (tile.classList.contains('ha-hero')) tile.classList.toggle('ha-hero-on', isOnNow);
+            if (tile.classList.contains('ha-row')) tile.classList.toggle('ha-row-on', isOnNow);
             var valEl = tile.querySelector('[data-ha-val="1"]');
             if (valEl) valEl.textContent = isOnNow ? (v + '%') : 'Off';
             var swEl = tile.querySelector('[data-ha-switch="1"]');
@@ -8824,10 +9394,11 @@ _TABLET_LIVE_SCRIPT = """<script>
         _haHoldUntil[entityId] = Date.now() + 5500;
         setHaPending(entityId, true);
         // Optimistic immediate toggle feedback
-        var wasOn = haTarget.classList.contains('ha-tile-on') || haTarget.classList.contains('ha-hero-on');
+        var wasOn = haTarget.classList.contains('ha-tile-on') || haTarget.classList.contains('ha-hero-on') || haTarget.classList.contains('ha-row-on');
         var nextOn = (togDomain === 'scene') ? true : !wasOn;
         if (haTarget.classList.contains('ha-tile')) haTarget.classList.toggle('ha-tile-on', nextOn);
         if (haTarget.classList.contains('ha-hero')) haTarget.classList.toggle('ha-hero-on', nextOn);
+        if (haTarget.classList.contains('ha-row')) haTarget.classList.toggle('ha-row-on', nextOn);
         var swOpt = haTarget.querySelector('[data-ha-switch="1"]');
         if (swOpt) swOpt.classList.toggle('on', nextOn);
         var actOpt = haTarget.querySelector('[data-ha-action-txt="1"]');
@@ -8866,6 +9437,7 @@ _TABLET_LIVE_SCRIPT = """<script>
           setHaPending(entityId, false);
           if (haTarget.classList.contains('ha-tile')) haTarget.classList.toggle('ha-tile-on', wasOn);
           if (haTarget.classList.contains('ha-hero')) haTarget.classList.toggle('ha-hero-on', wasOn);
+          if (haTarget.classList.contains('ha-row')) haTarget.classList.toggle('ha-row-on', wasOn);
           if (swOpt) swOpt.classList.toggle('on', wasOn);
           if (actOpt) actOpt.textContent = wasOn ? 'Active' : (togDomain === 'scene' ? 'Tap to activate' : 'Tap to turn on');
         });
