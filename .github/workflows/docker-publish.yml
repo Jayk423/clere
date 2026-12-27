@@ -34,6 +34,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Read Home Assistant add-on version
+        id: addon
+        run: |
+          ADDON_VERSION=$(sed -n 's/^version:[[:space:]]*["'\'']*\([^"'\''[:space:]]*\)["'\'']*/\1/p' clere/config.yaml | head -n 1)
+          echo "version=${ADDON_VERSION}" >> "$GITHUB_OUTPUT"
+
       - name: Extract metadata (tags & labels)
         id: meta
         uses: docker/metadata-action@v5
@@ -43,6 +49,7 @@ jobs:
             type=ref,event=branch
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ steps.addon.outputs.version }},enable=${{ github.ref == 'refs/heads/main' && steps.addon.outputs.version != '' }}
             type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push linux/amd64 & linux/arm64 image

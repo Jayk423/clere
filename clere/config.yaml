@@ -18,9 +18,9 @@ ports:
 ports_description:
   8087/tcp: Direct HTTP port for E-Ink displays, tablets, and external browsers
 environment:
-  DASHBOARD_CONFIG_PATH: /data/config/config.json
-  DASHBOARD_OUTPUT_DIR: /data/output
-  DASHBOARD_MEDIA_DIR: /data/media
+  DASHBOARDS_CONFIG_PATH: /data/config/config.json
+  DASHBOARDS_OUTPUT_DIR: /data/output
+  DASHBOARDS_MEDIA_DIR: /data/media
   DASHBOARD_FRONTEND_DIR: /app/frontend
   HOME_ASSISTANT_URL: http://supervisor/core
 options:
