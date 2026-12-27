@@ -1283,8 +1283,12 @@
       transition: background 0.18s ease, border-color 0.18s ease;
     }
     .km-hue-switch.on {
-      background: rgba(245, 158, 11, 0.85);
-      border-color: rgba(251, 191, 36, 0.95);
+      background: rgba(var(--km-rgb, 245, 158, 11), 0.85);
+      border-color: rgba(var(--km-rgb, 251, 191, 36), 0.95);
+    }
+    .km-has-grad .km-hue-switch.on {
+      background: var(--km-grad);
+      border-color: rgba(255, 255, 255, 0.42);
     }
     .km-hue-switch::after {
       content: "";
@@ -1320,7 +1324,7 @@
       min-width: 36px;
       width: calc(36px + (100% - 36px) * var(--pct, 0) / 100);
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(217, 119, 6, 0.85) 0%, rgba(245, 158, 11, 0.96) 100%);
+      background: linear-gradient(90deg, rgba(var(--km-rgb, 245, 158, 11), 0.55) 0%, rgba(var(--km-rgb, 245, 158, 11), 0.96) 100%);
       display: flex;
       align-items: center;
       justify-content: flex-end;
@@ -1328,15 +1332,22 @@
       box-sizing: border-box;
       transition: background 0.15s ease;
     }
+    .km-has-grad .km-hue-slider-fill {
+      background: var(--km-grad);
+    }
     .km-hue-slider-wrap.is-off .km-hue-slider-fill {
       background: rgba(255, 255, 255, 0.16);
+    }
+    .km-hue-main.is-on,
+    .km-hue-child.is-on {
+      border-color: rgba(var(--km-rgb, 245, 158, 11), 0.55);
     }
     .km-hue-slider-thumb {
       width: 30px;
       height: 30px;
       border-radius: 50%;
       background: #ffffff;
-      color: #b45309;
+      color: #1e293b;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1389,8 +1400,8 @@
     }
     .km-hue-scene:active { transform: scale(0.95); }
     .km-hue-scene.active {
-      background: rgba(245, 158, 11, 0.34);
-      border-color: rgba(251, 191, 36, 0.85);
+      background: rgba(var(--km-rgb, 245, 158, 11), 0.34);
+      border-color: rgba(var(--km-rgb, 251, 191, 36), 0.85);
     }
     .km-hue-children {
       display: flex;
@@ -1456,6 +1467,6 @@
     </div>
   </dialog>
   <script src="/dashboards/kiosk-games.js?v=16" defer></script>
-  <script src="/dashboards/kiosk.js?v=19" defer></script>
+  <script src="/dashboards/kiosk.js?v=20" defer></script>
 </body>
 </html>

@@ -883,6 +883,42 @@
     return `<div class="km-hue-slider-wrap${v <= 0 ? " is-off" : ""}" role="slider" tabindex="0" aria-label="${esc(label)} brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v}" data-hue-slider="${esc(iid)}" style="--pct:${v};"><div class="km-hue-slider-fill"><div class="km-hue-slider-thumb" aria-hidden="true">${sunSvg}</div></div></div>`;
   }
 
+  function hueCardColorAttrs(it) {
+    const rgb = Array.isArray(it && it.rgb_color) && it.rgb_color.length === 3 ? it.rgb_color : null;
+    const grads = Array.isArray(it && it.gradient_colors)
+      ? it.gradient_colors.filter((c) => Array.isArray(c) && c.length === 3)
+      : [];
+    const parts = [];
+    if (rgb) parts.push(`--km-rgb:${rgb[0]},${rgb[1]},${rgb[2]};`);
+    const hasGrad = !!(it && it.is_on && grads.length >= 2);
+    if (hasGrad) {
+      const stops = grads.map((c) => `rgb(${c[0]},${c[1]},${c[2]})`).join(",");
+      parts.push(`--km-grad:linear-gradient(90deg,${stops});`);
+    }
+    return {
+      style: parts.length ? ` style="${parts.join("")}"` : "",
+      cls: hasGrad ? " km-has-grad" : "",
+    };
+  }
+
+  function applyHueCardColorEl(el, updated) {
+    if (!el || !updated) return;
+    el.classList.toggle("is-on", !!updated.is_on);
+    if (Array.isArray(updated.rgb_color) && updated.rgb_color.length === 3) {
+      el.style.setProperty("--km-rgb", `${updated.rgb_color[0]},${updated.rgb_color[1]},${updated.rgb_color[2]}`);
+    }
+    const grads = Array.isArray(updated.gradient_colors)
+      ? updated.gradient_colors.filter((c) => Array.isArray(c) && c.length === 3)
+      : [];
+    if (updated.is_on && grads.length >= 2) {
+      const stops = grads.map((c) => `rgb(${c[0]},${c[1]},${c[2]})`).join(",");
+      el.style.setProperty("--km-grad", `linear-gradient(90deg,${stops})`);
+      el.classList.add("km-has-grad");
+    } else {
+      el.classList.remove("km-has-grad");
+    }
+  }
+
   function renderHueDetailModal(item) {
     const bri = item.is_on ? Math.round(Number(item.brightness_pct ?? 100)) : 0;
     const subParts = [item.subtitle || (item.kind || "").toUpperCase()];
@@ -890,6 +926,7 @@
       ? hueModalSliderHtml(item.item_id, item.label, bri)
       : "";
     const mainSwatches = hueSwatchesHtml(item);
+    const mainCol = hueCardColorAttrs(item);
 
     const scenes = Array.isArray(item.scenes) ? item.scenes : [];
     const scenesHtml = scenes.length
@@ -911,8 +948,9 @@
                const cSlider = ch.supports_brightness
                  ? hueModalSliderHtml(ch.item_id, ch.label, cbri)
                  : "";
+               const cCol = hueCardColorAttrs(ch);
                return `
-                 <div class="km-hue-child" data-hue-card="${esc(ch.item_id)}">
+                 <div class="km-hue-child${ch.is_on ? " is-on" : ""}${cCol.cls}" data-hue-card="${esc(ch.item_id)}"${cCol.style}>
                    <div class="km-hue-row-top">
                      <div>
                        <div class="km-hue-name">${esc(ch.label)}</div>
@@ -930,7 +968,7 @@
 
     const bodyHtml = `
       <div class="km-hue-wrap" id="km-hue-root">
-        <div class="km-hue-main" data-hue-card="${esc(item.item_id)}">
+        <div class="km-hue-main${item.is_on ? " is-on" : ""}${mainCol.cls}" data-hue-card="${esc(item.item_id)}"${mainCol.style}>
           <div class="km-hue-row-top">
             <div>
               <div class="km-hue-name">${esc(item.label)}</div>
@@ -951,6 +989,8 @@
     if (!root) return;
     const syncCardDom = (iid, updated) => {
       if (!updated) return;
+      const cardEl = root.querySelector(`[data-hue-card="${CSS.escape(iid)}"]`);
+      if (cardEl) applyHueCardColorEl(cardEl, updated);
       const valEl = root.querySelector(`[data-hue-val="${CSS.escape(iid)}"]`);
       if (valEl) valEl.textContent = updated.value || (updated.is_on ? "On" : "Off");
       const swEl = root.querySelector(`[data-hue-toggle="${CSS.escape(iid)}"]`);
@@ -1093,8 +1133,17 @@
         const rgb = btn.getAttribute("data-hue-rgb");
         const kelv = btn.getAttribute("data-hue-kelvin");
         const body = { item_id: iid, action: rgb ? "set_rgb" : "set_color_temp" };
-        if (rgb) body.rgb_color = rgb.split(",").map((n) => Number(n) || 0);
-        else body.color_temp_kelvin = Number(kelv) || 2900;
+        if (rgb) {
+          body.rgb_color = rgb.split(",").map((n) => Number(n) || 0);
+          const cardEl = root.querySelector(`[data-hue-card="${CSS.escape(iid)}"]`);
+          if (cardEl) {
+            cardEl.style.setProperty("--km-rgb", body.rgb_color.join(","));
+            cardEl.classList.remove("km-has-grad");
+            cardEl.classList.add("is-on");
+          }
+        } else {
+          body.color_temp_kelvin = Number(kelv) || 2900;
+        }
         try {
           const r = await fetch(`${API_BASE}/hue/control`, {
             method: "POST",

@@ -311,6 +311,11 @@ def _build_ha_entity_dict(
                 color_temp_kelvin = int(round(float(attrs["color_temp_kelvin"])))
             except Exception:
                 color_temp_kelvin = None
+        if rgb_color is None and color_temp_kelvin is not None:
+            from .hue import kelvin_to_rgb
+            rgb_color = kelvin_to_rgb(color_temp_kelvin)
+        elif rgb_color is None and is_on and (supports_brightness or supports_color or supports_color_temp):
+            rgb_color = [255, 214, 153]
         try:
             min_kelvin = int(round(float(attrs.get("min_color_temp_kelvin") or 2000)))
             max_kelvin = int(round(float(attrs.get("max_color_temp_kelvin") or 6500)))
@@ -352,6 +357,12 @@ def _build_ha_entity_dict(
             except Exception:
                 position = 100 if is_on else 0
 
+    member_entity_ids = [
+        str(m).strip()
+        for m in (attrs.get("entity_id") or [])
+        if isinstance(m, str) and "." in m
+    ] if (domain == "light" and isinstance(attrs.get("entity_id"), list)) else []
+
     return {
         "entity_id": eid,
         "domain": domain,
@@ -366,6 +377,7 @@ def _build_ha_entity_dict(
         "supports_color_temp": supports_color_temp,
         "brightness_pct": brightness_pct,
         "rgb_color": rgb_color,
+        "gradient_colors": [],
         "color_temp_kelvin": color_temp_kelvin,
         "min_kelvin": min_kelvin,
         "max_kelvin": max_kelvin,
@@ -374,7 +386,43 @@ def _build_ha_entity_dict(
         "percentage_step": percentage_step,
         "supports_position": supports_position,
         "position": position,
+        "icon": str(attrs.get("icon") or "").strip().lower(),
+        "device_class": str(attrs.get("device_class") or "").strip().lower(),
+        "member_entity_ids": member_entity_ids,
     }
+
+
+async def _enrich_ha_light_group_gradient(
+    client: httpx.AsyncClient,
+    ha_url: str,
+    ent: Dict[str, Any],
+) -> None:
+    """For an HA light group currently On, fetch member light states and build its deduplicated gradient."""
+    members = ent.get("member_entity_ids") or []
+    if not members or not ent.get("is_on"):
+        return
+    from .hue import build_gradient_colors
+
+    async def _fetch_member(mid: str) -> Optional[List[int]]:
+        if not mid.startswith("light."):
+            return None
+        try:
+            mr = await client.get(f"{ha_url}/api/states/{mid}")
+            if mr.status_code != 200:
+                return None
+            ment = _build_ha_entity_dict(mid, "light", "", mr.json())
+            if ment.get("is_on") and isinstance(ment.get("rgb_color"), list):
+                return ment["rgb_color"]
+        except Exception:
+            return None
+        return None
+
+    rgbs = [c for c in await asyncio.gather(*[_fetch_member(m) for m in members[:16]]) if c]
+    if rgbs:
+        primary_rgb, grad_stops = build_gradient_colors(rgbs)
+        if primary_rgb is not None:
+            ent["rgb_color"] = primary_rgb
+        ent["gradient_colors"] = grad_stops
 
 
 async def fetch_home_assistant(settings: Dict[str, Any], global_ha: Optional[Any] = None) -> Dict[str, Any]:
@@ -398,7 +446,10 @@ async def fetch_home_assistant(settings: Dict[str, Any], global_ha: Optional[Any
                 try:
                     r = await client.get(f"{ha_url}/api/states/{eid}")
                     if r.status_code == 200:
-                        results.append(_build_ha_entity_dict(eid, domain, custom_lbl, r.json()))
+                        ent = _build_ha_entity_dict(eid, domain, custom_lbl, r.json())
+                        if ent.get("domain") == "light" and ent.get("is_on") and ent.get("member_entity_ids"):
+                            await _enrich_ha_light_group_gradient(client, ha_url, ent)
+                        results.append(ent)
                     else:
                         results.append({
                             "entity_id": eid,
@@ -566,6 +617,8 @@ async def control_home_assistant_entity(
                     )
                     if actual_pct is None or actual_pct <= 0:
                         continue
+                if ent.get("domain") == "light" and ent.get("is_on") and ent.get("member_entity_ids"):
+                    await _enrich_ha_light_group_gradient(client, ha_url, ent)
                 return True, ent
 
             # Hardware is still transitioning asynchronously; return None so the UI keeps its optimistic state
@@ -595,7 +648,10 @@ async def fetch_ha_states_batch(
                 try:
                     r = await client.get(f"{ha_url}/api/states/{eid_s}")
                     if r.status_code == 200:
-                        out[eid_s] = _build_ha_entity_dict(eid_s, domain, "", r.json())
+                        ent = _build_ha_entity_dict(eid_s, domain, "", r.json())
+                        if ent.get("domain") == "light" and ent.get("is_on") and ent.get("member_entity_ids"):
+                            await _enrich_ha_light_group_gradient(client, ha_url, ent)
+                        out[eid_s] = ent
                 except Exception:
                     pass
     except Exception:

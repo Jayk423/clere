@@ -5507,7 +5507,7 @@
         <label>Card Layout
           <select id="sp-ha-layout">
             <option value="auto" ${layout === "auto" ? "selected" : ""}>Auto (Hero / Tiles / List)</option>
-            <option value="tiles" ${layout === "tiles" ? "selected" : ""}>Tile Grid (2-Column Tappable)</option>
+            <option value="tiles" ${layout === "tiles" ? "selected" : ""}>Tile Grid (Adaptive Tappable)</option>
             <option value="list" ${layout === "list" ? "selected" : ""}>Compact List</option>
             <option value="hero" ${layout === "hero" ? "selected" : ""}>Single Entity Hero</option>
           </select>
@@ -5555,7 +5555,7 @@
         <label>Card Layout
           <select id="sp-hue-layout">
             <option value="auto" ${layout === "auto" ? "selected" : ""}>Auto (Hero / Tiles / List)</option>
-            <option value="tiles" ${layout === "tiles" ? "selected" : ""}>Tile Grid (2-Column Tappable)</option>
+            <option value="tiles" ${layout === "tiles" ? "selected" : ""}>Tile Grid (Adaptive Tappable)</option>
             <option value="list" ${layout === "list" ? "selected" : ""}>Compact List</option>
             <option value="hero" ${layout === "hero" ? "selected" : ""}>Single Control Hero</option>
           </select>
