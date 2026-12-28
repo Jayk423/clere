@@ -465,3 +465,165 @@ def test_auto_brightness_policy_and_telemetry():
     tel = normalize_telemetry({"screen_brightness": 140, "auto_brightness": True}, connected=True)
     assert tel["auto_brightness"] is True
     assert tel["screen_brightness"] == 140
+
+
+def test_tablet_origin_guard_and_studio_auth_status(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    tab.android_kiosk.agent_token = generate_agent_token()
+    main_store.save(cfg)
+
+    client = TestClient(app)
+
+    # Cross-origin POST to mutating tablet endpoint is blocked
+    r_evil = client.post(
+        f"/api/tablet/{tab.id}/rotate-token",
+        headers={"Origin": "https://evil.example"},
+    )
+    assert r_evil.status_code == 403
+
+    # Sec-Fetch-Site: cross-site is also blocked
+    r_sfs = client.post(
+        f"/api/tablet/{tab.id}/rotate-token",
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert r_sfs.status_code == 403
+
+    # Same-origin via X-Forwarded-Host (HA Ingress / Caddy) succeeds
+    r_ok = client.post(
+        f"/api/tablet/{tab.id}/rotate-token",
+        headers={
+            "Origin": "https://apps.home.lan",
+            "X-Forwarded-Host": "apps.home.lan",
+        },
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["agent_token"]
+
+    # Status reports studio_auth_enabled=False when STUDIO_PASSWORD is unset
+    st_open = client.get(f"/api/tablet/{tab.id}/status")
+    assert st_open.status_code == 200
+    assert st_open.json()["studio_auth_enabled"] is False
+    assert "adb shell appops set" in st_open.json()["adb_project_media_cmd"]
+
+    # When STUDIO_PASSWORD is set, status requires Basic Auth and reports studio_auth_enabled=True
+    monkeypatch.setenv("STUDIO_PASSWORD", "supersecret")
+    assert client.get(f"/api/tablet/{tab.id}/status").status_code == 401
+    b64 = base64.b64encode(b"admin:supersecret").decode("ascii")
+    st_auth = client.get(
+        f"/api/tablet/{tab.id}/status",
+        headers={"Authorization": f"Basic {b64}"},
+    )
+    assert st_auth.status_code == 200
+    assert st_auth.json()["studio_auth_enabled"] is True
+
+
+def test_opt_in_tls_cert_pinning_in_qr_payloads(monkeypatch):
+    from app.tablet_hub import build_enrollment_qr_payload
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    tab.android_kiosk.agent_token = generate_agent_token()
+
+    monkeypatch.delenv("CLERE_TLS_CERT_SHA256", raising=False)
+    assert "cert_sha256" not in build_pairing_qr_payload("https://apps.home.lan", tab)
+    assert "cert_sha256" not in build_enrollment_qr_payload("https://apps.home.lan", "tok123")
+
+    pin = "AB:CD:" + "01" * 30
+    expected = "abcd" + "01" * 30
+    monkeypatch.setenv("CLERE_TLS_CERT_SHA256", pin)
+
+    pair = build_pairing_qr_payload("https://apps.home.lan", tab)
+    enroll = build_enrollment_qr_payload("https://apps.home.lan", "tok123")
+    zt = build_zero_touch_qr_payload("https://apps.home.lan", tab, apk_info={})
+    assert pair["cert_sha256"] == expected
+    assert enroll["cert_sha256"] == expected
+    assert zt["android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE"]["cert_sha256"] == expected
+
+
+def test_remote_control_ws_relay_and_guaranteed_stop(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    tab.android_kiosk.agent_token = generate_agent_token()
+    main_store.save(cfg)
+
+    # Telemetry reports accessibility_enabled + remote_control capability
+    tel = normalize_telemetry({"accessibility_enabled": True, "stream_active": True}, connected=True)
+    assert tel["accessibility_enabled"] is True
+    assert tel["stream_active"] is True
+    assert "remote_control" in tel["capabilities"]
+
+    with TestClient(app) as client:
+        # Cross-origin remote-ws is rejected
+        with pytest.raises(Exception):
+            with client.websocket_connect(
+                f"/api/tablet/{tab.id}/remote-ws",
+                headers={"Origin": "https://evil.example"},
+            ):
+                pass
+
+        # Full end-to-end relay test: tablet WS <-> remote viewer WS
+        received_rpcs = []
+        with client.websocket_connect(
+            f"/api/tablet/ws?device={tab.id}",
+            headers={"Authorization": f"Bearer {tab.android_kiosk.agent_token}"},
+        ) as tab_ws:
+            assert tab_ws.receive_json()["type"] == "welcome"
+            tab_ws.send_json({
+                "type": "hello",
+                "protocol_version": 1,
+                "capabilities": ["screen_stream", "remote_control"],
+                "telemetry": {"accessibility_enabled": True},
+            })
+
+            import threading
+
+            def tablet_rpc_responder():
+                # Respond to stream.start, tap, key, and stream.stop
+                for _ in range(4):
+                    msg = tab_ws.receive_json()
+                    if msg.get("type") == "rpc":
+                        received_rpcs.append((msg["cmd"], msg.get("params")))
+                        tab_ws.send_json({"type": "rpc_result", "id": msg["id"], "ok": True, "result": {"ok": True}})
+                        if msg["cmd"] == "stream.start":
+                            tab_ws.send_bytes(b"\xff\xd8\xff\xe0FAKEJPEG")
+                        if msg["cmd"] == "stream.stop":
+                            break
+
+            t = threading.Thread(target=tablet_rpc_responder, daemon=True)
+            t.start()
+
+            with client.websocket_connect(f"/api/tablet/{tab.id}/remote-ws") as viewer_ws:
+                ready = viewer_ws.receive_json()
+                assert ready["type"] == "remote_ready"
+                assert ready["accessibility_enabled"] is True
+
+                started = viewer_ws.receive_json()
+                assert started["type"] == "stream_started"
+
+                frame = viewer_ws.receive_bytes()
+                assert frame == b"\xff\xd8\xff\xe0FAKEJPEG"
+
+                viewer_ws.send_json({"type": "tap", "x_norm": 0.5, "y_norm": 0.25})
+                viewer_ws.send_json({"type": "key", "key": "home"})
+                viewer_ws.send_json({"type": "ping", "ts": 123})
+                pong = viewer_ws.receive_json()
+                assert pong["type"] == "pong"
+
+            t.join(timeout=5.0)
+
+    cmds = [c for c, _ in received_rpcs]
+    assert cmds[0] == "stream.start"
+    assert "input.tap" in cmds
+    assert "input.key" in cmds
+    assert cmds[-1] == "stream.stop"

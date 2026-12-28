@@ -19,9 +19,11 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -30,6 +32,7 @@ class ClereAgentService : Service() {
     private lateinit var controller: DeviceController
     private lateinit var commands: CommandRegistry
     private var motionDetector: MotionDetector? = null
+    private var screenStreamManager: ScreenStreamManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private var httpClient: OkHttpClient? = null
@@ -80,6 +83,7 @@ class ClereAgentService : Service() {
         controller = DeviceController(this)
         commands = CommandRegistry(prefs, controller)
         motionDetector = MotionDetector(this) { score -> handleMotionDetected(score) }
+        screenStreamManager = ScreenStreamManager(this)
         startForegroundNotification()
         registerEventReceivers()
         mainHandler.postDelayed(telemetryRunnable, 5_000L)
@@ -98,6 +102,7 @@ class ClereAgentService : Service() {
     override fun onDestroy() {
         isStopped = true
         instance = null
+        stopScreenStream()
         motionDetector?.stop()
         mainHandler.removeCallbacksAndMessages(null)
         try {
@@ -112,7 +117,7 @@ class ClereAgentService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun startForegroundNotification() {
+    private fun startForegroundNotification(includeMediaProjection: Boolean = false) {
         val channelId = "clere_kiosk_agent"
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
@@ -125,7 +130,10 @@ class ClereAgentService : Service() {
         nm.createNotificationChannel(ch)
         val notif = Notification.Builder(this, channelId)
             .setContentTitle("Clere Kiosk")
-            .setContentText("Connected to dashboard server")
+            .setContentText(
+                if (includeMediaProjection) "Remote screen session active"
+                else "Connected to dashboard server"
+            )
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setOngoing(true)
             .build()
@@ -134,16 +142,91 @@ class ClereAgentService : Service() {
                 this,
                 android.Manifest.permission.CAMERA
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            val fgsType = if (hasCam) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            if (hasCam) {
+                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            }
+            if (includeMediaProjection) {
+                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             }
             startForeground(NOTIF_ID, notif, fgsType)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            if (includeMediaProjection) {
+                fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            }
+            startForeground(NOTIF_ID, notif, fgsType)
         } else {
             startForeground(NOTIF_ID, notif)
+        }
+    }
+
+    fun isStreaming(): Boolean = screenStreamManager?.isStreaming == true
+
+    fun startScreenStream(fps: Int = 12, maxWidth: Int = 960, quality: Int = 70): Pair<Int, Int> {
+        val mgr = screenStreamManager ?: throw IllegalStateException("ScreenStreamManager unavailable")
+        val act = KioskActivity.currentInstance
+            ?: throw IllegalStateException("KioskActivity must be active to start screen capture")
+
+        val latch = CountDownLatch(1)
+        var resCode = android.app.Activity.RESULT_CANCELED
+        var resData: Intent? = null
+        act.requestMediaProjection { code, data ->
+            resCode = code
+            resData = data
+            latch.countDown()
+        }
+        if (!latch.await(15, TimeUnit.SECONDS)) {
+            throw IllegalStateException("Timed out waiting for MediaProjection permission on tablet")
+        }
+        val intentData = resData
+        if (resCode != android.app.Activity.RESULT_OK || intentData == null) {
+            throw IllegalStateException(
+                "Screen capture permission denied on tablet (run ADB PROJECT_MEDIA allow for zero-prompt sessions)"
+            )
+        }
+
+        // Android 14+ requires foreground service type MEDIA_PROJECTION before getMediaProjection()
+        startForegroundNotification(includeMediaProjection = true)
+        KioskActivity.currentInstance?.setRemoteSessionActive(true)
+        return try {
+            mgr.start(
+                resultCode = resCode,
+                resultData = intentData,
+                fps = fps,
+                maxWidth = maxWidth,
+                quality = quality,
+                onFrame = { jpegBytes ->
+                    val ws = webSocket
+                    if (ws == null) {
+                        stopScreenStream()
+                    } else if (ws.queueSize() < 256 * 1024L) {
+                        ws.send(ByteString.of(*jpegBytes))
+                    }
+                },
+                onStopped = {
+                    KioskActivity.currentInstance?.setRemoteSessionActive(false)
+                    if (!isStopped) {
+                        startForegroundNotification(includeMediaProjection = false)
+                        worker.execute { sendTelemetry() }
+                    }
+                }
+            )
+        } catch (exc: Exception) {
+            KioskActivity.currentInstance?.setRemoteSessionActive(false)
+            startForegroundNotification(includeMediaProjection = false)
+            throw exc
+        }
+    }
+
+    fun stopScreenStream() {
+        screenStreamManager?.stop()
+        KioskActivity.currentInstance?.setRemoteSessionActive(false)
+        if (!isStopped) {
+            try {
+                startForegroundNotification(includeMediaProjection = false)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -158,6 +241,7 @@ class ClereAgentService : Service() {
     }
 
     fun reconnectNow() {
+        stopScreenStream()
         webSocket?.close(1000, "Reconnecting")
         webSocket = null
         reconnectDelayMs = 1500L
@@ -201,12 +285,14 @@ class ClereAgentService : Service() {
             }
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                stopScreenStream()
                 if (webSocket === ws) webSocket = null
                 scheduleReconnect()
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
                 Log.w(TAG, "WebSocket failure: ${t.message}")
+                stopScreenStream()
                 if (webSocket === ws) webSocket = null
                 scheduleReconnect()
             }

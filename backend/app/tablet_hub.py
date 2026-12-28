@@ -63,10 +63,31 @@ KNOWN_COMMANDS = frozenset({
     "system.ota",
     "system.wipe",
     "policy.sync",
+    "input.tap",
+    "input.swipe",
+    "input.key",
+    "input.text",
+    "stream.start",
+    "stream.stop",
 })
 
 ANDROID_PACKAGE_NAME = "com.clere.kiosk"
 ANDROID_ADMIN_RECEIVER = f"{ANDROID_PACKAGE_NAME}/.ClereDeviceAdminReceiver"
+ANDROID_ACCESSIBILITY_SERVICE = f"{ANDROID_PACKAGE_NAME}/{ANDROID_PACKAGE_NAME}.ClereAccessibilityService"
+ADB_ACCESSIBILITY_CMD = (
+    f"adb shell settings put secure enabled_accessibility_services {ANDROID_ACCESSIBILITY_SERVICE}"
+    " && adb shell settings put secure accessibility_enabled 1"
+)
+ADB_PROJECT_MEDIA_CMD = f"adb shell appops set {ANDROID_PACKAGE_NAME} PROJECT_MEDIA allow"
+
+
+def get_server_cert_sha256() -> str:
+    """Return optional opt-in LAN TLS SHA-256 pin from CLERE_TLS_CERT_SHA256 (empty if unset)."""
+    raw = os.environ.get("CLERE_TLS_CERT_SHA256", "").strip()
+    if not raw:
+        return ""
+    cleaned = "".join(ch for ch in raw.lower() if ch in "0123456789abcdef")
+    return cleaned if len(cleaned) == 64 else ""
 
 EventCallback = Callable[[str, str, Dict[str, Any]], Awaitable[None]]
 
@@ -179,6 +200,7 @@ def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Op
     temp_f = int(round(temp_c * 9.0 / 5.0 + 32.0)) if temp_c is not None else None
 
     is_do = bool(raw.get("is_device_owner", m.get("is_device_owner", False)))
+    a11y_enabled = bool(raw.get("accessibility_enabled", False))
     caps = list(raw.get("capabilities") or m.get("capabilities") or [])
     do_caps = ("device_owner", "lock_task", "home_launcher", "hard_screen_off", "reboot", "ota_install", "wipe")
     if is_do:
@@ -187,6 +209,10 @@ def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Op
                 caps.append(c)
     else:
         caps = [c for c in caps if c not in do_caps]
+    if a11y_enabled and "remote_control" not in caps:
+        caps.append("remote_control")
+    elif not a11y_enabled and "accessibility_enabled" in raw:
+        caps = [c for c in caps if c != "remote_control"]
 
     return {
         "reachable": connected,
@@ -194,6 +220,8 @@ def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Op
         "protocol_version": m.get("protocol_version", PROTOCOL_VERSION),
         "capabilities": caps,
         "is_device_owner": is_do,
+        "accessibility_enabled": a11y_enabled,
+        "stream_active": bool(raw.get("stream_active", False)),
         "lock_task_active": bool(raw.get("lock_task_active", False)),
         "device_model": str(m.get("device_model") or raw.get("device_model") or ""),
         "android_version": str(m.get("android_version") or raw.get("android_version") or ""),
@@ -240,6 +268,8 @@ class AndroidAgentHub:
         self._apps: Dict[str, List[Dict[str, str]]] = {}
         self._events: Dict[str, Deque[Dict[str, Any]]] = {}
         self._event_listeners: List[EventCallback] = []
+        self._remote_viewers: Dict[str, Any] = {}
+        self._remote_sending: set[str] = set()
         self._lock = asyncio.Lock()
 
     def on_event(self, callback: EventCallback) -> None:
@@ -265,6 +295,7 @@ class AndroidAgentHub:
             return sess
 
     async def unregister(self, device_id: str, session: TabletSession) -> None:
+        viewer_to_close = None
         async with self._lock:
             cur = self._sessions.get(device_id)
             if cur is session:
@@ -275,6 +306,56 @@ class AndroidAgentHub:
                 session.pending_rpcs.clear()
                 if device_id in self._telemetry:
                     self._telemetry[device_id]["reachable"] = False
+                    self._telemetry[device_id]["stream_active"] = False
+                viewer_to_close = self._remote_viewers.pop(device_id, None)
+                self._remote_sending.discard(device_id)
+        if viewer_to_close is not None:
+            try:
+                await viewer_to_close.close(code=1011, reason="Tablet disconnected")
+            except Exception:
+                pass
+
+    async def attach_remote_viewer(self, device_id: str, viewer_ws: Any) -> None:
+        """Attach a single active Studio remote viewer for a tablet, superseding any stale one."""
+        old_viewer = None
+        async with self._lock:
+            old_viewer = self._remote_viewers.get(device_id)
+            self._remote_viewers[device_id] = viewer_ws
+            self._remote_sending.discard(device_id)
+        if old_viewer is not None and old_viewer is not viewer_ws:
+            try:
+                await old_viewer.close(code=4409, reason="Superseded by new remote viewer")
+            except Exception:
+                pass
+
+    async def detach_remote_viewer(self, device_id: str, viewer_ws: Any) -> bool:
+        """Detach viewer if still active. Returns True if this viewer was the active one."""
+        async with self._lock:
+            if self._remote_viewers.get(device_id) is viewer_ws:
+                del self._remote_viewers[device_id]
+                self._remote_sending.discard(device_id)
+                if device_id in self._telemetry:
+                    self._telemetry[device_id]["stream_active"] = False
+                return True
+            return False
+
+    def has_remote_viewer(self, device_id: str) -> bool:
+        return device_id in self._remote_viewers
+
+    async def handle_stream_frame(self, device_id: str, frame_bytes: bytes) -> None:
+        """Relay binary video/JPEG frame from tablet to the active Studio viewer, dropping if congested."""
+        if not frame_bytes:
+            return
+        viewer = self._remote_viewers.get(device_id)
+        if viewer is None or device_id in self._remote_sending:
+            return
+        self._remote_sending.add(device_id)
+        try:
+            await viewer.send_bytes(frame_bytes)
+        except Exception:
+            await self.detach_remote_viewer(device_id, viewer)
+        finally:
+            self._remote_sending.discard(device_id)
 
     async def handle_message(self, session: TabletSession, msg: Dict[str, Any]) -> None:
         session.last_seen = time.monotonic()
@@ -530,13 +611,22 @@ def slugify_device_id(raw_name: str, existing_ids: set[str]) -> str:
     return f"{base}-{i}"
 
 
-def build_enrollment_qr_payload(server_url: str, enroll_token: str) -> Dict[str, Any]:
-    return {
+def build_enrollment_qr_payload(
+    server_url: str,
+    enroll_token: str,
+    *,
+    cert_sha256: Optional[str] = None,
+) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {
         "clere_enroll": 1,
         "protocol_version": PROTOCOL_VERSION,
         "server_url": server_url.rstrip("/"),
         "enroll_token": enroll_token,
     }
+    pin = get_server_cert_sha256() if cert_sha256 is None else cert_sha256.strip().lower()
+    if pin:
+        payload["cert_sha256"] = pin
+    return payload
 
 
 # --- APK Storage & Provisioning QR Helpers ---
@@ -597,10 +687,15 @@ def render_qr_svg(payload: str, *, scale: int = 4) -> str:
     return buf.getvalue().decode("utf-8")
 
 
-def build_pairing_qr_payload(server_url: str, device: DeviceProfile) -> Dict[str, Any]:
+def build_pairing_qr_payload(
+    server_url: str,
+    device: DeviceProfile,
+    *,
+    cert_sha256: Optional[str] = None,
+) -> Dict[str, Any]:
     base = server_url.rstrip("/")
     kiosk_path = f"/{device.url_slug}/" if device.url_slug else f"/kiosk/?device={device.id}"
-    return {
+    payload: Dict[str, Any] = {
         "clere_pair": 1,
         "protocol_version": PROTOCOL_VERSION,
         "server_url": base,
@@ -609,6 +704,10 @@ def build_pairing_qr_payload(server_url: str, device: DeviceProfile) -> Dict[str
         "token": device.android_kiosk.agent_token,
         "kiosk_url": f"{base}{kiosk_path}",
     }
+    pin = get_server_cert_sha256() if cert_sha256 is None else cert_sha256.strip().lower()
+    if pin:
+        payload["cert_sha256"] = pin
+    return payload
 
 
 def build_zero_touch_qr_payload(
@@ -619,21 +718,26 @@ def build_zero_touch_qr_payload(
     wifi_ssid: str = "",
     wifi_password: str = "",
     wifi_security: str = "WPA",
+    cert_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build standard Android Device Owner Zero-Touch Provisioning QR JSON."""
     base = server_url.rstrip("/")
     kiosk_path = f"/{device.url_slug}/" if device.url_slug else f"/kiosk/?device={device.id}"
+    extras: Dict[str, Any] = {
+        "server_url": base,
+        "device_id": device.id,
+        "token": device.android_kiosk.agent_token,
+        "kiosk_url": f"{base}{kiosk_path}",
+    }
+    pin = get_server_cert_sha256() if cert_sha256 is None else cert_sha256.strip().lower()
+    if pin:
+        extras["cert_sha256"] = pin
     payload: Dict[str, Any] = {
         "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": ANDROID_ADMIN_RECEIVER,
         "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": f"{base}/api/tablet/apk",
         "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": True,
         "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": True,
-        "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": {
-            "server_url": base,
-            "device_id": device.id,
-            "token": device.android_kiosk.agent_token,
-            "kiosk_url": f"{base}{kiosk_path}",
-        },
+        "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": extras,
     }
     sig = str(apk_info.get("cert_signature_checksum") or "").strip()
     if sig:

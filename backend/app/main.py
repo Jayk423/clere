@@ -83,11 +83,14 @@ from .renderer import shutdown_warm_chromium, sync_meta_from_config
 from .schemas import AndroidKioskConfig, DashboardConfig, DeviceProfile, RenderStatus
 from .scheduler import RenderScheduler, effective_frontlight
 from .tablet_hub import (
+    ADB_ACCESSIBILITY_CMD,
+    ADB_PROJECT_MEDIA_CMD,
     ANDROID_ADMIN_RECEIVER,
     build_enrollment_qr_payload,
     build_pairing_qr_payload,
     build_tablet_policy,
     build_zero_touch_qr_payload,
+    get_server_cert_sha256,
     enrollment_tokens,
     generate_agent_token,
     get_apk_info,
@@ -172,6 +175,79 @@ async def strip_dashboards_prefix(request: Request, call_next):
     return await call_next(request)
 
 
+def _check_studio_basic_auth(headers: Any) -> bool:
+    """Verify optional STUDIO_PASSWORD Basic Auth header (returns True when auth is disabled)."""
+    studio_pw = os.environ.get("STUDIO_PASSWORD", "").strip()
+    if not studio_pw:
+        return True
+    auth = headers.get("authorization", "")
+    if auth.lower().startswith("basic "):
+        try:
+            decoded = base64.b64decode(auth.split(" ", 1)[1]).decode("utf-8")
+            _, _, pw = decoded.partition(":")
+            return secrets.compare_digest(pw, studio_pw)
+        except Exception:
+            return False
+    return False
+
+
+def _is_same_origin_request(headers: Any) -> bool:
+    """Validate browser Origin/Referer/Sec-Fetch-Site against Host or X-Forwarded-Host."""
+    from urllib.parse import urlparse
+
+    sec_fetch_site = (headers.get("sec-fetch-site") or "").strip().lower()
+    if sec_fetch_site == "cross-site":
+        return False
+
+    origin = (headers.get("origin") or "").strip()
+    referer = (headers.get("referer") or "").strip()
+    candidate = origin if (origin and origin.lower() != "null") else referer
+    if origin.lower() == "null":
+        return False
+    if not candidate:
+        return True
+
+    parsed = urlparse(candidate)
+    cand_host = (parsed.netloc or "").strip().lower()
+    if not cand_host:
+        return False
+
+    xf_host = (headers.get("x-forwarded-host") or "").split(",")[0].strip().lower()
+    req_host = (headers.get("host") or "").strip().lower()
+    allowed_hosts = {h for h in (xf_host, req_host) if h}
+    if not allowed_hosts:
+        return True
+    if cand_host in allowed_hosts:
+        return True
+    # Also allow default-port normalization (e.g. host.lan vs host.lan:443 / :80)
+    cand_bare = cand_host.split(":")[0]
+    for h in allowed_hosts:
+        if h.split(":")[0] == cand_bare and (
+            cand_host.endswith(":443") or cand_host.endswith(":80") or ":" not in cand_host
+        ) and (
+            h.endswith(":443") or h.endswith(":80") or ":" not in h
+        ):
+            return True
+    return False
+
+
+@app.middleware("http")
+async def tablet_origin_guard(request: Request, call_next):
+    """Block cross-origin browser CSRF/DNS-rebinding mutations on /api/tablet/*."""
+    path = request.url.path
+    if (
+        path.startswith("/api/tablet/")
+        and request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and path != "/api/tablet/enroll"
+    ):
+        if not _is_same_origin_request(request.headers):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Cross-origin request blocked on tablet control endpoint."},
+            )
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def optional_studio_auth(request: Request, call_next):
     """Optional Basic Auth gate when STUDIO_PASSWORD is set (disabled by default)."""
@@ -197,16 +273,7 @@ async def optional_studio_auth(request: Request, call_next):
         and (path.endswith("/meta.json") or path.endswith("/render.png"))
     ):
         return await call_next(request)
-    auth = request.headers.get("authorization", "")
-    authorized = False
-    if auth.lower().startswith("basic "):
-        try:
-            decoded = base64.b64decode(auth.split(" ", 1)[1]).decode("utf-8")
-            _, _, pw = decoded.partition(":")
-            authorized = secrets.compare_digest(pw, studio_pw)
-        except Exception:
-            authorized = False
-    if not authorized:
+    if not _check_studio_basic_auth(request.headers):
         return Response(
             content="Authentication required",
             status_code=401,
@@ -2072,9 +2139,22 @@ async def tablet_agent_ws(
             "policy": build_tablet_policy(dev, config),
         })
         while True:
-            msg = await websocket.receive_json()
-            if isinstance(msg, dict):
-                await tablet_hub.handle_message(session, msg)
+            raw_ev = await websocket.receive()
+            if raw_ev.get("type") == "websocket.disconnect":
+                break
+            raw_bytes = raw_ev.get("bytes")
+            if raw_bytes is not None:
+                await tablet_hub.handle_stream_frame(dev.id, raw_bytes)
+                continue
+            raw_text = raw_ev.get("text")
+            if raw_text:
+                import json as _json
+                try:
+                    msg = _json.loads(raw_text)
+                except Exception:
+                    continue
+                if isinstance(msg, dict):
+                    await tablet_hub.handle_message(session, msg)
     except WebSocketDisconnect:
         pass
     except Exception as exc:
@@ -2082,6 +2162,101 @@ async def tablet_agent_ws(
         _logging.getLogger("clere.tablet_hub").warning("Tablet WS error for %s: %s", dev.id, exc)
     finally:
         await tablet_hub.unregister(dev.id, session)
+
+
+@app.websocket("/api/tablet/{device_id}/remote-ws")
+async def tablet_remote_control_ws(
+    websocket: WebSocket,
+    device_id: str,
+    fps: int = Query(default=12, ge=2, le=24),
+    max_width: int = Query(default=960, ge=360, le=1600),
+    quality: int = Query(default=70, ge=30, le=95),
+):
+    """Studio-to-Tablet live screen stream & interactive remote control WebSocket relay."""
+    if not _check_studio_basic_auth(websocket.headers):
+        await websocket.close(code=4401, reason="Authentication required")
+        return
+    if not _is_same_origin_request(websocket.headers):
+        await websocket.close(code=4403, reason="Cross-origin WebSocket blocked")
+        return
+
+    config = store.load()
+    dev = next((d for d in config.devices if d.id == device_id and d.kind == "tablet"), None)
+    if dev is None:
+        await websocket.close(code=4404, reason="Tablet device not found")
+        return
+    if not tablet_hub.is_connected(dev.id):
+        await websocket.close(code=4409, reason="Tablet is not connected")
+        return
+
+    await websocket.accept()
+    await tablet_hub.attach_remote_viewer(dev.id, websocket)
+    stream_started = False
+    try:
+        st = tablet_hub.get_status(dev.id)
+        await websocket.send_json({
+            "type": "remote_ready",
+            "device_id": dev.id,
+            "accessibility_enabled": bool(st.get("accessibility_enabled", False)),
+            "adb_accessibility_cmd": ADB_ACCESSIBILITY_CMD,
+            "adb_project_media_cmd": ADB_PROJECT_MEDIA_CMD,
+        })
+        try:
+            start_res = await tablet_hub.run_action(
+                dev.id,
+                "stream.start",
+                {"fps": fps, "max_width": max_width, "quality": quality},
+                timeout=15.0,
+            )
+            stream_started = True
+            await websocket.send_json({"type": "stream_started", "result": start_res.get("result") or {}})
+        except Exception as exc:
+            await websocket.send_json({"type": "stream_error", "error": str(exc)})
+            await websocket.close(code=1011, reason=str(exc)[:120])
+            return
+
+        while True:
+            msg = await websocket.receive_json()
+            if not isinstance(msg, dict):
+                continue
+            mtype = str(msg.get("type") or "").strip().lower()
+            cmd_map = {
+                "tap": ("input.tap", {"x_norm": msg.get("x_norm"), "y_norm": msg.get("y_norm")}),
+                "swipe": (
+                    "input.swipe",
+                    {
+                        "x1": msg.get("x1"),
+                        "y1": msg.get("y1"),
+                        "x2": msg.get("x2"),
+                        "y2": msg.get("y2"),
+                        "duration_ms": msg.get("duration_ms", 220),
+                    },
+                ),
+                "key": ("input.key", {"key": str(msg.get("key") or "").strip().lower()}),
+                "text": ("input.text", {"text": str(msg.get("text") or "")}),
+            }
+            if mtype == "ping":
+                await websocket.send_json({"type": "pong", "ts": msg.get("ts")})
+                continue
+            if mtype not in cmd_map:
+                continue
+            cmd, params = cmd_map[mtype]
+            try:
+                await tablet_hub.run_action(dev.id, cmd, params, timeout=5.0)
+            except Exception as exc:
+                await websocket.send_json({"type": "input_error", "cmd": cmd, "error": str(exc)})
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        import logging as _logging
+        _logging.getLogger("clere.tablet_hub").warning("Remote viewer WS error for %s: %s", dev.id, exc)
+    finally:
+        was_active = await tablet_hub.detach_remote_viewer(dev.id, websocket)
+        if (was_active or stream_started) and tablet_hub.is_connected(dev.id) and not tablet_hub.has_remote_viewer(dev.id):
+            try:
+                await tablet_hub.run_action(dev.id, "stream.stop", {}, timeout=5.0)
+            except Exception:
+                pass
 
 
 @app.get("/api/tablet/{device_id}/status")
@@ -2092,6 +2267,10 @@ async def tablet_status(device_id: str):
     st["enabled"] = bool(dev.android_kiosk.enabled)
     st["has_token"] = bool(dev.android_kiosk.agent_token.strip())
     st["apk"] = get_apk_info()
+    st["studio_auth_enabled"] = bool(os.environ.get("STUDIO_PASSWORD", "").strip())
+    st["tls_pin_configured"] = bool(get_server_cert_sha256())
+    st["adb_accessibility_cmd"] = ADB_ACCESSIBILITY_CMD
+    st["adb_project_media_cmd"] = ADB_PROJECT_MEDIA_CMD
     return st
 
 
@@ -2191,6 +2370,8 @@ async def tablet_provisioning(
         "server_url": base_url,
         "apk": apk_info,
         "adb_device_owner_cmd": f"adb shell dpm set-device-owner {ANDROID_ADMIN_RECEIVER}",
+        "adb_accessibility_cmd": ADB_ACCESSIBILITY_CMD,
+        "adb_project_media_cmd": ADB_PROJECT_MEDIA_CMD,
         "pairing": {
             "payload": pair_payload,
             "qr_svg": render_qr_svg(pair_json, scale=4),

@@ -7659,6 +7659,16 @@
             ? "Device Owner MDM"
             : "Standard Mode";
       }
+      const authBadge = $("#ak-auth-badge");
+      if (authBadge) {
+        const authOn = Boolean(st.studio_auth_enabled);
+        authBadge.textContent = authOn ? "Studio Auth: Protected" : "Studio Auth: LAN Open";
+        authBadge.title = authOn
+          ? "STUDIO_PASSWORD Basic Auth is enabled on this server."
+          : "STUDIO_PASSWORD is not set (optional — set in /etc/clere/clere.env to require Basic Auth). Same-origin CSRF protection is active.";
+        authBadge.classList.toggle("is-protected", authOn);
+        authBadge.classList.toggle("is-open", !authOn);
+      }
       // Collapse Pairing section automatically once paired & online (unless user opened QR panel)
       const pairDetails = $("#ak-sec-pairing");
       if (pairDetails && !pairDetails._userToggled) {
@@ -7720,7 +7730,7 @@
           ? "Device Owner active — Clere & checked apps are pinned."
           : "Saved for later; activates once Device Owner MDM is enabled via USB or Zero-Touch QR.";
       }
-      document.querySelectorAll('[data-dev-pane="android"] [data-ak-act], [data-dev-pane="android"] #btn-ak-shot, [data-dev-pane="android"] #btn-ak-set-br, [data-dev-pane="android"] #btn-ak-wipe').forEach((btn) => {
+      document.querySelectorAll('[data-dev-pane="android"] [data-ak-act], [data-dev-pane="android"] #btn-ak-shot, [data-dev-pane="android"] #btn-ak-remote, [data-dev-pane="android"] #btn-ak-set-br, [data-dev-pane="android"] #btn-ak-wipe').forEach((btn) => {
         const reqCap = btn.getAttribute("data-ak-cap");
         btn.disabled = !online || (reqCap && !caps.has(reqCap));
       });
@@ -8029,6 +8039,255 @@
         if (!wrap || !img) return;
         wrap.classList.remove("hidden");
         img.src = `./api/tablet/${encodeURIComponent(dev.id)}/screenshot?t=${Date.now()}`;
+      });
+    }
+
+    // Live Remote Control modal (WebSocket binary stream + interactive touch/keys/text)
+    let remoteWs = null;
+    let remotePingTimer = null;
+    let remoteFpsTimer = null;
+    let remoteFramesInWindow = 0;
+    let remoteLatencyMs = null;
+    let remoteBusyDecode = false;
+    let remoteA11yEnabled = false;
+
+    function closeRemoteSession() {
+      if (remotePingTimer) { clearInterval(remotePingTimer); remotePingTimer = null; }
+      if (remoteFpsTimer) { clearInterval(remoteFpsTimer); remoteFpsTimer = null; }
+      if (remoteWs) {
+        try { remoteWs.close(1000, "Closed by user"); } catch {}
+        remoteWs = null;
+      }
+      remoteFramesInWindow = 0;
+      remoteLatencyMs = null;
+      remoteBusyDecode = false;
+    }
+
+    function updateRemoteA11yBadge(enabled) {
+      remoteA11yEnabled = Boolean(enabled);
+      const badge = $("#ak-remote-a11y-badge");
+      if (badge) {
+        badge.textContent = remoteA11yEnabled
+          ? "Accessibility: Enabled (Interactive)"
+          : "Accessibility: Not enabled (View-Only)";
+        badge.classList.toggle("ok", remoteA11yEnabled);
+        badge.classList.toggle("warn", !remoteA11yEnabled);
+      }
+      if (!remoteA11yEnabled) {
+        $("#ak-remote-setup-box")?.classList.remove("hidden");
+        $("#btn-ak-remote-setup")?.setAttribute("aria-expanded", "true");
+      }
+    }
+
+    function openRemoteControlModal() {
+      const dev = modalDeviceProfile();
+      const dlg = $("#ak-remote-dialog");
+      const canvas = $("#ak-remote-canvas");
+      if (!dev || !dlg || !canvas) return;
+
+      closeRemoteSession();
+      if ($("#ak-remote-title")) $("#ak-remote-title").textContent = `Remote Control · ${dev.name}`;
+      if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Connecting…";
+      if ($("#ak-remote-stats")) $("#ak-remote-stats").textContent = "— fps";
+      if ($("#ak-remote-overlay-text")) $("#ak-remote-overlay-text").textContent = "Starting live screen stream…";
+      $("#ak-remote-overlay")?.classList.remove("hidden");
+      $("#ak-remote-dot")?.classList.remove("online");
+      $("#ak-remote-setup-box")?.classList.add("hidden");
+      $("#btn-ak-remote-setup")?.setAttribute("aria-expanded", "false");
+
+      if (!dlg.open) dlg.showModal();
+
+      const httpBase = new URL(".", window.location.href);
+      const wsProto = httpBase.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${wsProto}//${httpBase.host}${httpBase.pathname.replace(/\/+$/, "")}/api/tablet/${encodeURIComponent(dev.id)}/remote-ws?fps=12&max_width=960&quality=70`;
+      const ws = new WebSocket(wsUrl);
+      ws.binaryType = "blob";
+      remoteWs = ws;
+
+      const ctx = canvas.getContext("2d");
+
+      ws.addEventListener("open", () => {
+        if (remoteWs !== ws) return;
+        $("#ak-remote-dot")?.classList.add("online");
+        if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Connected · starting capture…";
+        remotePingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping", ts: Date.now() }));
+          }
+        }, 3000);
+        remoteFpsTimer = setInterval(() => {
+          const fps = remoteFramesInWindow;
+          remoteFramesInWindow = 0;
+          const latStr = remoteLatencyMs != null ? ` · ${remoteLatencyMs} ms` : "";
+          if ($("#ak-remote-stats")) $("#ak-remote-stats").textContent = `${fps} fps${latStr}`;
+        }, 1000);
+      });
+
+      ws.addEventListener("message", async (ev) => {
+        if (remoteWs !== ws) return;
+        if (typeof ev.data === "string") {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === "remote_ready") {
+              updateRemoteA11yBadge(msg.accessibility_enabled);
+              if (msg.adb_accessibility_cmd && $("#ak-remote-adb-a11y")) {
+                $("#ak-remote-adb-a11y").textContent = msg.adb_accessibility_cmd;
+              }
+              if (msg.adb_project_media_cmd && $("#ak-remote-adb-media")) {
+                $("#ak-remote-adb-media").textContent = msg.adb_project_media_cmd;
+              }
+            } else if (msg.type === "stream_started") {
+              if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Live";
+            } else if (msg.type === "stream_error") {
+              if ($("#ak-remote-overlay-text")) $("#ak-remote-overlay-text").textContent = msg.error || "Stream failed to start";
+              $("#ak-remote-overlay")?.classList.remove("hidden");
+              if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Error";
+            } else if (msg.type === "input_error") {
+              showToast(msg.error || "Remote input failed");
+              if (/accessibility/i.test(String(msg.error || ""))) {
+                updateRemoteA11yBadge(false);
+              }
+            } else if (msg.type === "pong" && typeof msg.ts === "number") {
+              remoteLatencyMs = Math.max(0, Date.now() - msg.ts);
+            }
+          } catch {}
+          return;
+        }
+        // Binary JPEG frame
+        remoteFramesInWindow += 1;
+        if (remoteBusyDecode) return;
+        remoteBusyDecode = true;
+        try {
+          const bmp = await createImageBitmap(ev.data);
+          if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+            canvas.width = bmp.width;
+            canvas.height = bmp.height;
+          }
+          ctx.drawImage(bmp, 0, 0);
+          bmp.close();
+          $("#ak-remote-overlay")?.classList.add("hidden");
+          if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Live";
+        } catch {
+        } finally {
+          remoteBusyDecode = false;
+        }
+      });
+
+      ws.addEventListener("close", (ev) => {
+        if (remoteWs !== ws) return;
+        closeRemoteSession();
+        $("#ak-remote-dot")?.classList.remove("online");
+        if ($("#ak-remote-status")) $("#ak-remote-status").textContent = ev.reason || "Disconnected";
+        if (dlg.open && ev.code !== 1000) {
+          if ($("#ak-remote-overlay-text")) $("#ak-remote-overlay-text").textContent = ev.reason || "Remote session ended";
+          $("#ak-remote-overlay")?.classList.remove("hidden");
+        }
+      });
+    }
+
+    const remoteBtn = $("#btn-ak-remote");
+    if (remoteBtn && !remoteBtn._akWired) {
+      remoteBtn._akWired = true;
+      remoteBtn.addEventListener("click", () => openRemoteControlModal());
+    }
+
+    const remoteDlg = $("#ak-remote-dialog");
+    if (remoteDlg && !remoteDlg._akWired) {
+      remoteDlg._akWired = true;
+      remoteDlg.addEventListener("close", () => {
+        closeRemoteSession();
+        remoteDlg.returnValue = "";
+      });
+      $("#btn-ak-remote-close")?.addEventListener("click", () => remoteDlg.close());
+      $("#btn-ak-remote-setup")?.addEventListener("click", () => {
+        const box = $("#ak-remote-setup-box");
+        const btn = $("#btn-ak-remote-setup");
+        if (!box || !btn) return;
+        const hidden = box.classList.toggle("hidden");
+        btn.setAttribute("aria-expanded", String(!hidden));
+      });
+      remoteDlg.querySelectorAll("[data-copy-el]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.getAttribute("data-copy-el");
+          const txt = document.getElementById(targetId)?.textContent?.trim() || "";
+          if (!txt) return;
+          try {
+            await navigator.clipboard.writeText(txt);
+            showToast("ADB command copied");
+          } catch {
+            showToast("Select and copy the command manually");
+          }
+        });
+      });
+
+      // Canvas pointer interaction: click -> tap, drag -> swipe
+      const canvas = $("#ak-remote-canvas");
+      const ripple = $("#ak-remote-ripple");
+      let dragStart = null;
+      const showRipple = (clientX, clientY) => {
+        const stage = $("#ak-remote-stage");
+        if (!ripple || !stage) return;
+        const sr = stage.getBoundingClientRect();
+        ripple.style.left = `${clientX - sr.left}px`;
+        ripple.style.top = `${clientY - sr.top}px`;
+        ripple.classList.remove("hidden");
+        setTimeout(() => ripple.classList.add("hidden"), 220);
+      };
+      const normCoords = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+        return { x, y };
+      };
+      canvas?.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || !remoteWs || remoteWs.readyState !== WebSocket.OPEN) return;
+        canvas.setPointerCapture(ev.pointerId);
+        const { x, y } = normCoords(ev);
+        dragStart = { x, y, clientX: ev.clientX, clientY: ev.clientY, t: Date.now() };
+      });
+      canvas?.addEventListener("pointerup", (ev) => {
+        if (!dragStart || !remoteWs || remoteWs.readyState !== WebSocket.OPEN) {
+          dragStart = null;
+          return;
+        }
+        const end = normCoords(ev);
+        const dx = ev.clientX - dragStart.clientX;
+        const dy = ev.clientY - dragStart.clientY;
+        const dist = Math.hypot(dx, dy);
+        showRipple(ev.clientX, ev.clientY);
+        if (dist < 12) {
+          remoteWs.send(JSON.stringify({ type: "tap", x_norm: end.x, y_norm: end.y }));
+        } else {
+          const dur = Math.max(80, Math.min(1200, Date.now() - dragStart.t));
+          remoteWs.send(JSON.stringify({
+            type: "swipe",
+            x1: dragStart.x,
+            y1: dragStart.y,
+            x2: end.x,
+            y2: end.y,
+            duration_ms: dur,
+          }));
+        }
+        dragStart = null;
+      });
+      canvas?.addEventListener("pointercancel", () => { dragStart = null; });
+
+      // Navigation buttons (Back / Home / Recents)
+      remoteDlg.querySelectorAll("[data-remote-key]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!remoteWs || remoteWs.readyState !== WebSocket.OPEN) return;
+          remoteWs.send(JSON.stringify({ type: "key", key: btn.getAttribute("data-remote-key") }));
+        });
+      });
+
+      // Text input form
+      $("#ak-remote-text-form")?.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const inp = $("#ak-remote-text-input");
+        const val = inp?.value || "";
+        if (!val || !remoteWs || remoteWs.readyState !== WebSocket.OPEN) return;
+        remoteWs.send(JSON.stringify({ type: "text", text: val }));
+        inp.value = "";
       });
     }
     const appsBtn = $("#btn-ak-refresh-apps");

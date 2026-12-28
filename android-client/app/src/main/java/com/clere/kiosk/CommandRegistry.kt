@@ -95,6 +95,52 @@ class CommandRegistry(
             KioskActivity.currentInstance?.loadConfiguredUrlIfChanged()
             JSONObject().put("policy_applied", true)
         }
+        register("input.tap") { params ->
+            val x = params.optDouble("x_norm", -1.0).toFloat()
+            val y = params.optDouble("y_norm", -1.0).toFloat()
+            if (x !in 0f..1f || y !in 0f..1f) {
+                throw IllegalArgumentException("x_norm and y_norm must be between 0.0 and 1.0")
+            }
+            val ok = ClereAccessibilityService.requireInstance().tap(x, y)
+            JSONObject().put("dispatched", ok)
+        }
+        register("input.swipe") { params ->
+            val x1 = params.optDouble("x1", -1.0).toFloat()
+            val y1 = params.optDouble("y1", -1.0).toFloat()
+            val x2 = params.optDouble("x2", -1.0).toFloat()
+            val y2 = params.optDouble("y2", -1.0).toFloat()
+            val dur = params.optLong("duration_ms", 220L)
+            if (x1 !in 0f..1f || y1 !in 0f..1f || x2 !in 0f..1f || y2 !in 0f..1f) {
+                throw IllegalArgumentException("Swipe coordinates must be normalized in 0.0..1.0")
+            }
+            val ok = ClereAccessibilityService.requireInstance().swipe(x1, y1, x2, y2, dur)
+            JSONObject().put("dispatched", ok)
+        }
+        register("input.key") { params ->
+            val key = params.optString("key", "").trim()
+            if (key.isBlank()) throw IllegalArgumentException("Missing 'key' parameter")
+            val ok = ClereAccessibilityService.requireInstance().pressKey(key)
+            JSONObject().put("key", key).put("dispatched", ok)
+        }
+        register("input.text") { params ->
+            val text = params.optString("text", "")
+            if (text.isEmpty()) throw IllegalArgumentException("Missing 'text' parameter")
+            val ok = ClereAccessibilityService.requireInstance().inputText(text)
+            JSONObject().put("dispatched", ok)
+        }
+        register("stream.start") { params ->
+            val svc = ClereAgentService.instance
+                ?: throw IllegalStateException("ClereAgentService is not running")
+            val fps = params.optInt("fps", 12)
+            val maxW = params.optInt("max_width", 960)
+            val quality = params.optInt("quality", 70)
+            val (w, h) = svc.startScreenStream(fps = fps, maxWidth = maxW, quality = quality)
+            JSONObject().put("streaming", true).put("width", w).put("height", h)
+        }
+        register("stream.stop") {
+            ClereAgentService.instance?.stopScreenStream()
+            JSONObject().put("streaming", false)
+        }
     }
 
     fun register(command: String, handler: CommandHandler) {

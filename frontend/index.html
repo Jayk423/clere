@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=75">
+  <link rel="stylesheet" href="./style.css?v=76">
 </head>
 <body>
   <header class="topbar">
@@ -554,7 +554,8 @@
                 <span class="dev-dot" id="ak-dot"></span>
                 <span id="ak-status-text">Not enabled</span>
               </div>
-              <div style="display:flex;gap:6px;align-items:center;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+                <span class="sync-badge ak-auth-badge" id="ak-auth-badge" title="Optional STUDIO_PASSWORD Basic Auth status">LAN Open</span>
                 <span class="sync-badge" id="ak-mode-badge">—</span>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-refresh">Refresh</button>
               </div>
@@ -602,6 +603,7 @@
               <div class="ak-ctrl-group">
                 <span class="ak-ctrl-label">Dashboard</span>
                 <div class="ak-btn-row">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-ak-remote">Remote Control</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-ak-act="browser.reload">Reload</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-ak-act="app.foreground">Bring to Front</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-shot">Screenshot</button>
@@ -1768,6 +1770,67 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=173" defer></script>
+  <!-- Live Tablet Remote Control Modal -->
+  <dialog id="ak-remote-dialog" closedby="closerequest" aria-labelledby="ak-remote-title">
+    <div class="dialog-header ak-remote-header">
+      <div class="ak-remote-title-wrap">
+        <h1 id="ak-remote-title">Remote Control</h1>
+        <span class="dev-dot" id="ak-remote-dot" aria-hidden="true"></span>
+        <span class="muted ak-remote-status" id="ak-remote-status">Connecting…</span>
+      </div>
+      <div class="ak-remote-head-actions">
+        <span class="sync-badge" id="ak-remote-stats">— fps</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-remote-setup" aria-expanded="false">Setup / ADB</button>
+        <button type="button" class="btn-icon" id="btn-ak-remote-close" aria-label="Close Remote Control" autofocus>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="ak-remote-body">
+      <div class="ak-remote-setup hidden" id="ak-remote-setup-box">
+        <div class="ak-remote-setup-row">
+          <span class="ak-remote-perm-badge" id="ak-remote-a11y-badge">Accessibility: Checking…</span>
+          <span class="muted" style="font-size:12px;">One-time ADB commands unlock touch/keys and zero-prompt screen capture.</span>
+        </div>
+        <div class="ak-adb-box" style="margin-top:8px;">
+          <div class="ak-adb-head">
+            <span class="endpoint-label" style="margin:0;">1. Enable Touch &amp; Navigation (Accessibility Service)</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-el="ak-remote-adb-a11y">Copy</button>
+          </div>
+          <code id="ak-remote-adb-a11y">adb shell settings put secure enabled_accessibility_services com.clere.kiosk/com.clere.kiosk.ClereAccessibilityService &amp;&amp; adb shell settings put secure accessibility_enabled 1</code>
+        </div>
+        <div class="ak-adb-box" style="margin-top:8px;">
+          <div class="ak-adb-head">
+            <span class="endpoint-label" style="margin:0;">2. Skip Screen-Capture Prompt (MediaProjection AppOps)</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-el="ak-remote-adb-media">Copy</button>
+          </div>
+          <code id="ak-remote-adb-media">adb shell appops set com.clere.kiosk PROJECT_MEDIA allow</code>
+        </div>
+      </div>
+
+      <div class="ak-remote-stage" id="ak-remote-stage">
+        <canvas id="ak-remote-canvas" width="960" height="600" aria-label="Live tablet screen — click to tap or drag to swipe"></canvas>
+        <div class="ak-remote-ripple hidden" id="ak-remote-ripple" aria-hidden="true"></div>
+        <div class="ak-remote-overlay" id="ak-remote-overlay">
+          <span id="ak-remote-overlay-text">Starting live screen stream…</span>
+        </div>
+      </div>
+
+      <div class="ak-remote-toolbar">
+        <div class="ak-remote-nav-btns">
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="back" title="Android Back">◀ Back</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="home" title="Android Home">● Home</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="recents" title="Android Recents">▢ Recents</button>
+        </div>
+        <form class="ak-remote-text-form" id="ak-remote-text-form">
+          <input type="text" id="ak-remote-text-input" placeholder="Type text into focused field…" autocomplete="off">
+          <button type="submit" class="btn btn-primary btn-sm">Send</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="./app.js?v=174" defer></script>
 </body>
 </html>
