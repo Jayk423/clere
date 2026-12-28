@@ -1,0 +1,361 @@
+package com.clere.kiosk
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.PendingIntent
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.PowerManager
+import android.os.StatFs
+import android.provider.Settings
+import android.util.Log
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+class DeviceController(private val context: Context) {
+    private val appCtx = context.applicationContext
+    private val dpm = appCtx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    private val adminComponent = ClereDeviceAdminReceiver.componentName(appCtx)
+    private val prefs = Prefs(appCtx)
+
+    fun isDeviceOwner(): Boolean = try {
+        dpm.isDeviceOwnerApp(appCtx.packageName)
+    } catch (_: Exception) {
+        false
+    }
+
+    fun isLockTaskActive(): Boolean {
+        val am = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+    }
+
+    /** Advertised to Clere on WebSocket hello so Studio dynamically adapts UI controls. */
+    fun capabilities(): List<String> {
+        val caps = mutableListOf(
+            "brightness",
+            "blackout",
+            "screenshot",
+            "app_launch",
+            "installed_apps",
+            "browser_reload",
+            "policy_sync",
+            "motion_wake",
+        )
+        if (isDeviceOwner()) {
+            caps.addAll(
+                listOf(
+                    "device_owner",
+                    "lock_task",
+                    "home_launcher",
+                    "hard_screen_off",
+                    "reboot",
+                    "ota_install",
+                )
+            )
+        }
+        return caps
+    }
+
+    fun collectTelemetry(currentUrl: String = ""): JSONObject {
+        val battIntent = appCtx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val battPct = if (level >= 0 && scale > 0) (level * 100) / scale else null
+        val plugged = (battIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val tempTenths = battIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+        val tempC = if (tempTenths != null && tempTenths != Int.MIN_VALUE) tempTenths / 10.0 else null
+
+        val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val screenOn = pm.isInteractive
+
+        val brightness = try {
+            Settings.System.getInt(appCtx.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        } catch (_: Exception) {
+            null
+        }
+
+        var ssid = ""
+        var rssi: Int? = null
+        try {
+            @Suppress("DEPRECATION")
+            val wm = appCtx.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            val info = wm.connectionInfo
+            if (info != null) {
+                val rawSsid = info.ssid ?: ""
+                if (rawSsid.isNotBlank() && rawSsid != "<unknown ssid>") {
+                    ssid = rawSsid.trim('"')
+                }
+                if (info.rssi in -120..-1) {
+                    rssi = info.rssi
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        val am = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+
+        val stat = StatFs(Environment.getDataDirectory().path)
+        val freeMb = stat.availableBytes / (1024L * 1024L)
+        val totalMb = stat.totalBytes / (1024L * 1024L)
+
+        return JSONObject().apply {
+            put("is_device_owner", isDeviceOwner())
+            put("lock_task_active", isLockTaskActive())
+            put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+            put("android_version", Build.VERSION.RELEASE ?: "")
+            put("app_version", BuildConfig.VERSION_NAME)
+            put("app_version_code", BuildConfig.VERSION_CODE)
+            if (battPct != null) put("battery_percent", battPct)
+            put("charging", plugged)
+            if (tempC != null) put("battery_temp_c", tempC)
+            put("wifi_ssid", ssid)
+            if (rssi != null) put("wifi_signal_dbm", rssi)
+            put("screen_on", screenOn)
+            if (brightness != null) put("screen_brightness", brightness)
+            put("blackout_active", prefs.blackoutActive)
+            put("ram_free_mb", memInfo.availMem / (1024L * 1024L))
+            put("ram_total_mb", memInfo.totalMem / (1024L * 1024L))
+            put("storage_free_mb", freeMb)
+            put("storage_total_mb", totalMb)
+            put("current_url", currentUrl)
+        }
+    }
+
+    fun listLaunchableApps(): JSONArray {
+        val pm = appCtx.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolved = pm.queryIntentActivities(intent, 0)
+        val seen = HashSet<String>()
+        val items = mutableListOf<Pair<String, String>>()
+        for (ri in resolved) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (pkg == appCtx.packageName || !seen.add(pkg)) continue
+            val label = ri.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: pkg
+            items.add(label to pkg)
+        }
+        items.sortBy { it.first.lowercase() }
+        val out = JSONArray()
+        for ((label, pkg) in items) {
+            out.put(JSONObject().put("package", pkg).put("label", label))
+        }
+        return out
+    }
+
+    fun setBrightness(value: Int) {
+        val clamped = value.coerceIn(0, 255)
+        if (Settings.System.canWrite(appCtx) || isDeviceOwner()) {
+            try {
+                Settings.System.putInt(
+                    appCtx.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(
+                    appCtx.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    clamped
+                )
+            } catch (exc: Exception) {
+                Log.w(TAG, "System brightness write failed, falling back to window brightness", exc)
+            }
+        }
+        KioskActivity.currentInstance?.applyWindowBrightness(clamped / 255.0f)
+    }
+
+    fun setBlackout(enabled: Boolean) {
+        prefs.blackoutActive = enabled
+        KioskActivity.currentInstance?.setBlackout(enabled)
+        ClereAgentService.instance?.syncMotionDetector()
+    }
+
+    fun screenOff() {
+        if (isDeviceOwner()) {
+            dpm.lockNow()
+        } else {
+            // Standard mode fallback: drop keep-screen-on and enable pure-black overlay
+            KioskActivity.currentInstance?.setBlackout(true)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun screenOn() {
+        KioskActivity.currentInstance?.setBlackout(false)
+        try {
+            val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
+            val wl = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "clere:wake"
+            )
+            wl.acquire(4000L)
+            wl.release()
+        } catch (exc: Exception) {
+            Log.w(TAG, "WakeLock failed", exc)
+        }
+    }
+
+    fun launchApp(packageName: String): Boolean {
+        val pkg = packageName.trim()
+        if (pkg.isBlank()) return false
+        val launchIntent = appCtx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        appCtx.startActivity(launchIntent)
+        ClereAgentService.notifyThirdPartyAppLaunched(pkg)
+        return true
+    }
+
+    fun bringToForeground() {
+        val intent = Intent(appCtx, KioskActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        appCtx.startActivity(intent)
+    }
+
+    fun reboot() {
+        if (!isDeviceOwner()) {
+            throw IllegalStateException("Reboot requires Device Owner mode.")
+        }
+        dpm.reboot(adminComponent)
+    }
+
+    fun reconcileDeviceOwnerPolicies(activity: Activity? = null) {
+        if (!isDeviceOwner()) return
+        try {
+            val packages = (listOf(appCtx.packageName) + prefs.allowedPackages)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .toTypedArray()
+            dpm.setLockTaskPackages(adminComponent, packages)
+
+            // Register KioskActivity as persistent default Home launcher for native Home-button return
+            val homeFilter = IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                addCategory(Intent.CATEGORY_DEFAULT)
+            }
+            dpm.addPersistentPreferredActivity(
+                adminComponent,
+                homeFilter,
+                ComponentName(appCtx, KioskActivity::class.java)
+            )
+
+            dpm.setKeyguardDisabled(adminComponent, prefs.lockTaskEnabled)
+            dpm.setStatusBarDisabled(adminComponent, prefs.lockTaskEnabled)
+
+            // Auto-grant CAMERA permission silently when Device Owner so Motion Wake works zero-touch
+            if (prefs.motionWakeEnabled) {
+                try {
+                    dpm.setPermissionGrantState(
+                        adminComponent,
+                        appCtx.packageName,
+                        android.Manifest.permission.CAMERA,
+                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
+                    )
+                } catch (_: Exception) {
+                }
+            }
+
+            if (activity != null) {
+                activity.runOnUiThread {
+                    if (prefs.lockTaskEnabled && !isLockTaskActive()) {
+                        try {
+                            activity.startLockTask()
+                        } catch (exc: Exception) {
+                            Log.w(TAG, "startLockTask failed", exc)
+                        }
+                    } else if (!prefs.lockTaskEnabled && isLockTaskActive()) {
+                        try {
+                            activity.stopLockTask()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+        } catch (exc: Exception) {
+            Log.e(TAG, "Failed reconciling Device Owner policies", exc)
+        }
+    }
+
+    fun exitKioskTemporarily(activity: Activity) {
+        if (isDeviceOwner()) {
+            try {
+                dpm.setStatusBarDisabled(adminComponent, false)
+                dpm.setKeyguardDisabled(adminComponent, false)
+            } catch (_: Exception) {
+            }
+        }
+        if (isLockTaskActive()) {
+            try {
+                activity.stopLockTask()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun unenrollDeviceOwner(activity: Activity) {
+        exitKioskTemporarily(activity)
+        if (isDeviceOwner()) {
+            dpm.clearPackagePersistentPreferredActivities(adminComponent, appCtx.packageName)
+            dpm.clearDeviceOwnerApp(appCtx.packageName)
+        }
+    }
+
+    fun startSilentOtaUpdate(apkUrl: String, expectedSha256: String?) {
+        if (!isDeviceOwner()) {
+            throw IllegalStateException("Silent OTA updates require Device Owner mode.")
+        }
+        val client = LocalTlsHelper.buildClientForServer(
+            prefs,
+            connectTimeoutSec = 15,
+            readTimeoutSec = 120,
+        )
+        val req = Request.Builder().url(apkUrl).build()
+        val resp = client.newCall(req).execute()
+        if (!resp.isSuccessful) {
+            throw IllegalStateException("APK download failed with HTTP ${resp.code}")
+        }
+        val apkBytes = resp.body?.bytes() ?: throw IllegalStateException("Empty APK response")
+        if (!expectedSha256.isNullOrBlank()) {
+            val actual = MessageDigest.getInstance("SHA-256")
+                .digest(apkBytes)
+                .joinToString("") { "%02x".format(it) }
+            if (!actual.equals(expectedSha256.trim(), ignoreCase = true)) {
+                throw IllegalStateException("APK SHA-256 mismatch (expected $expectedSha256, got $actual)")
+            }
+        }
+
+        val installer = appCtx.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val sessionId = installer.createSession(params)
+        installer.openSession(sessionId).use { session ->
+            session.openWrite("clere-kiosk.apk", 0, apkBytes.size.toLong()).use { out ->
+                out.write(apkBytes)
+                session.fsync(out)
+            }
+            val cbIntent = Intent(appCtx, OtaInstallReceiver::class.java)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val pi = PendingIntent.getBroadcast(appCtx, sessionId, cbIntent, flags)
+            session.commit(pi.intentSender)
+        }
+    }
+
+    companion object {
+        private const val TAG = "ClereDeviceCtrl"
+    }
+}

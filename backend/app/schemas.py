@@ -367,6 +367,35 @@ class TabletDisplayConfig(BaseModel):
     gap_px: int = Field(ge=0, le=40, default=18)
 
 
+TabletQuietMode = Literal["off", "dim", "screen_off", "blackout"]
+MotionSensitivity = Literal["low", "medium", "high"]
+
+
+class AndroidKioskConfig(BaseModel):
+    enabled: bool = False
+    agent_token: str = ""
+    kiosk_pin: str = "0000"
+    lock_task_enabled: bool = True
+    allowed_packages: List[str] = Field(default_factory=list)
+    quiet_mode: TabletQuietMode = "off"
+    quiet_brightness: int = Field(ge=0, le=255, default=15)
+    day_brightness: int = Field(ge=1, le=255, default=180)
+    motion_wake_enabled: bool = False
+    motion_sensitivity: MotionSensitivity = "medium"
+    motion_wake_in_quiet_hours: bool = False
+    motion_timeout_seconds: int = Field(ge=0, le=3600, default=120)
+
+    @field_validator("kiosk_pin", mode="before")
+    @classmethod
+    def _validate_kiosk_pin(cls, v: Any) -> str:
+        s = re.sub(r"\D+", "", str(v or "").strip())
+        if not s:
+            return "0000"
+        if len(s) < 4 or len(s) > 8:
+            raise ValueError("Kiosk PIN must be 4 to 8 digits.")
+        return s
+
+
 class DeviceProfile(BaseModel):
     id: str
     name: str
@@ -387,6 +416,7 @@ class DeviceProfile(BaseModel):
     page_ids: List[str] = Field(default_factory=list)
     url_slug: str = ""
     enabled: bool = True
+    android_kiosk: AndroidKioskConfig = Field(default_factory=AndroidKioskConfig)
 
     @field_validator("url_slug", mode="before")
     @classmethod

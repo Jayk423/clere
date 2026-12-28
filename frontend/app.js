@@ -5913,15 +5913,52 @@
       const cols = s.columns || 2;
       const icons = ["home", "sofa", "bed", "light", "thermostat", "checklist", "grid", "tv", "music", "lock", "camera", "wrench", "link"];
       const accents = ["sky", "indigo", "violet", "rose", "coral", "amber", "emerald", "teal", "cyan", "slate"];
+      const activeTabId = (typeof activeDeviceId !== "undefined" && activeDeviceId) ? activeDeviceId : "default-tablet";
+      const discoveredApps = (tabletInstalledAppsCache && tabletInstalledAppsCache.get(activeTabId)) || [];
+      const COMMON_ANDROID_APPS = [
+        { package: "com.spotify.music", label: "Spotify" },
+        { package: "io.homeassistant.companion.android", label: "Home Assistant" },
+        { package: "com.google.android.youtube", label: "YouTube" },
+        { package: "com.sonos.acr2", label: "Sonos" },
+        { package: "com.ringapp", label: "Ring" },
+        { package: "com.mcu.reolink", label: "Reolink" },
+        { package: "com.google.android.calendar", label: "Google Calendar" },
+        { package: "com.android.chrome", label: "Chrome" },
+      ];
+      const mergedApps = discoveredApps.length ? discoveredApps : COMMON_ANDROID_APPS;
       const itemsHtml = s.items.map((it, idx) => {
         const curHex = resolveKioskHex(it.accent || "sky") || "#38bdf8";
+        const tType = it.target_type || "url";
+        const curPkg = it.package || "";
+        const curAct = it.tablet_action || "screen_off";
+        const appOpts = mergedApps.map((a) => `<option value="${escapeAttr(a.package)}" ${curPkg === a.package ? "selected" : ""}>${escapeHtml(a.label)} (${escapeHtml(a.package)})</option>`).join("");
         return `
         <div class="kl-item-card" data-kl-idx="${idx}">
           <div class="kl-item-row">
             <input type="text" class="kl-in-lbl" value="${escapeAttr(it.label || "")}" placeholder="Label">
             <input type="text" class="kl-in-sub" value="${escapeAttr(it.subtitle || "")}" placeholder="Subtitle (optional)">
           </div>
-          <input type="text" class="kl-in-url" value="${escapeAttr(it.url || "")}" placeholder="https://... or http://homeassistant.local:8123/...">
+          <select class="kl-in-type">
+            <option value="url" ${tType === "url" ? "selected" : ""}>Target: Web URL</option>
+            <option value="android_app" ${tType === "android_app" ? "selected" : ""}>Target: Android App (Clere Kiosk)</option>
+            <option value="tablet_action" ${tType === "tablet_action" ? "selected" : ""}>Target: Tablet Action</option>
+          </select>
+          ${tType === "android_app" ? `
+            <select class="kl-in-pkg-pick">
+              <option value="">${discoveredApps.length ? "— Pick installed app on tablet —" : "— Pick common Android app —"}</option>
+              ${appOpts}
+            </select>
+            <input type="text" class="kl-in-pkg" value="${escapeAttr(curPkg)}" placeholder="Android package (e.g. com.spotify.music)">
+            <input type="text" class="kl-in-url" value="${escapeAttr(it.url || "")}" placeholder="Optional web fallback URL (outside Kiosk)">
+          ` : tType === "tablet_action" ? `
+            <select class="kl-in-act">
+              <option value="screen_off" ${curAct === "screen_off" ? "selected" : ""}>Screen Off</option>
+              <option value="blackout" ${curAct === "blackout" ? "selected" : ""}>Blackout Overlay (Tap to Wake)</option>
+              <option value="reload" ${curAct === "reload" ? "selected" : ""}>Reload Dashboard</option>
+            </select>
+          ` : `
+            <input type="text" class="kl-in-url" value="${escapeAttr(it.url || "")}" placeholder="https://... or http://homeassistant.local:8123/...">
+          `}
           <div class="kl-item-row" style="grid-template-columns:1fr 1fr auto;align-items:center;">
             <select class="kl-in-ico">${icons.map((ic) => `<option value="${ic}" ${(it.icon || "home") === ic ? "selected" : ""}>Icon: ${ic}</option>`).join("")}</select>
             <select class="kl-in-acc">${accents.map((ac) => `<option value="${ac}" ${(it.accent || "sky") === ac ? "selected" : ""}>Color: ${ac}</option>`).join("")}<option value="${curHex}" ${!accents.includes(it.accent || "sky") ? "selected" : ""}>Custom (${curHex})</option></select>
@@ -5945,23 +5982,30 @@
         <div style="font-size:11px;font-weight:700;margin:8px 0 4px;">Quick Presets</div>
         <div class="kl-presets">
           <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="ha_home">+ HA Controls</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="ha_lr">+ Living Room</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="prep">+ Prep List</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="calendar">+ Calendar</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="apps">+ Apps Hub</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="spotify_app">+ Spotify App</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="ha_app">+ HA App</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="screen_off">+ Screen Off</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="apps">+ Clere Studio</button>
         </div>
-        <div style="font-size:11px;font-weight:700;margin:10px 0 4px;">Buttons (${s.items.length})</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px;">
+          <span style="font-size:11px;font-weight:700;">Buttons (${s.items.length})</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="sp-kl-fetch-apps">Load Tablet Apps</button>
+        </div>
         <div id="sp-kl-list">${itemsHtml}</div>
         <button type="button" class="btn btn-secondary btn-sm" id="sp-kl-add">+ Add Custom Button</button>
       `;
       $("#sp-kl-lay").addEventListener("change", (e) => { s.layout = e.target.value; markDirty(true, true); });
       $("#sp-kl-cols").addEventListener("change", (e) => { s.columns = clampInt(e.target.value, 1, 6); markDirty(true, true); });
+      $("#sp-kl-fetch-apps").addEventListener("click", async () => {
+        await fetchTabletInstalledApps(activeTabId, true);
+        renderInspector();
+      });
       const PRESETS = {
-        ha_home: { label: "Home Controls", subtitle: "Lights, Climate & Rooms", url: "http://homeassistant.local:8123/", icon: "home", accent: "sky" },
-        ha_lr: { label: "Living Room", subtitle: "Lights & Media", url: "http://homeassistant.local:8123/lovelace/0", icon: "sofa", accent: "amber" },
-        prep: { label: "Weather Radar", subtitle: "Live Forecast Map", url: "https://www.windy.com/", icon: "sun", accent: "emerald" },
-        calendar: { label: "Calendar", subtitle: "Family Schedule", url: "https://calendar.google.com/", icon: "calendar", accent: "rose" },
-        apps: { label: "Clere", subtitle: "Layout Designer", url: "./", icon: "grid", accent: "violet" },
+        ha_home: { label: "Home Controls", subtitle: "Lights, Climate & Rooms", target_type: "url", url: "http://homeassistant.local:8123/", icon: "home", accent: "sky" },
+        spotify_app: { label: "Spotify", subtitle: "Music & Podcasts", target_type: "android_app", package: "com.spotify.music", url: "https://open.spotify.com/", icon: "music", accent: "emerald" },
+        ha_app: { label: "Home Assistant", subtitle: "Native Android App", target_type: "android_app", package: "io.homeassistant.companion.android", url: "http://homeassistant.local:8123/", icon: "home", accent: "sky" },
+        screen_off: { label: "Sleep Screen", subtitle: "Turn off display", target_type: "tablet_action", tablet_action: "screen_off", url: "#", icon: "bed", accent: "slate" },
+        apps: { label: "Clere", subtitle: "Layout Designer", target_type: "url", url: "./", icon: "grid", accent: "violet" },
       };
       container.querySelectorAll("[data-kl-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -5973,7 +6017,7 @@
         });
       });
       $("#sp-kl-add").addEventListener("click", () => {
-        s.items.push({ label: "New Shortcut", subtitle: "", url: "http://homeassistant.local:8123/", icon: "link", accent: "sky" });
+        s.items.push({ label: "New Shortcut", subtitle: "", target_type: "url", url: "http://homeassistant.local:8123/", icon: "link", accent: "sky" });
         renderInspector();
         markDirty(true, true);
       });
@@ -5983,7 +6027,29 @@
         if (!it) return;
         card.querySelector(".kl-in-lbl").addEventListener("input", (e) => { it.label = e.target.value; markDirty(true, false); });
         card.querySelector(".kl-in-sub").addEventListener("input", (e) => { it.subtitle = e.target.value; markDirty(true, false); });
-        card.querySelector(".kl-in-url").addEventListener("input", (e) => { it.url = e.target.value; markDirty(true, false); });
+        card.querySelector(".kl-in-type").addEventListener("change", (e) => {
+          it.target_type = e.target.value;
+          if (it.target_type === "tablet_action" && !it.tablet_action) it.tablet_action = "screen_off";
+          renderInspector();
+          markDirty(true, true);
+        });
+        const urlIn = card.querySelector(".kl-in-url");
+        if (urlIn) urlIn.addEventListener("input", (e) => { it.url = e.target.value; markDirty(true, false); });
+        const pkgPick = card.querySelector(".kl-in-pkg-pick");
+        if (pkgPick) {
+          pkgPick.addEventListener("change", (e) => {
+            if (!e.target.value) return;
+            it.package = e.target.value;
+            const found = mergedApps.find((a) => a.package === it.package);
+            if (found && (!it.label || it.label === "New Shortcut")) it.label = found.label;
+            renderInspector();
+            markDirty(true, true);
+          });
+        }
+        const pkgIn = card.querySelector(".kl-in-pkg");
+        if (pkgIn) pkgIn.addEventListener("input", (e) => { it.package = e.target.value.trim(); markDirty(true, false); });
+        const actIn = card.querySelector(".kl-in-act");
+        if (actIn) actIn.addEventListener("change", (e) => { it.tablet_action = e.target.value; markDirty(true, true); });
         card.querySelector(".kl-in-ico").addEventListener("change", (e) => { it.icon = e.target.value; markDirty(true, true); });
         card.querySelector(".kl-in-acc").addEventListener("change", (e) => {
           it.accent = e.target.value;
@@ -7291,7 +7357,7 @@
     const isTab = dev ? dev.kind === "tablet" : activeDevice === "tablet";
     const mapped = (isTab && tabId === "schedule") ? "tablet" : tabId;
     const valid = isTab
-      ? ["devices", "tablet", "location", "ha", "hue", "ai", "backup"]
+      ? ["devices", "tablet", "android", "location", "ha", "hue", "ai", "backup"]
       : ["devices", "status", "schedule", "location", "ha", "hue", "ai", "backup", "display", "standby", "touch", "logs"];
     const fallback = isTab ? "tablet" : "status";
     const target = valid.includes(mapped) ? mapped : fallback;
@@ -7314,8 +7380,582 @@
       refreshBackupPane();
     } else if (target === "tablet" && isTab) {
       updateTabletSettingsSummary();
+    } else if (target === "android" && isTab) {
+      refreshAndroidKioskPane();
     }
   }
+
+  // ── Android Kiosk & DIY MDM Pane ──────────────────────────────────
+  const tabletInstalledAppsCache = new Map();
+
+  function ensureAndroidKioskObj(dev) {
+    if (!dev) return null;
+    if (!dev.android_kiosk) {
+      dev.android_kiosk = {
+        enabled: false,
+        agent_token: "",
+        kiosk_pin: "0000",
+        lock_task_enabled: true,
+        allowed_packages: [],
+        quiet_mode: "off",
+        quiet_brightness: 15,
+        day_brightness: 180,
+        motion_wake_enabled: false,
+        motion_sensitivity: "medium",
+        motion_wake_in_quiet_hours: false,
+        motion_timeout_seconds: 120,
+      };
+    }
+    return dev.android_kiosk;
+  }
+
+  async function fetchTabletInstalledApps(deviceId, refresh = false) {
+    if (!deviceId) return [];
+    try {
+      const data = await apiFetch(`/tablet/${encodeURIComponent(deviceId)}/apps${refresh ? "?refresh=1" : ""}`);
+      const apps = Array.isArray(data.apps) ? data.apps : [];
+      tabletInstalledAppsCache.set(deviceId, apps);
+      return apps;
+    } catch {
+      return tabletInstalledAppsCache.get(deviceId) || [];
+    }
+  }
+
+  function formatAkBrightness(v) {
+    const n = clampInt(v, 0, 255);
+    return `${Math.round((n / 255) * 100)}% (${n}/255)`;
+  }
+
+  function cleanDeviceModelName(raw) {
+    const parts = String(raw || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2 && parts[0].toLowerCase() === parts[1].toLowerCase()) {
+      parts.shift();
+    }
+    return parts.join(" ");
+  }
+
+  function syncAkQuietUi(mode) {
+    const m = mode || "off";
+    const labels = { off: "Off", dim: "Dim", blackout: "Blackout", screen_off: "Screen Off" };
+    const qh = config?.schedule?.quiet_hours;
+    const winStr = qh && qh.enabled ? ` · ${qh.start_hour}:00–${qh.end_hour}:00` : "";
+    if ($("#ak-quiet-pill")) $("#ak-quiet-pill").textContent = `${labels[m] || m}${m !== "off" ? winStr : ""}`;
+    if ($("#ak-quiet-br-grid")) $("#ak-quiet-br-grid").classList.toggle("hidden", m === "off");
+    document.querySelectorAll('input[name="ak-qmode"]').forEach((r) => {
+      r.checked = r.value === m;
+    });
+  }
+
+  function syncAkMotionUi(ak) {
+    const on = Boolean(ak.motion_wake_enabled);
+    const sens = ak.motion_sensitivity || "medium";
+    const tSec = ak.motion_timeout_seconds ?? 120;
+    const sensLabel = sens.charAt(0).toUpperCase() + sens.slice(1);
+    if ($("#ak-motion-pill")) {
+      $("#ak-motion-pill").textContent = on ? `${sensLabel}${tSec > 0 ? ` · ${tSec}s` : ""}` : "Off";
+    }
+    if ($("#ak-motion-opts")) $("#ak-motion-opts").classList.toggle("hidden", !on);
+    document.querySelectorAll('input[name="ak-msens"]').forEach((r) => {
+      r.checked = r.value === sens;
+    });
+  }
+
+  function renderAndroidAllowedApps(dev, apps) {
+    const box = $("#ak-allowed-apps");
+    const cnt = $("#ak-apps-count");
+    if (cnt) cnt.textContent = String(apps.length);
+    if ($("#ak-apps-pill")) $("#ak-apps-pill").textContent = `${apps.length} ${apps.length === 1 ? "app" : "apps"}`;
+    if (!box) return;
+    if (!apps.length) {
+      box.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;">Connect tablet to discover installed apps.</div>';
+      return;
+    }
+    const ak = ensureAndroidKioskObj(dev);
+    const selected = new Set(ak.allowed_packages || []);
+    const q = ($("#ak-apps-search")?.value || "").trim().toLowerCase();
+    const filtered = q
+      ? apps.filter((a) => a.label.toLowerCase().includes(q) || a.package.toLowerCase().includes(q))
+      : apps;
+    if (!filtered.length) {
+      box.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;">No apps match that filter.</div>';
+      return;
+    }
+    box.innerHTML = filtered
+      .map(
+        (a) => `
+        <label class="ak-app-row">
+          <input type="checkbox" class="ak-allow-chk" value="${escapeAttr(a.package)}" ${selected.has(a.package) ? "checked" : ""}>
+          <span class="ak-app-name">${escapeHtml(a.label)}</span>
+          <span class="ak-app-pkg" title="${escapeAttr(a.package)}">${escapeHtml(a.package)}</span>
+        </label>`
+      )
+      .join("");
+    box.querySelectorAll(".ak-allow-chk").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const cur = new Set(ak.allowed_packages || []);
+        if (chk.checked) cur.add(chk.value);
+        else cur.delete(chk.value);
+        ak.allowed_packages = Array.from(cur);
+        saveConfig(true);
+      });
+    });
+  }
+
+  async function refreshAndroidKioskPane() {
+    const dev = modalDeviceProfile();
+    if (!dev || dev.kind !== "tablet") return;
+    const ak = ensureAndroidKioskObj(dev);
+
+    if ($("#set-ak-enabled")) $("#set-ak-enabled").checked = Boolean(ak.enabled);
+    const qh = config?.schedule?.quiet_hours;
+    if (qh) {
+      if ($("#set-ak-qh-enabled")) $("#set-ak-qh-enabled").checked = Boolean(qh.enabled);
+      if ($("#set-ak-qh-start")) $("#set-ak-qh-start").value = String(qh.start_hour ?? 23);
+      if ($("#set-ak-qh-end")) $("#set-ak-qh-end").value = String(qh.end_hour ?? 6);
+    }
+    syncAkQuietUi(ak.quiet_mode || "off");
+    if ($("#set-ak-qbr")) $("#set-ak-qbr").value = String(ak.quiet_brightness ?? 15);
+    if ($("#set-ak-dbr")) $("#set-ak-dbr").value = String(ak.day_brightness ?? 180);
+    if ($("#set-ak-motion-enabled")) $("#set-ak-motion-enabled").checked = Boolean(ak.motion_wake_enabled);
+    if ($("#set-ak-mtimeout")) $("#set-ak-mtimeout").value = String(ak.motion_timeout_seconds ?? 120);
+    if ($("#set-ak-mquiet")) $("#set-ak-mquiet").checked = Boolean(ak.motion_wake_in_quiet_hours);
+    syncAkMotionUi(ak);
+    if ($("#set-ak-pin")) $("#set-ak-pin").value = ak.kiosk_pin || "0000";
+    if ($("#set-ak-locktask")) $("#set-ak-locktask").checked = ak.lock_task_enabled !== false;
+
+    try {
+      const st = await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/status`);
+      const online = Boolean(st.reachable);
+      if ($("#ak-dot")) {
+        $("#ak-dot").classList.toggle("online", online);
+        $("#ak-dot").classList.toggle("offline", !online);
+      }
+      if ($("#ak-status-text")) {
+        $("#ak-status-text").textContent = !st.enabled
+          ? "Agent disabled — toggle Enabled above to pair"
+          : online
+            ? "Connected via WebSocket"
+            : "Waiting for tablet connection…";
+      }
+      if ($("#ak-mode-badge")) {
+        $("#ak-mode-badge").textContent = !online
+          ? "Offline"
+          : st.is_device_owner
+            ? "Device Owner MDM"
+            : "Standard Mode";
+      }
+      // Collapse Pairing section automatically once paired & online (unless user opened QR panel)
+      const pairDetails = $("#ak-sec-pairing");
+      if (pairDetails && !pairDetails._userToggled) {
+        pairDetails.open = !online;
+      }
+      if ($("#ak-tel-batt")) {
+        $("#ak-tel-batt").textContent =
+          st.battery_percent != null
+            ? `${st.battery_percent}%${st.charging ? " ⚡" : ""}${st.battery_temp_c != null ? ` · ${st.battery_temp_c}°C` : ""}`
+            : "—";
+      }
+      if ($("#ak-tel-wifi")) {
+        $("#ak-tel-wifi").textContent = st.wifi_ssid
+          ? `${st.wifi_ssid}${st.wifi_signal_dbm != null ? ` (${st.wifi_signal_dbm} dBm)` : ""}`
+          : st.wifi_signal_dbm != null
+            ? `${st.wifi_signal_dbm} dBm`
+            : "—";
+      }
+      if ($("#ak-tel-screen")) {
+        const sc = st.screen_on == null ? "—" : st.screen_on ? "On" : "Off";
+        const br = st.screen_brightness != null ? `${Math.round((st.screen_brightness / 255) * 100)}%` : "—";
+        $("#ak-tel-screen").textContent = `${sc} · ${br}`;
+        if (st.screen_brightness != null && $("#ak-br-slider")) {
+          $("#ak-br-slider").value = String(st.screen_brightness);
+          if ($("#ak-br-val")) $("#ak-br-val").textContent = formatAkBrightness(st.screen_brightness);
+        }
+      }
+      if ($("#ak-tel-mem")) {
+        const ram = st.ram_free_mb != null ? `${(st.ram_free_mb / 1024).toFixed(1)} GB RAM` : "—";
+        const sto = st.storage_free_mb != null ? `${Math.round(st.storage_free_mb / 1024)} GB free` : "—";
+        $("#ak-tel-mem").textContent = `${ram} · ${sto}`;
+      }
+      if ($("#ak-tel-model")) {
+        const cleanModel = cleanDeviceModelName(st.device_model);
+        $("#ak-tel-model").textContent = cleanModel
+          ? `${cleanModel}${st.android_version ? ` · Android ${st.android_version}` : ""}`
+          : "—";
+      }
+      if ($("#ak-tel-ver")) {
+        $("#ak-tel-ver").textContent = st.app_version ? `v${st.app_version}` : "—";
+      }
+
+      const caps = new Set(Array.isArray(st.capabilities) ? st.capabilities : []);
+      if ($("#ak-caps-row")) {
+        $("#ak-caps-row").innerHTML = caps.size
+          ? `<strong>Active capabilities:</strong> ${Array.from(caps).map((c) => escapeHtml(c.replace(/_/g, " "))).join(" · ")}`
+          : "";
+      }
+      if ($("#ak-mdm-hint")) {
+        $("#ak-mdm-hint").textContent = st.is_device_owner ? "" : "(needs Device Owner)";
+      }
+      if ($("#ak-locktask-note")) {
+        $("#ak-locktask-note").textContent = st.is_device_owner
+          ? "Device Owner active — Clere & checked apps are pinned."
+          : "Saved for later; activates once Device Owner MDM is enabled via USB or Zero-Touch QR.";
+      }
+      document.querySelectorAll('[data-dev-pane="android"] [data-ak-cap]').forEach((btn) => {
+        const reqCap = btn.getAttribute("data-ak-cap");
+        btn.disabled = !online || (reqCap && !caps.has(reqCap));
+      });
+      if ($("#ak-apk-meta")) {
+        const apk = st.apk || {};
+        $("#ak-apk-meta").textContent = apk.available
+          ? `Server APK ready: v${apk.version_name} (${(apk.size_bytes / (1024 * 1024)).toFixed(1)} MB) · SHA-256 ${String(apk.apk_sha256 || "").slice(0, 12)}…`
+          : "No clere-kiosk.apk on server yet. Run ./scripts/build_android_client.sh or upload an APK below.";
+      }
+    } catch (err) {
+      if ($("#ak-status-text")) $("#ak-status-text").textContent = `Status error: ${err.message}`;
+    }
+
+    const apps = await fetchTabletInstalledApps(dev.id, false);
+    renderAndroidAllowedApps(dev, apps);
+  }
+
+  function wireAndroidKioskControls() {
+    const bindField = (id, evName, fn) => {
+      const el = $(id);
+      if (!el || el._akWired) return;
+      el._akWired = true;
+      el.addEventListener(evName, () => {
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        fn(ak, el);
+        saveConfig(true);
+      });
+    };
+    bindField("#set-ak-enabled", "change", (ak, el) => { ak.enabled = el.checked; });
+    bindField("#set-ak-qbr", "change", (ak, el) => { ak.quiet_brightness = clampInt(el.value, 0, 255); });
+    bindField("#set-ak-dbr", "change", (ak, el) => { ak.day_brightness = clampInt(el.value, 1, 255); });
+    bindField("#set-ak-motion-enabled", "change", (ak, el) => {
+      ak.motion_wake_enabled = el.checked;
+      syncAkMotionUi(ak);
+    });
+    bindField("#set-ak-mtimeout", "change", (ak, el) => {
+      ak.motion_timeout_seconds = clampInt(el.value, 0, 3600);
+      syncAkMotionUi(ak);
+    });
+    bindField("#set-ak-mquiet", "change", (ak, el) => { ak.motion_wake_in_quiet_hours = el.checked; });
+    bindField("#set-ak-pin", "change", (ak, el) => {
+      const digits = el.value.replace(/\D+/g, "");
+      if (digits.length >= 4 && digits.length <= 8) ak.kiosk_pin = digits;
+    });
+    bindField("#set-ak-locktask", "change", (ak, el) => { ak.lock_task_enabled = el.checked; });
+
+    // Global Quiet Hours window synced from Clere App tab
+    const bindGlobalQh = (id, evName, fn) => {
+      const el = $(id);
+      if (!el || el._akWired) return;
+      el._akWired = true;
+      el.addEventListener(evName, () => {
+        if (!config?.schedule?.quiet_hours) return;
+        fn(config.schedule.quiet_hours, el);
+        const dev = modalDeviceProfile();
+        if (dev?.android_kiosk) syncAkQuietUi(dev.android_kiosk.quiet_mode);
+        saveConfig(true);
+      });
+    };
+    bindGlobalQh("#set-ak-qh-enabled", "change", (qh, el) => { qh.enabled = el.checked; });
+    bindGlobalQh("#set-ak-qh-start", "change", (qh, el) => { qh.start_hour = clampInt(el.value, 0, 23); });
+    bindGlobalQh("#set-ak-qh-end", "change", (qh, el) => { qh.end_hour = clampInt(el.value, 0, 23); });
+
+    document.querySelectorAll('input[name="ak-msens"]').forEach((radio) => {
+      if (radio._akWired) return;
+      radio._akWired = true;
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.motion_sensitivity = radio.value;
+        syncAkMotionUi(ak);
+        saveConfig(true);
+      });
+    });
+
+    document.querySelectorAll('input[name="ak-qmode"]').forEach((radio) => {
+      if (radio._akWired) return;
+      radio._akWired = true;
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.quiet_mode = radio.value;
+        syncAkQuietUi(radio.value);
+        saveConfig(true);
+      });
+    });
+
+    const pairDetails = $("#ak-sec-pairing");
+    if (pairDetails && !pairDetails._akWired) {
+      pairDetails._akWired = true;
+      pairDetails.addEventListener("toggle", () => { pairDetails._userToggled = true; });
+    }
+
+    const pinToggle = $("#btn-ak-toggle-pin");
+    if (pinToggle && !pinToggle._akWired) {
+      pinToggle._akWired = true;
+      pinToggle.addEventListener("click", () => {
+        const inp = $("#set-ak-pin");
+        if (!inp) return;
+        const showing = inp.type === "text";
+        inp.type = showing ? "password" : "text";
+        pinToggle.textContent = showing ? "Show" : "Hide";
+        pinToggle.setAttribute("aria-pressed", showing ? "false" : "true");
+        pinToggle.setAttribute("aria-label", showing ? "Show PIN" : "Hide PIN");
+      });
+    }
+
+    const copyAdb = $("#btn-ak-copy-adb");
+    if (copyAdb && !copyAdb._akWired) {
+      copyAdb._akWired = true;
+      copyAdb.addEventListener("click", async () => {
+        const txt = $("#ak-adb-cmd")?.textContent?.trim() || "";
+        if (!txt) return;
+        try {
+          await navigator.clipboard.writeText(txt);
+          showToast("ADB command copied");
+        } catch {
+          showToast("Select and copy the command manually");
+        }
+      });
+    }
+
+    const apkFileIn = $("#ak-apk-file");
+    if (apkFileIn && !apkFileIn._akWired) {
+      apkFileIn._akWired = true;
+      apkFileIn.addEventListener("change", () => {
+        const f = apkFileIn.files?.[0];
+        if ($("#ak-apk-filename")) $("#ak-apk-filename").textContent = f ? f.name : "No file selected";
+        if ($("#btn-ak-upload-apk")) $("#btn-ak-upload-apk").disabled = !f;
+      });
+    }
+
+    const brSlider = $("#ak-br-slider");
+    if (brSlider && !brSlider._akWired) {
+      brSlider._akWired = true;
+      brSlider.addEventListener("input", () => {
+        if ($("#ak-br-val")) $("#ak-br-val").textContent = formatAkBrightness(brSlider.value);
+      });
+    }
+    const brBtn = $("#btn-ak-set-br");
+    if (brBtn && !brBtn._akWired) {
+      brBtn._akWired = true;
+      brBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: "display.brightness", params: { value: Number($("#ak-br-slider").value || 180) } }),
+          });
+          showToast("Brightness updated");
+          refreshAndroidKioskPane();
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const refBtn = $("#btn-ak-refresh");
+    if (refBtn && !refBtn._akWired) {
+      refBtn._akWired = true;
+      refBtn.addEventListener("click", () => refreshAndroidKioskPane());
+    }
+    document.querySelectorAll('[data-dev-pane="android"] [data-ak-act]').forEach((btn) => {
+      if (btn._akWired) return;
+      btn._akWired = true;
+      btn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const act = btn.getAttribute("data-ak-act");
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: act, params: {} }),
+          });
+          showToast(`Sent ${act}`);
+          setTimeout(() => refreshAndroidKioskPane(), 500);
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+    const shotBtn = $("#btn-ak-shot");
+    if (shotBtn && !shotBtn._akWired) {
+      shotBtn._akWired = true;
+      shotBtn.addEventListener("click", () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const wrap = $("#ak-shot-wrap");
+        const img = $("#ak-shot-img");
+        if (!wrap || !img) return;
+        wrap.classList.remove("hidden");
+        img.src = `./api/tablet/${encodeURIComponent(dev.id)}/screenshot?t=${Date.now()}`;
+      });
+    }
+    const appsBtn = $("#btn-ak-refresh-apps");
+    if (appsBtn && !appsBtn._akWired) {
+      appsBtn._akWired = true;
+      appsBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const apps = await fetchTabletInstalledApps(dev.id, true);
+        renderAndroidAllowedApps(dev, apps);
+        showToast(`Discovered ${apps.length} installed apps`);
+      });
+    }
+    const appsSearch = $("#ak-apps-search");
+    if (appsSearch && !appsSearch._akWired) {
+      appsSearch._akWired = true;
+      appsSearch.addEventListener("input", () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const cached = tabletInstalledAppsCache.get(dev.id) || [];
+        renderAndroidAllowedApps(dev, cached);
+      });
+    }
+
+    async function loadAndRenderProvisioningQrs(showTab = "pair") {
+      const dev = modalDeviceProfile();
+      if (!dev) return;
+      const baseServerUrl = new URL(".", window.location.href).href.replace(/\/+$/, "");
+      const qs = new URLSearchParams({
+        server_url: baseServerUrl,
+        wifi_ssid: ($("#ak-zt-ssid")?.value || "").trim(),
+        wifi_password: $("#ak-zt-pass")?.value || "",
+      });
+      const data = await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/provisioning?${qs.toString()}`);
+      if ($("#ak-pair-svg")) $("#ak-pair-svg").innerHTML = data.pairing.qr_svg;
+      if ($("#ak-zt-svg")) $("#ak-zt-svg").innerHTML = data.zero_touch.qr_svg;
+      if ($("#ak-zt-note")) {
+        $("#ak-zt-note").textContent = data.zero_touch.ready
+          ? "Ready for factory-reset Zero-Touch scan."
+          : "Build or upload a signed clere-kiosk.apk first to embed the signature checksum.";
+      }
+      if ($("#ak-adb-cmd") && data.adb_device_owner_cmd) {
+        $("#ak-adb-cmd").textContent = data.adb_device_owner_cmd;
+      }
+      $("#ak-qr-panel")?.classList.remove("hidden");
+      if (showTab === "zt") {
+        $("#ak-qr-card-zt")?.classList.remove("hidden");
+        $("#ak-qr-card-pair")?.classList.add("hidden");
+        $("#btn-ak-qr-tab-zt")?.classList.add("btn-primary");
+        $("#btn-ak-qr-tab-zt")?.classList.remove("btn-secondary");
+        $("#btn-ak-qr-tab-pair")?.classList.add("btn-secondary");
+        $("#btn-ak-qr-tab-pair")?.classList.remove("btn-primary");
+      } else {
+        $("#ak-qr-card-pair")?.classList.remove("hidden");
+        $("#ak-qr-card-zt")?.classList.add("hidden");
+        $("#btn-ak-qr-tab-pair")?.classList.add("btn-primary");
+        $("#btn-ak-qr-tab-pair")?.classList.remove("btn-secondary");
+        $("#btn-ak-qr-tab-zt")?.classList.add("btn-secondary");
+        $("#btn-ak-qr-tab-zt")?.classList.remove("btn-primary");
+      }
+      config = await apiFetch("/config");
+      refreshAndroidKioskPane();
+    }
+
+    const qrBtn = $("#btn-ak-gen-qr");
+    if (qrBtn && !qrBtn._akWired) {
+      qrBtn._akWired = true;
+      qrBtn.addEventListener("click", async () => {
+        const panel = $("#ak-qr-panel");
+        const isOpen = panel && !panel.classList.contains("hidden");
+        if (isOpen) {
+          panel.classList.add("hidden");
+          qrBtn.textContent = "Show Pairing QR";
+          qrBtn.setAttribute("aria-expanded", "false");
+          return;
+        }
+        try {
+          await loadAndRenderProvisioningQrs("pair");
+          qrBtn.textContent = "Hide Pairing QR";
+          qrBtn.setAttribute("aria-expanded", "true");
+          panel?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const ztRegenBtn = $("#btn-ak-zt-regen");
+    if (ztRegenBtn && !ztRegenBtn._akWired) {
+      ztRegenBtn._akWired = true;
+      ztRegenBtn.addEventListener("click", async () => {
+        try {
+          await loadAndRenderProvisioningQrs("zt");
+          showToast("Zero-Touch QR updated with Wi-Fi settings");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const qrTabPair = $("#btn-ak-qr-tab-pair");
+    const qrTabZt = $("#btn-ak-qr-tab-zt");
+    if (qrTabPair && qrTabZt && !qrTabPair._akWired) {
+      qrTabPair._akWired = true;
+      qrTabPair.addEventListener("click", () => {
+        $("#ak-qr-card-pair")?.classList.remove("hidden");
+        $("#ak-qr-card-zt")?.classList.add("hidden");
+        qrTabPair.classList.add("btn-primary");
+        qrTabPair.classList.remove("btn-secondary");
+        qrTabZt.classList.add("btn-secondary");
+        qrTabZt.classList.remove("btn-primary");
+      });
+      qrTabZt.addEventListener("click", () => {
+        $("#ak-qr-card-zt")?.classList.remove("hidden");
+        $("#ak-qr-card-pair")?.classList.add("hidden");
+        qrTabZt.classList.add("btn-primary");
+        qrTabZt.classList.remove("btn-secondary");
+        qrTabPair.classList.add("btn-secondary");
+        qrTabPair.classList.remove("btn-primary");
+      });
+    }
+    const rotBtn = $("#btn-ak-rotate-tok");
+    if (rotBtn && !rotBtn._akWired) {
+      rotBtn._akWired = true;
+      rotBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/rotate-token`, { method: "POST" });
+          await loadAndRenderProvisioningQrs("pair");
+          showToast("Agent token rotated — scan the updated Pairing QR on tablet");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const upBtn = $("#btn-ak-upload-apk");
+    if (upBtn && !upBtn._akWired) {
+      upBtn._akWired = true;
+      upBtn.addEventListener("click", async () => {
+        const f = $("#ak-apk-file")?.files?.[0];
+        if (!f) {
+          showToast("Select a .apk file first");
+          return;
+        }
+        const fd = new FormData();
+        fd.append("file", f);
+        try {
+          const resp = await fetch("./api/tablet/apk", { method: "POST", body: fd });
+          if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || "Upload failed");
+          showToast("APK uploaded to Clere server");
+          refreshAndroidKioskPane();
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+  }
+  wireAndroidKioskControls();
 
   // ── Backup & Restore ──────────────────────────────────────────────
   let pendingBackupFile = null;

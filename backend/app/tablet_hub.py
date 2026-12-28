@@ -1,0 +1,555 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import hmac
+import io
+import json
+import logging
+import os
+import secrets
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional, Protocol
+
+import segno
+
+from .kindle_control import wifi_signal_to_bars
+from .schemas import DashboardConfig, DeviceProfile
+
+logger = logging.getLogger("clere.tablet_hub")
+
+PROTOCOL_VERSION = 1
+
+# Namespaced command registry (dot-namespaced for forward extensibility)
+COMMAND_ALIASES: Dict[str, str] = {
+    "screen_on": "screen.on",
+    "screen_off": "screen.off",
+    "brightness": "display.brightness",
+    "set_brightness": "display.brightness",
+    "blackout": "display.blackout",
+    "blackout_on": "display.blackout",
+    "blackout_off": "display.blackout",
+    "launch_app": "app.launch",
+    "list_apps": "app.list",
+    "refresh_apps": "app.list",
+    "to_foreground": "app.foreground",
+    "reload": "browser.reload",
+    "screenshot": "device.screenshot",
+    "get_screenshot": "device.screenshot",
+    "reboot": "system.reboot",
+    "ota_update": "system.ota",
+    "sync_policy": "policy.sync",
+}
+
+KNOWN_COMMANDS = frozenset({
+    "screen.on",
+    "screen.off",
+    "display.brightness",
+    "display.blackout",
+    "app.launch",
+    "app.list",
+    "app.foreground",
+    "browser.reload",
+    "device.screenshot",
+    "system.reboot",
+    "system.ota",
+    "policy.sync",
+})
+
+ANDROID_PACKAGE_NAME = "com.clere.kiosk"
+ANDROID_ADMIN_RECEIVER = f"{ANDROID_PACKAGE_NAME}/.ClereDeviceAdminReceiver"
+
+EventCallback = Callable[[str, str, Dict[str, Any]], Awaitable[None]]
+
+
+class TabletDriver(Protocol):
+    """Pluggable tablet control driver interface (AndroidAgentHub, future ADB/Fully drivers)."""
+
+    def get_status(self, device_id: str) -> Dict[str, Any]: ...
+    async def list_apps(self, device_id: str, *, refresh: bool = False) -> List[Dict[str, str]]: ...
+    async def run_action(
+        self,
+        device_id: str,
+        command: str,
+        params: Optional[Dict[str, Any]] = None,
+        *,
+        timeout: float = 10.0,
+    ) -> Dict[str, Any]: ...
+    async def get_screenshot(self, device_id: str, *, timeout: float = 12.0) -> bytes: ...
+    async def sync_policy(self, device_id: str, policy: Dict[str, Any]) -> Dict[str, Any]: ...
+
+
+def generate_agent_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def verify_agent_token(expected: str, provided: str) -> bool:
+    exp = (expected or "").strip()
+    prov = (provided or "").strip()
+    if not exp or not prov:
+        return False
+    return hmac.compare_digest(exp, prov)
+
+
+def normalize_command(raw_cmd: str, params: Optional[Dict[str, Any]] = None) -> tuple[str, Dict[str, Any]]:
+    """Normalize legacy/friendly action names into dot-namespaced protocol commands."""
+    cmd_clean = (raw_cmd or "").strip().lower()
+    out_params = dict(params or {})
+    if cmd_clean == "blackout_on":
+        out_params.setdefault("enabled", True)
+    elif cmd_clean == "blackout_off":
+        out_params.setdefault("enabled", False)
+    canonical = COMMAND_ALIASES.get(cmd_clean, cmd_clean)
+    return canonical, out_params
+
+
+def build_tablet_policy(device: DeviceProfile, config: DashboardConfig) -> Dict[str, Any]:
+    """Build declarative, idempotent MDM policy document pushed to the tablet."""
+    ak = device.android_kiosk
+    idle_sec = (
+        device.idle_return_seconds
+        if device.idle_return_seconds is not None
+        else config.tablet_display.idle_return_seconds
+    )
+    kiosk_path = f"/{device.url_slug}/" if device.url_slug else f"/kiosk/?device={device.id}"
+    return {
+        "policy_version": 1,
+        "device_id": device.id,
+        "device_name": device.name,
+        "kiosk_pin": ak.kiosk_pin,
+        "lock_task_enabled": bool(ak.lock_task_enabled),
+        "allowed_packages": list(ak.allowed_packages),
+        "idle_return_seconds": int(idle_sec or 0),
+        "kiosk_url_path": kiosk_path,
+        "quiet_mode": ak.quiet_mode,
+        "quiet_brightness": int(ak.quiet_brightness),
+        "day_brightness": int(ak.day_brightness),
+        "motion_wake_enabled": bool(ak.motion_wake_enabled),
+        "motion_sensitivity": ak.motion_sensitivity,
+        "motion_wake_in_quiet_hours": bool(ak.motion_wake_in_quiet_hours),
+        "motion_timeout_seconds": int(ak.motion_timeout_seconds),
+    }
+
+
+def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Normalize raw Android agent telemetry into Clere's unified status_bar / Studio schema."""
+    m = meta or {}
+
+    def _int_or_none(val: Any) -> Optional[int]:
+        if val is None or val == "":
+            return None
+        try:
+            return int(round(float(val)))
+        except (TypeError, ValueError):
+            return None
+
+    def _float_or_none(val: Any) -> Optional[float]:
+        if val is None or val == "":
+            return None
+        try:
+            return round(float(val), 1)
+        except (TypeError, ValueError):
+            return None
+
+    batt = _int_or_none(raw.get("battery_percent"))
+    if batt is not None:
+        batt = max(0, min(100, batt))
+
+    br = _int_or_none(raw.get("screen_brightness"))
+    fl_intensity: Optional[int] = None
+    if br is not None:
+        br = max(0, min(255, br))
+        fl_intensity = max(1, min(24, int(round((br / 255.0) * 24.0)))) if br > 0 else 0
+
+    rssi = _int_or_none(raw.get("wifi_signal_dbm"))
+    temp_c = _float_or_none(raw.get("battery_temp_c"))
+    temp_f = int(round(temp_c * 9.0 / 5.0 + 32.0)) if temp_c is not None else None
+
+    is_do = bool(raw.get("is_device_owner", m.get("is_device_owner", False)))
+    caps = list(raw.get("capabilities") or m.get("capabilities") or [])
+    do_caps = ("device_owner", "lock_task", "home_launcher", "hard_screen_off", "reboot", "ota_install")
+    if is_do:
+        for c in do_caps:
+            if c not in caps:
+                caps.append(c)
+    else:
+        caps = [c for c in caps if c not in do_caps]
+
+    return {
+        "reachable": connected,
+        "driver": "android_kiosk",
+        "protocol_version": m.get("protocol_version", PROTOCOL_VERSION),
+        "capabilities": caps,
+        "is_device_owner": is_do,
+        "lock_task_active": bool(raw.get("lock_task_active", False)),
+        "device_model": str(m.get("device_model") or raw.get("device_model") or ""),
+        "android_version": str(m.get("android_version") or raw.get("android_version") or ""),
+        "app_version": str(m.get("app_version") or raw.get("app_version") or ""),
+        "app_version_code": _int_or_none(m.get("app_version_code") or raw.get("app_version_code")),
+        "battery_percent": batt,
+        "charging": bool(raw.get("charging", False)),
+        "battery_temp_c": temp_c,
+        "battery_temp_f": temp_f,
+        "wifi_ssid": str(raw.get("wifi_ssid") or ""),
+        "wifi_signal_dbm": rssi,
+        "wifi_bars": wifi_signal_to_bars(rssi),
+        "screen_on": raw.get("screen_on"),
+        "screen_brightness": br,
+        "fl_intensity": fl_intensity,
+        "blackout_active": bool(raw.get("blackout_active", False)),
+        "ram_free_mb": _int_or_none(raw.get("ram_free_mb")),
+        "ram_total_mb": _int_or_none(raw.get("ram_total_mb")),
+        "storage_free_mb": _int_or_none(raw.get("storage_free_mb")),
+        "storage_total_mb": _int_or_none(raw.get("storage_total_mb")),
+        "current_url": str(raw.get("current_url") or ""),
+        "foreground_package": str(raw.get("foreground_package") or ""),
+        "last_seen_at": raw.get("last_seen_at") or datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@dataclass
+class TabletSession:
+    device_id: str
+    websocket: Any
+    connected_at: float = field(default_factory=time.monotonic)
+    last_seen: float = field(default_factory=time.monotonic)
+    meta: Dict[str, Any] = field(default_factory=dict)
+    pending_rpcs: Dict[str, asyncio.Future] = field(default_factory=dict)
+
+
+class AndroidAgentHub:
+    """Outbound WebSocket hub & RPC/Event/Policy bus for Clere Android Kiosk tablets."""
+
+    def __init__(self) -> None:
+        self._sessions: Dict[str, TabletSession] = {}
+        self._telemetry: Dict[str, Dict[str, Any]] = {}
+        self._apps: Dict[str, List[Dict[str, str]]] = {}
+        self._events: Dict[str, Deque[Dict[str, Any]]] = {}
+        self._event_listeners: List[EventCallback] = []
+        self._lock = asyncio.Lock()
+
+    def on_event(self, callback: EventCallback) -> None:
+        """Register an async listener for device events (motion, screen, battery, etc.)."""
+        self._event_listeners.append(callback)
+
+    def is_connected(self, device_id: str) -> bool:
+        return device_id in self._sessions
+
+    def connected_device_ids(self) -> List[str]:
+        return list(self._sessions.keys())
+
+    async def register(self, device_id: str, websocket: Any) -> TabletSession:
+        async with self._lock:
+            old = self._sessions.get(device_id)
+            if old is not None:
+                for fut in old.pending_rpcs.values():
+                    if not fut.done():
+                        fut.set_exception(ConnectionError("Replaced by newer tablet connection"))
+                old.pending_rpcs.clear()
+            sess = TabletSession(device_id=device_id, websocket=websocket)
+            self._sessions[device_id] = sess
+            return sess
+
+    async def unregister(self, device_id: str, session: TabletSession) -> None:
+        async with self._lock:
+            cur = self._sessions.get(device_id)
+            if cur is session:
+                del self._sessions[device_id]
+                for fut in session.pending_rpcs.values():
+                    if not fut.done():
+                        fut.set_exception(ConnectionError("Tablet disconnected"))
+                session.pending_rpcs.clear()
+                if device_id in self._telemetry:
+                    self._telemetry[device_id]["reachable"] = False
+
+    async def handle_message(self, session: TabletSession, msg: Dict[str, Any]) -> None:
+        session.last_seen = time.monotonic()
+        mtype = str(msg.get("type") or "").strip().lower()
+        dev_id = session.device_id
+
+        if mtype == "hello":
+            session.meta = {
+                "protocol_version": int(msg.get("protocol_version") or PROTOCOL_VERSION),
+                "capabilities": [str(c) for c in (msg.get("capabilities") or [])],
+                "is_device_owner": bool(msg.get("is_device_owner", False)),
+                "device_model": str(msg.get("device_model") or ""),
+                "android_version": str(msg.get("android_version") or ""),
+                "app_version": str(msg.get("app_version") or ""),
+                "app_version_code": msg.get("app_version_code"),
+            }
+            if isinstance(msg.get("telemetry"), dict):
+                self._telemetry[dev_id] = normalize_telemetry(msg["telemetry"], connected=True, meta=session.meta)
+            else:
+                prev = self._telemetry.get(dev_id, {})
+                self._telemetry[dev_id] = normalize_telemetry(prev, connected=True, meta=session.meta)
+            if isinstance(msg.get("apps"), list):
+                self._apps[dev_id] = self._sanitize_apps(msg["apps"])
+
+        elif mtype == "telemetry":
+            payload = msg.get("data") if isinstance(msg.get("data"), dict) else msg
+            self._telemetry[dev_id] = normalize_telemetry(payload, connected=True, meta=session.meta)
+
+        elif mtype == "apps":
+            raw_apps = msg.get("apps") if isinstance(msg.get("apps"), list) else []
+            self._apps[dev_id] = self._sanitize_apps(raw_apps)
+
+        elif mtype == "rpc_result":
+            req_id = str(msg.get("id") or "")
+            fut = session.pending_rpcs.pop(req_id, None)
+            if fut is not None and not fut.done():
+                fut.set_result({
+                    "ok": bool(msg.get("ok", False)),
+                    "result": msg.get("result"),
+                    "error": msg.get("error"),
+                })
+
+        elif mtype == "event":
+            ev_name = str(msg.get("event") or "unknown").strip()
+            ev_data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
+            ev_record = {
+                "event": ev_name,
+                "data": ev_data,
+                "at": datetime.now(timezone.utc).isoformat(),
+            }
+            buf = self._events.setdefault(dev_id, deque(maxlen=50))
+            buf.append(ev_record)
+            for cb in list(self._event_listeners):
+                try:
+                    await cb(dev_id, ev_name, ev_data)
+                except Exception as exc:
+                    logger.warning("Tablet event listener failed for %s/%s: %s", dev_id, ev_name, exc)
+
+        elif mtype == "pong":
+            pass
+
+    @staticmethod
+    def _sanitize_apps(raw_apps: List[Any]) -> List[Dict[str, str]]:
+        cleaned: List[Dict[str, str]] = []
+        seen = set()
+        for item in raw_apps:
+            if not isinstance(item, dict):
+                continue
+            pkg = str(item.get("package") or "").strip()
+            lbl = str(item.get("label") or pkg).strip()
+            if not pkg or pkg in seen:
+                continue
+            seen.add(pkg)
+            cleaned.append({"package": pkg, "label": lbl})
+        cleaned.sort(key=lambda a: (a["label"].lower(), a["package"].lower()))
+        return cleaned
+
+    def get_status(self, device_id: str) -> Dict[str, Any]:
+        sess = self._sessions.get(device_id)
+        cached = self._telemetry.get(device_id)
+        if cached is not None:
+            out = dict(cached)
+            out["reachable"] = sess is not None
+            out["recent_events"] = list(self._events.get(device_id, ()))[-10:]
+            out["installed_apps_count"] = len(self._apps.get(device_id, []))
+            return out
+        return {
+            "reachable": sess is not None,
+            "driver": "android_kiosk",
+            "protocol_version": sess.meta.get("protocol_version", PROTOCOL_VERSION) if sess else PROTOCOL_VERSION,
+            "capabilities": list(sess.meta.get("capabilities") or []) if sess else [],
+            "is_device_owner": bool(sess.meta.get("is_device_owner", False)) if sess else False,
+            "battery_percent": None,
+            "charging": False,
+            "wifi_ssid": "",
+            "wifi_signal_dbm": None,
+            "wifi_bars": 0,
+            "screen_on": None,
+            "screen_brightness": None,
+            "fl_intensity": None,
+            "installed_apps_count": len(self._apps.get(device_id, [])),
+            "recent_events": list(self._events.get(device_id, ()))[-10:],
+        }
+
+    async def run_action(
+        self,
+        device_id: str,
+        command: str,
+        params: Optional[Dict[str, Any]] = None,
+        *,
+        timeout: float = 10.0,
+    ) -> Dict[str, Any]:
+        sess = self._sessions.get(device_id)
+        if sess is None:
+            raise RuntimeError(f"Tablet '{device_id}' is not connected to Clere.")
+
+        canonical, norm_params = normalize_command(command, params)
+        req_id = secrets.token_hex(8)
+        loop = asyncio.get_running_loop()
+        fut: asyncio.Future = loop.create_future()
+        sess.pending_rpcs[req_id] = fut
+
+        frame = {
+            "type": "rpc",
+            "id": req_id,
+            "cmd": canonical,
+            "params": norm_params,
+        }
+        try:
+            await sess.websocket.send_json(frame)
+            res = await asyncio.wait_for(fut, timeout=timeout)
+        except asyncio.TimeoutError as exc:
+            sess.pending_rpcs.pop(req_id, None)
+            raise RuntimeError(f"Tablet '{device_id}' timed out executing '{canonical}'.") from exc
+        except Exception:
+            sess.pending_rpcs.pop(req_id, None)
+            raise
+
+        if not res.get("ok"):
+            raise RuntimeError(str(res.get("error") or f"Command '{canonical}' failed on tablet."))
+
+        # Optimistic cache updates for responsive UI
+        if canonical == "display.brightness" and "value" in norm_params and device_id in self._telemetry:
+            try:
+                br = max(0, min(255, int(norm_params["value"])))
+                self._telemetry[device_id]["screen_brightness"] = br
+                self._telemetry[device_id]["fl_intensity"] = (
+                    max(1, min(24, int(round((br / 255.0) * 24.0)))) if br > 0 else 0
+                )
+            except (TypeError, ValueError):
+                pass
+        elif canonical == "app.list" and isinstance(res.get("result"), list):
+            self._apps[device_id] = self._sanitize_apps(res["result"])
+
+        return {"command": canonical, "result": res.get("result")}
+
+    async def list_apps(self, device_id: str, *, refresh: bool = False) -> List[Dict[str, str]]:
+        if refresh and self.is_connected(device_id):
+            try:
+                res = await self.run_action(device_id, "app.list", {}, timeout=10.0)
+                if isinstance(res.get("result"), list):
+                    self._apps[device_id] = self._sanitize_apps(res["result"])
+            except Exception as exc:
+                logger.warning("Failed to refresh installed apps from %s: %s", device_id, exc)
+        return list(self._apps.get(device_id, []))
+
+    async def get_screenshot(self, device_id: str, *, timeout: float = 12.0) -> bytes:
+        res = await self.run_action(device_id, "device.screenshot", {}, timeout=timeout)
+        payload = res.get("result")
+        b64 = payload.get("png_base64") if isinstance(payload, dict) else payload
+        if not isinstance(b64, str) or not b64:
+            raise RuntimeError("Tablet returned empty screenshot data.")
+        return base64.b64decode(b64)
+
+    async def sync_policy(self, device_id: str, policy: Dict[str, Any]) -> Dict[str, Any]:
+        return await self.run_action(device_id, "policy.sync", policy, timeout=8.0)
+
+
+# --- APK Storage & Provisioning QR Helpers ---
+
+
+def get_apk_storage_dir() -> Path:
+    media_dir = Path(
+        os.environ.get("DASHBOARDS_MEDIA_DIR")
+        or os.environ.get("CLERE_MEDIA_DIR")
+        or "/var/lib/dashboards/media"
+    )
+    return media_dir / "apk"
+
+
+def resolve_apk_path() -> Optional[Path]:
+    """Locate clere-kiosk.apk in media storage first, then repo android-client/dist."""
+    candidates = [
+        get_apk_storage_dir() / "clere-kiosk.apk",
+        Path(__file__).resolve().parents[2] / "android-client" / "dist" / "clere-kiosk.apk",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
+def get_apk_info() -> Dict[str, Any]:
+    apk_path = resolve_apk_path()
+    if apk_path is None:
+        return {"available": False}
+
+    raw = apk_path.read_bytes()
+    sha256_hex = hashlib.sha256(raw).hexdigest()
+    meta_path = apk_path.with_suffix(".apk.meta.json")
+    meta: Dict[str, Any] = {}
+    if meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except Exception:
+            meta = {}
+
+    return {
+        "available": True,
+        "path": str(apk_path),
+        "size_bytes": len(raw),
+        "apk_sha256": sha256_hex,
+        "version_name": str(meta.get("version_name") or "1.0.0"),
+        "version_code": int(meta.get("version_code") or 1),
+        "cert_signature_checksum": str(meta.get("cert_signature_checksum") or ""),
+        "updated_at": datetime.fromtimestamp(apk_path.stat().st_mtime, tz=timezone.utc).isoformat(),
+    }
+
+
+def render_qr_svg(payload: str, *, scale: int = 4) -> str:
+    qr = segno.make(payload, error="m")
+    buf = io.BytesIO()
+    qr.save(buf, kind="svg", scale=scale, omitsize=True, xmldecl=False, nl=False, dark="#0f172a", light="#ffffff")
+    return buf.getvalue().decode("utf-8")
+
+
+def build_pairing_qr_payload(server_url: str, device: DeviceProfile) -> Dict[str, Any]:
+    base = server_url.rstrip("/")
+    kiosk_path = f"/{device.url_slug}/" if device.url_slug else f"/kiosk/?device={device.id}"
+    return {
+        "clere_pair": 1,
+        "protocol_version": PROTOCOL_VERSION,
+        "server_url": base,
+        "device_id": device.id,
+        "device_name": device.name,
+        "token": device.android_kiosk.agent_token,
+        "kiosk_url": f"{base}{kiosk_path}",
+    }
+
+
+def build_zero_touch_qr_payload(
+    server_url: str,
+    device: DeviceProfile,
+    *,
+    apk_info: Dict[str, Any],
+    wifi_ssid: str = "",
+    wifi_password: str = "",
+    wifi_security: str = "WPA",
+) -> Dict[str, Any]:
+    """Build standard Android Device Owner Zero-Touch Provisioning QR JSON."""
+    base = server_url.rstrip("/")
+    kiosk_path = f"/{device.url_slug}/" if device.url_slug else f"/kiosk/?device={device.id}"
+    payload: Dict[str, Any] = {
+        "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": ANDROID_ADMIN_RECEIVER,
+        "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": f"{base}/api/tablet/apk",
+        "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": True,
+        "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": True,
+        "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": {
+            "server_url": base,
+            "device_id": device.id,
+            "token": device.android_kiosk.agent_token,
+            "kiosk_url": f"{base}{kiosk_path}",
+        },
+    }
+    sig = str(apk_info.get("cert_signature_checksum") or "").strip()
+    if sig:
+        payload["android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM"] = sig
+    if wifi_ssid.strip():
+        payload["android.app.extra.PROVISIONING_WIFI_SSID"] = wifi_ssid.strip()
+        if wifi_password:
+            payload["android.app.extra.PROVISIONING_WIFI_PASSWORD"] = wifi_password
+            payload["android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE"] = wifi_security or "WPA"
+    return payload
+
+
+# Singleton hub instance used by main.py, scheduler.py, and html_builder.py
+tablet_hub = AndroidAgentHub()

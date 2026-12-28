@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clere B3 brand mark scaled cleanly inside the 66dp adaptive safe zone -->
+    <group
+        android:translateX="22"
+        android:translateY="22"
+        android:scaleX="2.0"
+        android:scaleY="2.0">
+        <path
+            android:pathData="M26,10.5V9.5A4.5,4.5 0 0,0 21.5,5H10.5A4.5,4.5 0 0,0 6,9.5V22.5A4.5,4.5 0 0,0 10.5,27H21.5A4.5,4.5 0 0,0 26,22.5V21.5"
+            android:strokeColor="#F8FAFC"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#38BDF8"
+            android:pathData="M15.25,14.25H25.75A1.75,1.75 0 0,1 27.5,16A1.75,1.75 0 0,1 25.75,17.75H15.25A1.75,1.75 0 0,1 13.5,16A1.75,1.75 0 0,1 15.25,14.25Z" />
+    </group>
+</vector>

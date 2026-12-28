@@ -51,6 +51,7 @@ from .fetchers.weather import fetch_weather, get_weather_svg
 from .fetchers.workday import compute_workday_progress
 from .fetchers.world_clock import compute_world_clocks
 from .kindle_control import get_cached_kindle_status, wifi_signal_to_bars
+from .tablet_hub import tablet_hub
 from .schemas import DashboardConfig, PageBackground, PageConfig, WidgetConfig
 
 
@@ -704,7 +705,12 @@ async def _fetch_widget_data(
         )
     elif widget.type in ("battery", "status_bar"):
         if widget.settings.get("_tablet_mode"):
-            return await fetch_tablet_kiosk_telemetry(global_ha, force_refresh=bypass_cache)
+            return await _fetch_tablet_device_telemetry(
+                widget.settings.get("_device_id"),
+                config,
+                global_ha,
+                force_refresh=bypass_cache,
+            )
         return await get_cached_kindle_status(kindle_ip, force_refresh=bypass_cache)
     else:
         res = {}
@@ -717,6 +723,27 @@ async def _fetch_widget_data(
     if should_cache:
         _DATA_CACHE[cache_key] = (now_mono, res)
     return res
+
+
+async def _fetch_tablet_device_telemetry(
+    device_id: Optional[str],
+    config: Optional[DashboardConfig],
+    global_ha: Optional[Any],
+    *,
+    force_refresh: bool = False,
+) -> Dict[str, Any]:
+    """Prefer live Clere Android Kiosk WebSocket telemetry; fall back to HA tablet entities."""
+    dev: Optional[Any] = None
+    if config is not None and config.devices:
+        if device_id:
+            dev = next((d for d in config.devices if d.id == device_id and d.kind == "tablet"), None)
+        if dev is None:
+            dev = next((d for d in config.devices if d.kind == "tablet" and d.android_kiosk.enabled), None)
+    if dev is not None and dev.android_kiosk.enabled:
+        st = tablet_hub.get_status(dev.id)
+        if st.get("reachable") or st.get("battery_percent") is not None:
+            return st
+    return await fetch_tablet_kiosk_telemetry(global_ha, force_refresh=force_refresh)
 
 
 def _hero_sparkline_svg(
@@ -2581,15 +2608,27 @@ def _render_widget_body(
                 continue
             lbl = str(item.get("label") or "Open").strip()
             sub = str(item.get("subtitle") or "").strip()
+            target_type = str(item.get("target_type") or "url").strip().lower()
+            if target_type not in ("url", "android_app", "tablet_action"):
+                target_type = "url"
             url = str(item.get("url") or "#").strip()
+            pkg = str(item.get("package") or "").strip()
+            t_action = str(item.get("tablet_action") or "").strip()
             icon = str(item.get("icon") or "home").strip()
             accent_raw = str(item.get("accent") or "sky").strip().lower()
             accent_hex = _resolve_kiosk_hex(accent_raw) or "#38bdf8"
             accent_rgb = _hex_to_rgb_csv(accent_hex)
             ico_svg = _kiosk_launcher_svg(icon)
             sub_html = f'<span class="kl-sub">{_esc(sub)}</span>' if sub else ""
+            href_val = url if (target_type == "url" or (url and url != "#")) else "#"
+            data_attrs = (
+                f' data-kl-type="{_esc(target_type)}"'
+                f' data-kl-url="{_esc(url)}"'
+                + (f' data-kl-package="{_esc(pkg)}"' if pkg else "")
+                + (f' data-kl-action="{_esc(t_action)}"' if t_action else "")
+            )
             btns.append(
-                f'<a class="kl-btn" href="{_esc(url)}" data-kl-url="{_esc(url)}" style="--kl-acc:{accent_hex};--kl-acc-rgb:{accent_rgb};">'
+                f'<a class="kl-btn" href="{_esc(href_val)}"{data_attrs} style="--kl-acc:{accent_hex};--kl-acc-rgb:{accent_rgb};">'
                 f'  <span class="kl-ico">{ico_svg}</span>'
                 f'  <span class="kl-text"><span class="kl-lbl">{_esc(lbl)}</span>{sub_html}</span>'
                 f'  <span class="kl-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>'
@@ -3770,6 +3809,7 @@ async def build_dashboard_html(
     viewport_height: Optional[int] = None,
     dpr: float = 1.0,
     color_eink: bool = False,
+    device_id: Optional[str] = None,
 ) -> str:
     is_tablet = mode == "tablet"
     offsets = scroll_offsets or {}
@@ -3838,6 +3878,8 @@ async def build_dashboard_html(
                 w_copy.settings["_color"] = True
             elif w.type in ("battery", "status_bar") and is_tablet:
                 w_copy.settings["_tablet_mode"] = True
+                if device_id:
+                    w_copy.settings["_device_id"] = device_id
             elif w.type == "quote":
                 w_copy.settings["_quote_offset"] = int(q_offsets[w.id])
             elif w.type in ("ai_briefing", "ai_prompt"):
@@ -3871,7 +3913,7 @@ async def build_dashboard_html(
     has_widget_sb = any(w.type == "status_bar" for w in page.widgets)
     page_sb_task = (
         (
-            fetch_tablet_kiosk_telemetry(config.home_assistant, force_refresh=bypass_cache)
+            _fetch_tablet_device_telemetry(device_id, config, config.home_assistant, force_refresh=bypass_cache)
             if is_tablet
             else get_cached_kindle_status(config.display.kindle_ip, force_refresh=bypass_cache)
         )
@@ -8992,6 +9034,7 @@ async def build_tablet_widget_updates(
     viewport_width: Optional[int] = None,
     viewport_height: Optional[int] = None,
     dpr: float = 1.0,
+    device_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Render fresh inner HTML for live data widgets on a tablet page without reloading the iframe."""
     tz = ZoneInfo(config.schedule.timezone or "America/New_York")
@@ -9056,6 +9099,8 @@ async def build_tablet_widget_updates(
                 w_copy.settings["_color"] = True
             else:
                 w_copy.settings["_tablet_mode"] = True
+                if device_id:
+                    w_copy.settings["_device_id"] = device_id
             target_w = w_copy
         else:
             target_w = w
@@ -9073,7 +9118,7 @@ async def build_tablet_widget_updates(
         )
 
     page_sb_task = (
-        fetch_tablet_kiosk_telemetry(config.home_assistant, force_refresh=bypass_cache)
+        _fetch_tablet_device_telemetry(device_id, config, config.home_assistant, force_refresh=bypass_cache)
         if (has_page_sb and not has_widget_sb and not offline_mock)
         else None
     )

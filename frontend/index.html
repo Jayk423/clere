@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=63">
+  <link rel="stylesheet" href="./style.css?v=70">
 </head>
 <body>
   <header class="topbar">
@@ -319,6 +319,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
             <span>Display &amp; Orientation</span>
           </button>
+          <button type="button" class="dev-nav-btn hidden" role="tab" aria-selected="false" data-dev-tab="android" data-dev-scope="tablet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/><path d="M9 6h6"/></svg>
+            <span>Clere App</span>
+          </button>
           <button type="button" class="dev-nav-btn active" role="tab" aria-selected="true" data-dev-tab="status" data-dev-scope="kindle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             <span>Status &amp; Controls</span>
@@ -508,6 +512,248 @@
               <code id="tab-kiosk-url">./kiosk/</code>
             </div>
           </fieldset>
+        </section>
+
+        <!-- Pane 0b: Android Kiosk & DIY MDM -->
+        <section class="dev-pane hidden" data-dev-pane="android" role="tabpanel">
+          <div class="dev-pane-head">
+            <div class="ak-pane-title-row">
+              <div>
+                <h2>Clere App</h2>
+                <p class="muted">Live telemetry, remote controls, quiet hours, and device management for Clere Kiosk.</p>
+              </div>
+              <label class="ak-enable-toggle">
+                <input type="checkbox" id="set-ak-enabled">
+                <span>Enabled</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="dev-status-card">
+            <div class="dev-status-top">
+              <div class="dev-status-row">
+                <span class="dev-dot" id="ak-dot"></span>
+                <span id="ak-status-text">Not enabled</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="sync-badge" id="ak-mode-badge">—</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-refresh">Refresh</button>
+              </div>
+            </div>
+            <div class="telemetry-grid">
+              <div class="tel-item"><span>Battery</span><strong id="ak-tel-batt">—</strong></div>
+              <div class="tel-item"><span>Wi-Fi</span><strong id="ak-tel-wifi">—</strong></div>
+              <div class="tel-item"><span>Screen / Brightness</span><strong id="ak-tel-screen">—</strong></div>
+              <div class="tel-item"><span>RAM / Storage</span><strong id="ak-tel-mem">—</strong></div>
+              <div class="tel-item"><span>Device</span><strong id="ak-tel-model">—</strong></div>
+              <div class="tel-item"><span>App Version</span><strong id="ak-tel-ver">—</strong></div>
+            </div>
+            <div id="ak-caps-row" class="ak-caps-meta" aria-label="Supported device capabilities"></div>
+          </div>
+
+          <fieldset>
+            <legend>Quick Controls</legend>
+            <div class="ak-slider-block">
+              <div class="ak-slider-head">
+                <label for="ak-br-slider">Screen Brightness</label>
+                <span class="ak-slider-val" id="ak-br-val">71% (180/255)</span>
+              </div>
+              <div class="ak-slider-row">
+                <input type="range" id="ak-br-slider" min="0" max="255" value="180">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-set-br">Apply</button>
+              </div>
+            </div>
+
+            <div class="ak-control-groups">
+              <div class="ak-ctrl-group">
+                <span class="ak-ctrl-label">Display</span>
+                <div class="ak-btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" data-ak-act="screen.on">Wake</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-ak-act="screen.off">Sleep</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-ak-act="blackout_on">Blackout On</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-ak-act="blackout_off">Blackout Off</button>
+                </div>
+              </div>
+              <div class="ak-ctrl-group">
+                <span class="ak-ctrl-label">Dashboard</span>
+                <div class="ak-btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" data-ak-act="browser.reload">Reload</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-ak-act="app.foreground">Bring to Front</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-shot">Screenshot</button>
+                </div>
+              </div>
+              <div class="ak-ctrl-group">
+                <span class="ak-ctrl-label">MDM</span>
+                <div class="ak-btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" data-ak-act="system.reboot" data-ak-cap="reboot" title="Requires Device Owner MDM">Reboot</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-ak-act="system.ota" data-ak-cap="ota_install" title="Requires Device Owner MDM">Push OTA APK</button>
+                  <span class="muted" id="ak-mdm-hint" style="font-size:11.5px;"></span>
+                </div>
+              </div>
+            </div>
+            <div id="ak-shot-wrap" class="ak-shot-wrap hidden">
+              <img id="ak-shot-img" alt="Tablet live screenshot">
+            </div>
+          </fieldset>
+
+          <details class="ak-disclosure" id="ak-sec-pairing" open>
+            <summary>Pairing, APK &amp; MDM Setup</summary>
+            <div class="ak-disclosure-body">
+              <div class="ak-btn-row" style="margin-bottom:10px;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-ak-gen-qr" aria-expanded="false">Show Pairing QR</button>
+                <a class="btn btn-secondary btn-sm ak-btn-link" id="btn-ak-dl-apk" href="./api/tablet/apk" download="clere-kiosk.apk">Download APK</a>
+                <button type="button" class="btn btn-secondary btn-sm ak-btn-warn" id="btn-ak-rotate-tok">Rotate Token</button>
+              </div>
+              <div id="ak-apk-meta" class="muted" style="font-size:12px;margin-bottom:8px;">Checking server APK…</div>
+
+              <div id="ak-qr-panel" class="ak-qr-single hidden">
+                <div class="ak-qr-tabs" role="tablist" aria-label="Provisioning QR type">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-ak-qr-tab-pair" role="tab" aria-selected="true">1. Sideloaded Pairing</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-qr-tab-zt" role="tab" aria-selected="false">2. Zero-Touch MDM</button>
+                </div>
+                <div id="ak-qr-card-pair" class="ak-qr-card">
+                  <div class="ak-qr-title">Sideloaded Pairing QR</div>
+                  <p class="muted">Install the APK, open Clere Kiosk, tap <strong>Scan Pairing QR Code</strong>, and point at this QR.</p>
+                  <div id="ak-pair-svg" class="ak-qr-box"></div>
+                </div>
+                <div id="ak-qr-card-zt" class="ak-qr-card hidden">
+                  <div class="ak-qr-title">Zero-Touch Factory-Reset MDM QR</div>
+                  <p class="muted">On a factory-reset tablet, tap the Welcome screen 6× and scan this QR.</p>
+                  <div class="form-grid" style="text-align:left;margin-bottom:10px;">
+                    <label for="ak-zt-ssid">
+                      Wi-Fi SSID (optional, never saved)
+                      <input type="text" id="ak-zt-ssid" placeholder="HomeWiFi" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                    </label>
+                    <label for="ak-zt-pass">
+                      Wi-Fi Password (optional, never saved)
+                      <input type="password" id="ak-zt-pass" placeholder="••••••••" autocomplete="off">
+                    </label>
+                  </div>
+                  <div style="margin-bottom:12px;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-zt-regen">Update Zero-Touch QR with Wi-Fi</button>
+                  </div>
+                  <div id="ak-zt-svg" class="ak-qr-box"></div>
+                  <div id="ak-zt-note" class="muted" style="font-size:11.5px;margin-top:8px;"></div>
+                </div>
+              </div>
+
+              <div class="ak-adb-box">
+                <div class="ak-adb-head">
+                  <span class="endpoint-label" style="margin:0;">USB Upgrade to Device Owner MDM (optional)</span>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-copy-adb">Copy</button>
+                </div>
+                <code id="ak-adb-cmd">adb shell dpm set-device-owner com.clere.kiosk/.ClereDeviceAdminReceiver</code>
+              </div>
+
+              <div class="ak-upload-row">
+                <input type="file" id="ak-apk-file" accept=".apk" class="ak-visually-hidden">
+                <label for="ak-apk-file" class="btn btn-secondary btn-sm ak-file-trigger">Choose .apk file</label>
+                <span id="ak-apk-filename" class="muted ak-file-name">No file selected</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-upload-apk" disabled>Upload APK</button>
+              </div>
+            </div>
+          </details>
+
+          <details class="ak-disclosure" id="ak-sec-quiet">
+            <summary>Quiet Hours Automation <span class="ak-summary-pill" id="ak-quiet-pill">Off</span></summary>
+            <div class="ak-disclosure-body">
+              <div class="ak-qh-window">
+                <label class="checkbox-row" style="margin:0 0 8px;">
+                  <input type="checkbox" id="set-ak-qh-enabled">
+                  <span>Enable Global Quiet Hours Schedule</span>
+                </label>
+                <div class="form-grid" style="margin-bottom:12px;">
+                  <label for="set-ak-qh-start">
+                    Quiet Start Hour (0–23)
+                    <input type="number" id="set-ak-qh-start" min="0" max="23" value="23">
+                  </label>
+                  <label for="set-ak-qh-end">
+                    Quiet End Hour (0–23)
+                    <input type="number" id="set-ak-qh-end" min="0" max="23" value="6">
+                  </label>
+                </div>
+              </div>
+              <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Tablet Action During Quiet Hours</div>
+              <div class="ak-radio-group" role="radiogroup" aria-label="Tablet quiet hours mode" id="set-ak-qmode-group">
+                <label class="ak-radio-pill"><input type="radio" name="ak-qmode" value="off" checked><span>Off</span></label>
+                <label class="ak-radio-pill"><input type="radio" name="ak-qmode" value="dim"><span>Dim</span></label>
+                <label class="ak-radio-pill"><input type="radio" name="ak-qmode" value="blackout"><span>Blackout</span></label>
+                <label class="ak-radio-pill"><input type="radio" name="ak-qmode" value="screen_off"><span>Screen Off</span></label>
+              </div>
+              <div class="form-grid" id="ak-quiet-br-grid" style="margin-top:12px;">
+                <label for="set-ak-qbr">
+                  Quiet Brightness (0–255)
+                  <input type="number" id="set-ak-qbr" min="0" max="255" value="15">
+                </label>
+                <label for="set-ak-dbr">
+                  Daytime Brightness (1–255)
+                  <input type="number" id="set-ak-dbr" min="1" max="255" value="180">
+                </label>
+              </div>
+            </div>
+          </details>
+
+          <details class="ak-disclosure" id="ak-sec-motion">
+            <summary>Motion Wake (Front Camera) <span class="ak-summary-pill" id="ak-motion-pill">Off</span></summary>
+            <div class="ak-disclosure-body">
+              <label class="checkbox-row" style="margin:0 0 10px;">
+                <input type="checkbox" id="set-ak-motion-enabled">
+                <span>Wake screen automatically when front camera detects motion</span>
+              </label>
+              <div id="ak-motion-opts">
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Motion Sensitivity</div>
+                <div class="ak-radio-group ak-radio-3" role="radiogroup" aria-label="Motion sensitivity">
+                  <label class="ak-radio-pill"><input type="radio" name="ak-msens" value="low"><span>Low</span></label>
+                  <label class="ak-radio-pill"><input type="radio" name="ak-msens" value="medium" checked><span>Medium</span></label>
+                  <label class="ak-radio-pill"><input type="radio" name="ak-msens" value="high"><span>High</span></label>
+                </div>
+                <div class="form-grid" style="margin-top:12px;align-items:end;">
+                  <label for="set-ak-mtimeout">
+                    Auto-Sleep After Inactivity (sec, 0 = stay awake)
+                    <input type="number" id="set-ak-mtimeout" min="0" max="3600" value="120">
+                  </label>
+                  <label class="checkbox-row" style="margin:0;padding-bottom:8px;">
+                    <input type="checkbox" id="set-ak-mquiet">
+                    <span>Allow wake during Quiet Hours</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="ak-disclosure" id="ak-sec-security">
+            <summary>Lock Task &amp; Admin PIN <span class="ak-summary-pill" id="ak-apps-pill">0 apps</span></summary>
+            <div class="ak-disclosure-body">
+              <div class="ak-sec-grid">
+                <div class="ak-pin-field">
+                  <label for="set-ak-pin">Admin Unlock PIN</label>
+                  <div class="ak-pin-row">
+                    <input type="password" id="set-ak-pin" inputmode="numeric" pattern="\d{4,8}" minlength="4" maxlength="8" placeholder="0000" autocomplete="off" aria-describedby="ak-pin-help">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-toggle-pin" aria-pressed="false" aria-label="Show PIN">Show</button>
+                  </div>
+                  <span id="ak-pin-help" class="muted" style="font-size:11px;">4–8 digits · 5-tap top-right corner on tablet to unlock.</span>
+                </div>
+                <div class="ak-locktask-field">
+                  <label class="checkbox-row" style="margin:0;">
+                    <input type="checkbox" id="set-ak-locktask">
+                    <span>Lock Task Mode</span>
+                  </label>
+                  <span id="ak-locktask-note" class="muted" style="font-size:11px;">Pins Clere + allowed apps (active in Device Owner MDM mode).</span>
+                </div>
+              </div>
+
+              <div class="ak-apps-header">
+                <span style="font-size:12px;font-weight:600;">Allowed Apps (<span id="ak-apps-count">0</span>)</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-refresh-apps">Refresh List</button>
+              </div>
+              <search>
+                <input type="search" id="ak-apps-search" class="ak-search-input" placeholder="Filter by app name or package…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="Filter installed apps">
+              </search>
+              <div id="ak-allowed-apps" class="ak-allowed-apps">
+                <div class="muted" style="font-size:12px;padding:10px;">Connect tablet to discover installed apps.</div>
+              </div>
+            </div>
+          </details>
         </section>
 
         <!-- Pane 1: Status & Controls -->
@@ -1474,6 +1720,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=156" defer></script>
+  <script src="./app.js?v=163" defer></script>
 </body>
 </html>

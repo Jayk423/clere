@@ -70,6 +70,13 @@ echo "==> Syncing frontend to $REMOTE:/srv/web-apps/clere"
 tar -C "$ROOT_DIR/frontend" -czf - . \
   | ssh "${SSH_OPTS[@]}" "$REMOTE" "sudo tar -xzf - -C /srv/web-apps/clere && sudo chown -R $WEB_OWNER /srv/web-apps/clere && sudo chmod -R g+rwX /srv/web-apps/clere"
 
+if [ -f "$ROOT_DIR/android-client/dist/clere-kiosk.apk" ]; then
+  echo "==> Syncing Clere Android Kiosk APK to $REMOTE:/var/lib/clere/photos/apk"
+  ssh "${SSH_OPTS[@]}" "$REMOTE" "sudo mkdir -p /var/lib/clere/photos/apk"
+  tar -C "$ROOT_DIR/android-client/dist" -czf - clere-kiosk.apk clere-kiosk.apk.meta.json 2>/dev/null \
+    | ssh "${SSH_OPTS[@]}" "$REMOTE" "sudo tar -xzf - -C /var/lib/clere/photos/apk && sudo chown -R clere:clere /var/lib/clere/photos/apk"
+fi
+
 echo "==> Syncing Caddyfile (if Caddy is installed)"
 sed -e "s|{{SERVER_HOST}}|$SERVER_HOST|g" -e "s|{{SERVER_PORT}}|$SERVER_PORT|g" "$ROOT_DIR/caddy/clere.caddyfile" \
   | ssh "${SSH_OPTS[@]}" "$REMOTE" "cat > /tmp/clere.caddyfile"

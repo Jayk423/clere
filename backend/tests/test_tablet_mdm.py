@@ -1,0 +1,345 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import os
+import stat
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config_store import ConfigStore
+from app.html_builder import build_dashboard_html
+from app.main import app, store as main_store
+from app.scheduler import RenderScheduler
+from app.schemas import AndroidKioskConfig, DashboardConfig, PageConfig, WidgetConfig, build_default_config, ensure_default_devices
+from app.tablet_hub import (
+    AndroidAgentHub,
+    build_pairing_qr_payload,
+    build_tablet_policy,
+    build_zero_touch_qr_payload,
+    generate_agent_token,
+    normalize_command,
+    normalize_telemetry,
+    render_qr_svg,
+    tablet_hub,
+    verify_agent_token,
+)
+
+
+def test_android_kiosk_config_defaults_and_pin_validation():
+    ak = AndroidKioskConfig()
+    assert ak.enabled is False
+    assert ak.kiosk_pin == "0000"
+    assert ak.quiet_mode == "off"
+
+    ak2 = AndroidKioskConfig(kiosk_pin="123456", quiet_mode="blackout", quiet_brightness=10)
+    assert ak2.kiosk_pin == "123456"
+
+    with pytest.raises(ValueError):
+        AndroidKioskConfig(kiosk_pin="12")
+
+
+def test_config_store_enforces_0600_permissions(tmp_path: Path):
+    cfg_path = tmp_path / "config.json"
+    cs = ConfigStore(cfg_path)
+    cfg = ensure_default_devices(build_default_config())
+    cs.save(cfg)
+    mode = stat.S_IMODE(cfg_path.stat().st_mode)
+    assert mode == 0o600
+
+    # Save a second time to verify backup file also gets 0o600
+    cs.save(cfg)
+    backups = list((tmp_path / "backups").glob("config-*.json"))
+    assert len(backups) == 1
+    assert stat.S_IMODE(backups[0].stat().st_mode) == 0o600
+
+
+def test_command_aliases_and_telemetry_normalization():
+    cmd, params = normalize_command("blackout_on", {})
+    assert cmd == "display.blackout"
+    assert params == {"enabled": True}
+
+    cmd2, _ = normalize_command("brightness", {"value": 128})
+    assert cmd2 == "display.brightness"
+
+    norm = normalize_telemetry(
+        {
+            "battery_percent": 82,
+            "charging": True,
+            "battery_temp_c": 30.0,
+            "wifi_ssid": "ClereLAN",
+            "wifi_signal_dbm": -52,
+            "screen_on": True,
+            "screen_brightness": 255,
+            "is_device_owner": True,
+        },
+        connected=True,
+        meta={"protocol_version": 1, "capabilities": ["device_owner", "lock_task"], "app_version": "1.0.0"},
+    )
+    assert norm["reachable"] is True
+    assert norm["battery_percent"] == 82
+    assert norm["battery_temp_f"] == 86
+    assert norm["wifi_bars"] == 4
+    assert norm["fl_intensity"] == 24
+    assert norm["is_device_owner"] is True
+    assert "lock_task" in norm["capabilities"]
+
+
+def test_qr_payloads_and_svg_rendering():
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    tab.android_kiosk.agent_token = generate_agent_token()
+
+    pair = build_pairing_qr_payload("http://192.168.1.10:8087", tab)
+    assert pair["clere_pair"] == 1
+    assert pair["device_id"] == tab.id
+    assert pair["token"] == tab.android_kiosk.agent_token
+
+    zt = build_zero_touch_qr_payload(
+        "http://192.168.1.10:8087",
+        tab,
+        apk_info={"available": True, "cert_signature_checksum": "abc123checksum"},
+        wifi_ssid="HomeNet",
+        wifi_password="secret",
+    )
+    assert zt["android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM"] == "abc123checksum"
+    assert zt["android.app.extra.PROVISIONING_WIFI_SSID"] == "HomeNet"
+    assert zt["android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE"]["device_id"] == tab.id
+
+    svg = render_qr_svg('{"clere_pair":1}')
+    assert "<svg" in svg and "</svg>" in svg
+
+
+def test_hub_event_bus_and_rpc_roundtrip():
+    async def _run():
+        hub = AndroidAgentHub()
+        received_events = []
+
+        async def listener(dev_id: str, ev_name: str, data: dict):
+            received_events.append((dev_id, ev_name, data))
+
+        hub.on_event(listener)
+
+        class FakeWS:
+            def __init__(self):
+                self.sent = []
+
+            async def send_json(self, obj):
+                self.sent.append(obj)
+                if obj.get("type") == "rpc":
+                    await hub.handle_message(
+                        sess,
+                        {"type": "rpc_result", "id": obj["id"], "ok": True, "result": {"screen_brightness": 120}},
+                    )
+
+        ws = FakeWS()
+        sess = await hub.register("tab-1", ws)
+        await hub.handle_message(
+            sess,
+            {
+                "type": "hello",
+                "protocol_version": 1,
+                "capabilities": ["brightness", "app_launch"],
+                "is_device_owner": False,
+                "telemetry": {"battery_percent": 75, "charging": False, "screen_brightness": 200},
+                "apps": [{"package": "com.spotify.music", "label": "Spotify"}],
+            },
+        )
+        await hub.handle_message(sess, {"type": "event", "event": "screen.changed", "data": {"screen_on": True}})
+
+        assert len(received_events) == 1
+        assert received_events[0] == ("tab-1", "screen.changed", {"screen_on": True})
+
+        res = await hub.run_action("tab-1", "brightness", {"value": 120})
+        assert res["command"] == "display.brightness"
+        assert hub.get_status("tab-1")["screen_brightness"] == 120
+
+        apps = await hub.list_apps("tab-1")
+        assert apps == [{"package": "com.spotify.music", "label": "Spotify"}]
+        await hub.unregister("tab-1", sess)
+        assert hub.is_connected("tab-1") is False
+
+    asyncio.run(_run())
+
+
+def test_scheduler_tablet_quiet_hours_transitions(tmp_path: Path, monkeypatch):
+    async def _run():
+        cs = ConfigStore(tmp_path / "config.json")
+        cfg = ensure_default_devices(build_default_config())
+        cfg.schedule.quiet_hours.enabled = True
+        cfg.schedule.quiet_hours.start_hour = 23
+        cfg.schedule.quiet_hours.end_hour = 6
+        tab = next(d for d in cfg.devices if d.kind == "tablet")
+        tab.android_kiosk.enabled = True
+        tab.android_kiosk.quiet_mode = "blackout"
+        tab.android_kiosk.quiet_brightness = 12
+        tab.android_kiosk.day_brightness = 195
+        cs.save(cfg)
+
+        calls = []
+        monkeypatch.setattr(tablet_hub, "is_connected", lambda dev_id: dev_id == tab.id)
+
+        async def fake_run(dev_id, cmd, params=None, **kw):
+            calls.append((dev_id, cmd, params))
+            return {"command": cmd, "result": {}}
+
+        monkeypatch.setattr(tablet_hub, "run_action", fake_run)
+
+        sched = RenderScheduler(cs)
+        tz = ZoneInfo("America/New_York")
+        await sched.sync_tablet_quiet_hours(cfg, datetime(2026, 12, 28, 23, 30, tzinfo=tz))
+        assert calls == [
+            (tab.id, "display.brightness", {"value": 12}),
+            (tab.id, "display.blackout", {"enabled": True}),
+        ]
+        calls.clear()
+        await sched.sync_tablet_quiet_hours(cfg, datetime(2026, 12, 28, 23, 45, tzinfo=tz))
+        assert calls == []
+
+        await sched.sync_tablet_quiet_hours(cfg, datetime(2026, 12, 29, 7, 0, tzinfo=tz))
+        assert calls == [
+            (tab.id, "display.blackout", {"enabled": False}),
+            (tab.id, "display.brightness", {"value": 195}),
+            (tab.id, "screen.on", {}),
+        ]
+
+    asyncio.run(_run())
+
+
+def test_kiosk_launcher_renders_android_app_and_tablet_action():
+    cfg = ensure_default_devices(build_default_config())
+    page = PageConfig(
+        id="p-kl",
+        name="Launcher Test",
+        widgets=[
+            WidgetConfig(
+                id="w-kl",
+                type="kiosk_launcher",
+                x=0,
+                y=0,
+                w=12,
+                h=6,
+                settings={
+                    "layout": "grid",
+                    "columns": 2,
+                    "items": [
+                        {
+                            "label": "Spotify",
+                            "target_type": "android_app",
+                            "package": "com.spotify.music",
+                            "url": "https://open.spotify.com/",
+                            "icon": "music",
+                            "accent": "emerald",
+                        },
+                        {
+                            "label": "Sleep",
+                            "target_type": "tablet_action",
+                            "tablet_action": "screen_off",
+                            "url": "#",
+                            "icon": "bed",
+                            "accent": "slate",
+                        },
+                    ],
+                },
+            )
+        ],
+    )
+    html = asyncio.run(build_dashboard_html(cfg, page, mode="tablet", offline_mock=True))
+    assert 'data-kl-type="android_app"' in html
+    assert 'data-kl-package="com.spotify.music"' in html
+    assert 'data-kl-type="tablet_action"' in html
+    assert 'data-kl-action="screen_off"' in html
+
+
+def test_tablet_api_ws_provisioning_apk_and_security(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.setenv("DASHBOARDS_MEDIA_DIR", str(tmp_path / "media"))
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    tab.android_kiosk.agent_token = generate_agent_token()
+    tab.android_kiosk.kiosk_pin = "4321"
+    main_store.save(cfg)
+
+    client = TestClient(app)
+
+    # /api/kiosk/pages must never leak agent_token or kiosk_pin
+    kp = client.get(f"/api/kiosk/pages?device={tab.id}")
+    assert kp.status_code == 200
+    assert tab.android_kiosk.agent_token not in kp.text
+    assert "4321" not in kp.text
+
+    # Provisioning endpoint returns Pairing & Zero-Touch SVGs
+    prov = client.get(f"/api/tablet/{tab.id}/provisioning?server_url=http://192.168.1.5:8087")
+    assert prov.status_code == 200
+    pdata = prov.json()
+    assert "<svg" in pdata["pairing"]["qr_svg"]
+    assert "<svg" in pdata["zero_touch"]["qr_svg"]
+    assert "dpm set-device-owner" in pdata["adb_device_owner_cmd"]
+
+    # Upload & download APK
+    fake_apk = b"PK\x03\x04" + b"\x00" * 2048
+    up = client.post(
+        "/api/tablet/apk",
+        files={"file": ("clere-kiosk.apk", fake_apk, "application/vnd.android.package-archive")},
+        data={"version_name": "1.2.3", "version_code": "12", "cert_signature_checksum": "sigXYZ"},
+    )
+    assert up.status_code == 200
+    assert up.json()["available"] is True
+    assert up.json()["version_name"] == "1.2.3"
+    dl = client.get("/api/tablet/apk")
+    assert dl.status_code == 200
+    assert dl.content == fake_apk
+
+    # WebSocket rejects bad token
+    with pytest.raises(Exception):
+        with client.websocket_connect(f"/api/tablet/ws?device={tab.id}&token=wrong"):
+            pass
+
+    # WebSocket accepts valid token, sends welcome+policy, and updates live status & apps
+    with client.websocket_connect(
+        f"/api/tablet/ws?device={tab.id}",
+        headers={"Authorization": f"Bearer {tab.android_kiosk.agent_token}"},
+    ) as ws:
+        welcome = ws.receive_json()
+        assert welcome["type"] == "welcome"
+        assert welcome["policy"]["kiosk_pin"] == "4321"
+
+        ws.send_json(
+            {
+                "type": "hello",
+                "protocol_version": 1,
+                "capabilities": ["brightness", "app_launch", "device_owner"],
+                "is_device_owner": True,
+                "device_model": "Lenovo Tab P11 Plus",
+                "android_version": "12",
+                "app_version": "1.0.0",
+                "telemetry": {"battery_percent": 91, "charging": True, "screen_brightness": 180},
+                "apps": [{"package": "com.spotify.music", "label": "Spotify"}],
+            }
+        )
+        # Allow message processing
+        st = client.get(f"/api/tablet/{tab.id}/status")
+        assert st.status_code == 200
+        sdata = st.json()
+        assert sdata["reachable"] is True
+        assert sdata["battery_percent"] == 91
+        assert sdata["is_device_owner"] is True
+
+        apps_resp = client.get(f"/api/tablet/{tab.id}/apps")
+        assert apps_resp.status_code == 200
+        assert apps_resp.json()["apps"] == [{"package": "com.spotify.music", "label": "Spotify"}]
+
+        # Kiosk proxy blocks unlisted package
+        denied = client.post(
+            "/api/kiosk/tablet-action",
+            json={"device_id": tab.id, "action": "launch_app", "package": "com.evil.unlisted"},
+        )
+        assert denied.status_code == 403

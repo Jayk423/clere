@@ -1,0 +1,142 @@
+package com.clere.kiosk
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+class Prefs(context: Context) {
+    private val sp: SharedPreferences =
+        context.applicationContext.getSharedPreferences("clere_kiosk_prefs", Context.MODE_PRIVATE)
+
+    var serverUrl: String
+        get() = sp.getString("server_url", "")?.trim()?.trimEnd('/') ?: ""
+        set(value) = sp.edit().putString("server_url", value.trim().trimEnd('/')).apply()
+
+    var deviceId: String
+        get() = sp.getString("device_id", "")?.trim() ?: ""
+        set(value) = sp.edit().putString("device_id", value.trim()).apply()
+
+    var agentToken: String
+        get() = sp.getString("agent_token", "")?.trim() ?: ""
+        set(value) = sp.edit().putString("agent_token", value.trim()).apply()
+
+    var kioskUrl: String
+        get() = sp.getString("kiosk_url", "")?.trim() ?: ""
+        set(value) = sp.edit().putString("kiosk_url", value.trim()).apply()
+
+    var kioskPin: String
+        get() = sp.getString("kiosk_pin", "0000")?.ifBlank { "0000" } ?: "0000"
+        set(value) = sp.edit().putString("kiosk_pin", value.ifBlank { "0000" }).apply()
+
+    var lockTaskEnabled: Boolean
+        get() = sp.getBoolean("lock_task_enabled", true)
+        set(value) = sp.edit().putBoolean("lock_task_enabled", value).apply()
+
+    var idleReturnSeconds: Int
+        get() = sp.getInt("idle_return_seconds", 180)
+        set(value) = sp.edit().putInt("idle_return_seconds", value.coerceAtLeast(0)).apply()
+
+    var blackoutActive: Boolean
+        get() = sp.getBoolean("blackout_active", false)
+        set(value) = sp.edit().putBoolean("blackout_active", value).apply()
+
+    var dayBrightness: Int
+        get() = sp.getInt("day_brightness", 180)
+        set(value) = sp.edit().putInt("day_brightness", value.coerceIn(1, 255)).apply()
+
+    var quietMode: String
+        get() = sp.getString("quiet_mode", "off") ?: "off"
+        set(value) = sp.edit().putString("quiet_mode", value).apply()
+
+    var motionWakeEnabled: Boolean
+        get() = sp.getBoolean("motion_wake_enabled", false)
+        set(value) = sp.edit().putBoolean("motion_wake_enabled", value).apply()
+
+    var motionSensitivity: String
+        get() = sp.getString("motion_sensitivity", "medium") ?: "medium"
+        set(value) = sp.edit().putString("motion_sensitivity", value).apply()
+
+    var motionWakeInQuietHours: Boolean
+        get() = sp.getBoolean("motion_wake_in_quiet_hours", false)
+        set(value) = sp.edit().putBoolean("motion_wake_in_quiet_hours", value).apply()
+
+    var motionTimeoutSeconds: Int
+        get() = sp.getInt("motion_timeout_seconds", 120)
+        set(value) = sp.edit().putInt("motion_timeout_seconds", value.coerceAtLeast(0)).apply()
+
+    var allowedPackages: List<String>
+        get() {
+            val raw = sp.getString("allowed_packages", "[]") ?: "[]"
+            return try {
+                val arr = JSONArray(raw)
+                List(arr.length()) { arr.optString(it, "") }.filter { it.isNotBlank() }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        set(value) {
+            val arr = JSONArray()
+            value.distinct().filter { it.isNotBlank() }.forEach { arr.put(it) }
+            sp.edit().putString("allowed_packages", arr.toString()).apply()
+        }
+
+    fun isPaired(): Boolean =
+        serverUrl.isNotBlank() && deviceId.isNotBlank() && agentToken.isNotBlank()
+
+    fun effectiveKioskUrl(): String {
+        if (kioskUrl.isNotBlank()) return kioskUrl
+        if (serverUrl.isBlank()) return ""
+        return "$serverUrl/kiosk/?device=$deviceId"
+    }
+
+    fun applyPolicy(policy: JSONObject) {
+        val pin = policy.optString("kiosk_pin", "").trim()
+        if (pin.length in 4..8) kioskPin = pin
+        if (policy.has("lock_task_enabled")) {
+            lockTaskEnabled = policy.optBoolean("lock_task_enabled", true)
+        }
+        if (policy.has("idle_return_seconds")) {
+            idleReturnSeconds = policy.optInt("idle_return_seconds", 180)
+        }
+        val pkgs = policy.optJSONArray("allowed_packages")
+        if (pkgs != null) {
+            allowedPackages = List(pkgs.length()) { pkgs.optString(it, "") }.filter { it.isNotBlank() }
+        }
+        if (policy.has("day_brightness")) {
+            dayBrightness = policy.optInt("day_brightness", 180)
+        }
+        if (policy.has("quiet_mode")) {
+            quietMode = policy.optString("quiet_mode", "off")
+        }
+        if (policy.has("motion_wake_enabled")) {
+            motionWakeEnabled = policy.optBoolean("motion_wake_enabled", false)
+        }
+        if (policy.has("motion_sensitivity")) {
+            motionSensitivity = policy.optString("motion_sensitivity", "medium")
+        }
+        if (policy.has("motion_wake_in_quiet_hours")) {
+            motionWakeInQuietHours = policy.optBoolean("motion_wake_in_quiet_hours", false)
+        }
+        if (policy.has("motion_timeout_seconds")) {
+            motionTimeoutSeconds = policy.optInt("motion_timeout_seconds", 120)
+        }
+        val path = policy.optString("kiosk_url_path", "").trim()
+        if (path.isNotBlank() && serverUrl.isNotBlank()) {
+            kioskUrl = if (path.startsWith("http://") || path.startsWith("https://")) {
+                path
+            } else {
+                "$serverUrl/${path.trimStart('/')}"
+            }
+        }
+    }
+
+    fun clearPairing() {
+        sp.edit()
+            .remove("server_url")
+            .remove("device_id")
+            .remove("agent_token")
+            .remove("kiosk_url")
+            .apply()
+    }
+}
