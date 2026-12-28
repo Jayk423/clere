@@ -74,7 +74,6 @@ class KioskActivity : AppCompatActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#090d16"))
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
@@ -83,7 +82,6 @@ class KioskActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
-            settings.offscreenPreRaster = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             settings.cacheMode = WebSettings.LOAD_DEFAULT
