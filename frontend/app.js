@@ -5933,7 +5933,7 @@
       if (!Array.isArray(s.items)) s.items = [];
       const lay = s.layout || "grid";
       const cols = s.columns || 2;
-      const icons = ["home", "sofa", "bed", "light", "thermostat", "checklist", "grid", "tv", "music", "lock", "camera", "wrench", "link"];
+      const icons = ["clere", "ha", "home", "sofa", "bed", "light", "thermostat", "checklist", "grid", "tv", "music", "lock", "camera", "wrench", "link"];
       const accents = ["sky", "indigo", "violet", "rose", "coral", "amber", "emerald", "teal", "cyan", "slate"];
       const curDev = activeDeviceProfile();
       const activeTabId = (curDev && curDev.kind === "tablet")
@@ -5946,17 +5946,7 @@
           if (apps.length) renderInspector();
         });
       }
-      const COMMON_ANDROID_APPS = [
-        { package: "com.spotify.music", label: "Spotify" },
-        { package: "io.homeassistant.companion.android", label: "Home Assistant" },
-        { package: "com.google.android.youtube", label: "YouTube" },
-        { package: "com.sonos.acr2", label: "Sonos" },
-        { package: "com.ringapp", label: "Ring" },
-        { package: "com.mcu.reolink", label: "Reolink" },
-        { package: "com.google.android.calendar", label: "Google Calendar" },
-        { package: "com.android.chrome", label: "Chrome" },
-      ];
-      const mergedApps = discoveredApps.length ? discoveredApps : COMMON_ANDROID_APPS;
+      const mergedApps = discoveredApps;
       const itemsHtml = s.items.map((it, idx) => {
         const curHex = resolveKioskHex(it.accent || "sky") || "#38bdf8";
         const tType = it.target_type || "url";
@@ -5979,7 +5969,7 @@
           </select>
           ${tType === "android_app" ? `
             <select class="kl-in-pkg-pick">
-              <option value="">${discoveredApps.length ? "— Choose an installed app —" : "— Choose an Android app —"}</option>
+              <option value="">${discoveredApps.length ? "— Choose an installed app —" : "— Click Load Tablet Apps to discover —"}</option>
               ${appOpts}${customOpt}
             </select>
           ` : tType === "tablet_action" ? `
@@ -6014,10 +6004,8 @@
         <div style="font-size:11px;font-weight:700;margin:8px 0 4px;">Quick Presets</div>
         <div class="kl-presets">
           <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="ha_home">+ HA Controls</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="spotify_app">+ Spotify App</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="ha_app">+ HA App</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="screen_off">+ Screen Off</button>
           <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="apps">+ Clere Studio</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="screen_off">+ Sleep Screen</button>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px;">
           <span style="font-size:11px;font-weight:700;">Buttons (${s.items.length})</span>
@@ -6044,11 +6032,9 @@
         }
       });
       const PRESETS = {
-        ha_home: { label: "Home Controls", subtitle: "Lights, Climate & Rooms", target_type: "url", url: "http://homeassistant.local:8123/", icon: "home", accent: "sky" },
-        spotify_app: { label: "Spotify", subtitle: "Music & Podcasts", target_type: "android_app", package: "com.spotify.music", url: "https://open.spotify.com/", icon: "music", accent: "emerald" },
-        ha_app: { label: "Home Assistant", subtitle: "Native Android App", target_type: "android_app", package: "io.homeassistant.companion.android", url: "http://homeassistant.local:8123/", icon: "home", accent: "sky" },
+        ha_home: { label: "Home Controls", subtitle: "Lights, Climate & Rooms", target_type: "url", url: "http://homeassistant.local:8123/", icon: "ha", accent: "sky" },
+        apps: { label: "Clere Studio", subtitle: "Layout Designer", target_type: "url", url: "./", icon: "clere", accent: "violet" },
         screen_off: { label: "Sleep Screen", subtitle: "Turn off display", target_type: "tablet_action", tablet_action: "screen_off", url: "#", icon: "bed", accent: "slate" },
-        apps: { label: "Clere", subtitle: "Layout Designer", target_type: "url", url: "./", icon: "grid", accent: "violet" },
       };
       container.querySelectorAll("[data-kl-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
