@@ -330,7 +330,12 @@ class ClereAgentService : Service() {
         scheduleMotionSleep()
     }
 
+    private var lastInteractionMs = 0L
+
     fun onUserInteraction() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastInteractionMs < 5000L) return
+        lastInteractionMs = now
         if (prefs.motionWakeEnabled && !isScreenAsleepOrBlackout()) {
             scheduleMotionSleep()
         }

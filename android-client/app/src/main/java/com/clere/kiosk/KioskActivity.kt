@@ -66,6 +66,7 @@ class KioskActivity : AppCompatActivity() {
         controller = DeviceController(this)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        selectHighestRefreshRate()
 
         rootLayout = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#090d16"))
@@ -73,8 +74,16 @@ class KioskActivity : AppCompatActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#090d16"))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.offscreenPreRaster = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             settings.cacheMode = WebSettings.LOAD_DEFAULT
@@ -177,8 +186,28 @@ class KioskActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
-        ClereAgentService.instance?.onUserInteraction()
+        if (ev?.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            ClereAgentService.instance?.onUserInteraction()
+        }
         return super.dispatchTouchEvent(ev)
+    }
+
+    private fun selectHighestRefreshRate() {
+        try {
+            val disp = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+            val best = disp.supportedModes.maxByOrNull { it.refreshRate } ?: return
+            if (best.refreshRate > 60f) {
+                val lp = window.attributes
+                lp.preferredDisplayModeId = best.modeId
+                window.attributes = lp
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {
