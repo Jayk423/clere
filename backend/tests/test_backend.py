@@ -1452,6 +1452,78 @@ def test_orchard_os_eink_themes_and_color_eink():
     assert "eink-broadsheet" in b_html
 
 
+def test_tablet_live_widget_updates_and_stocks_refresh(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import html_builder
+    from app.main import app, store
+    from app.schemas import PageConfig, WidgetConfig
+
+    html_builder.invalidate_widget_cache()
+    cfg = build_default_config()
+    cfg.tablet_display.refresh_seconds = 45
+    tpage = PageConfig(
+        id="tablet-markets",
+        name="Markets",
+        widgets=[
+            WidgetConfig(id="w-clk", type="clock", title="", x=0, y=0, w=4, h=4, settings={"style": "minimal"}),
+            WidgetConfig(id="w-stk", type="stocks", title="Markets", x=4, y=0, w=8, h=6, settings={"symbols": ["SPY", "BTC-USD"], "show_sparkline": True}),
+            WidgetConfig(id="w-ha", type="home_assistant", title="Home", x=0, y=6, w=6, h=4, settings={"entities": []}),
+            WidgetConfig(id="w-games", type="kiosk_games", title="Games", x=6, y=6, w=6, h=4, settings={"mode": "hub"}),
+        ],
+    )
+    cfg.tablet_pages = [tpage]
+
+    # Verify page_has_live_market handles list-valued symbols (BTC-USD is 24/7 even when SPY is closed)
+    assert html_builder.is_ticker_live("BTC-USD") is True
+    assert html_builder.page_has_live_market(tpage) is True
+
+    prices = iter([501.25, 512.80])
+
+    async def _fake_fetch_stocks(settings):
+        p = next(prices)
+        return {
+            "quotes": [
+                {"symbol": "SPY", "price": p, "prev_close": 500.0, "delta": p - 500.0, "pct": (p - 500.0) / 5.0, "history": [500.0, p], "history_x": [0.0, 1.0], "error": None},
+                {"symbol": "BTC-USD", "price": 95000.0, "prev_close": 94000.0, "delta": 1000.0, "pct": 1.06, "history": [94000.0, 95000.0], "history_x": [0.0, 1.0], "error": None},
+            ],
+            "show_sparkline": True,
+            "empty_hint": None,
+            "error": None,
+        }
+
+    monkeypatch.setattr(html_builder, "fetch_stocks", _fake_fetch_stocks)
+
+    orig_path = store.path
+    try:
+        store.path = tmp_path / "config.json"
+        store.save(cfg)
+        client = TestClient(app)
+
+        # Initial render includes page id, refresh_seconds, live widget poller, and initial stock price
+        r_html = client.get("/api/kiosk/render/tablet-markets?live=1&vw=1280&vh=800&dpr=1")
+        assert r_html.status_code == 200
+        assert 'data-page-id="tablet-markets"' in r_html.text
+        assert 'data-refresh-seconds="45"' in r_html.text
+        assert "/dashboards/api/kiosk/widgets/" in r_html.text
+        assert "$501.25" in r_html.text
+
+        # Live widget update endpoint returns refreshed stock HTML and skips clock / HA / games
+        r_upd = client.get("/api/kiosk/widgets/tablet-markets?fresh=1&vw=1280&vh=800&dpr=1")
+        assert r_upd.status_code == 200
+        payload = r_upd.json()
+        assert payload["page_id"] == "tablet-markets"
+        widgets = payload["widgets"]
+        assert "w-stk" in widgets
+        assert "$512.80" in widgets["w-stk"]["html"]
+        assert "w-clk" not in widgets
+        assert "w-ha" not in widgets
+        assert "w-games" not in widgets
+    finally:
+        store.path = orig_path
+        html_builder.invalidate_widget_cache()
+
+
+
 
 
 
