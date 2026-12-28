@@ -277,7 +277,7 @@ def _kiosk_launcher_svg(name: str) -> str:
     n = (name or "home").strip().lower()
     icons = {
         "home": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9 21v-6h6v6"/></svg>',
-        "sofa": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M2 11a2 2 0 0 1 2 2v3h16v-3a2 2 0 0 1 2-2"/><path d="M4 16v3M20 16v3"/></svg>',
+        "sofa": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M12 5v9"/><path d="M2 12a2 2 0 0 1 2-2h1a1 1 0 0 1 1 1v3h12v-3a1 1 0 0 1 1-1h1a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4z"/><path d="M5 18v2M19 18v2"/></svg>',
         "bed": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7v11M2 13h20v5M2 11h7a2 2 0 0 1 2 2M11 13V9a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v4"/></svg>',
         "light": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>',
         "thermostat": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2 2 0 0 0-4 0v11.26a4.5 4.5 0 1 0 4 0z"/></svg>',
@@ -331,7 +331,7 @@ def _smart_home_svg(
     if key in ("bedroom", "bed", "bed-king", "bed-queen", "bed-double", "bed-empty", "nursery"):
         return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18v-7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v7"/><path d="M2 14h20"/><path d="M6 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3"/></svg>'
     if key in ("living_room", "lounge", "sofa", "sofa-outline", "sofa-single", "couch", "chair-rolling"):
-        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M2 11a2 2 0 0 1 2 2v4h16v-4a2 2 0 0 1 2-2"/><path d="M4 17v2M20 17v2"/></svg>'
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M12 5v9"/><path d="M2 12a2 2 0 0 1 2-2h1a1 1 0 0 1 1 1v3h12v-3a1 1 0 0 1 1-1h1a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4z"/><path d="M5 18v2M19 18v2"/></svg>'
     if key in ("dining", "dining_room", "kitchen", "silverware", "silverware-fork-knife", "silverware-variant", "stove"):
         return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>'
     if key in ("office", "computer", "study", "reading", "desk", "monitor", "laptop", "desktop-classic"):
@@ -404,25 +404,62 @@ def _smart_home_svg(
     return _ha_domain_svg(kd)
 
 
+def _light_mode_safe_rgb(r: int, g: int, b: int) -> Tuple[int, int, int]:
+    """Ensure a live light RGB color has crisp contrast on light-mode cards (never white-on-white)."""
+    import colorsys
+
+    rr = max(0, min(255, int(r)))
+    gg = max(0, min(255, int(g)))
+    bb = max(0, min(255, int(b)))
+    lum = _srgb_rel_luminance(rr, gg, bb)
+    chroma = max(rr, gg, bb) - min(rr, gg, bb)
+    if chroma < 42 and lum > 0.48:
+        if (bb - rr) >= 10:
+            return (2, 132, 199)
+        return (217, 119, 6)
+    if lum > 0.42:
+        h, l_val, s_val = colorsys.rgb_to_hls(rr / 255.0, gg / 255.0, bb / 255.0)
+        new_l = min(l_val, 0.44)
+        new_s = max(s_val, 0.68) if chroma >= 20 else s_val
+        nr, ng, nb = colorsys.hls_to_rgb(h, new_l, new_s)
+        return (int(round(nr * 255)), int(round(ng * 255)), int(round(nb * 255)))
+    return (rr, gg, bb)
+
+
 def _build_ha_color_css_vars(item: Dict[str, Any], default_rgb: str = "") -> Tuple[str, bool]:
     """Return (css_var_declarations, has_gradient) for a Hue or Home Assistant tablet control."""
     rgb = item.get("rgb_color")
     grads = item.get("gradient_colors") or []
     parts: List[str] = []
     if isinstance(rgb, list) and len(rgb) == 3:
-        parts.append(f"--ha-rgb:{int(rgb[0])},{int(rgb[1])},{int(rgb[2])};")
+        r0, g0, b0 = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        rl, gl, bl = _light_mode_safe_rgb(r0, g0, b0)
+        parts.append(f"--ha-rgb-dark:{r0},{g0},{b0};--ha-rgb-light:{rl},{gl},{bl};")
     elif default_rgb:
-        parts.append(f"--ha-rgb:{default_rgb};")
+        try:
+            d_parts = [int(x.strip()) for x in default_rgb.split(",")[:3]]
+            if len(d_parts) == 3:
+                rl, gl, bl = _light_mode_safe_rgb(d_parts[0], d_parts[1], d_parts[2])
+                parts.append(f"--ha-rgb-dark:{d_parts[0]},{d_parts[1]},{d_parts[2]};--ha-rgb-light:{rl},{gl},{bl};")
+            else:
+                parts.append(f"--ha-rgb-dark:{default_rgb};--ha-rgb-light:{default_rgb};")
+        except Exception:
+            parts.append(f"--ha-rgb-dark:{default_rgb};--ha-rgb-light:{default_rgb};")
     valid_grads = [c for c in grads if isinstance(c, list) and len(c) == 3]
     if len(valid_grads) >= 2:
+        light_grads = [_light_mode_safe_rgb(int(c[0]), int(c[1]), int(c[2])) for c in valid_grads]
         solid_stops = ", ".join(f"rgb({int(c[0])},{int(c[1])},{int(c[2])})" for c in valid_grads)
+        solid_light_stops = ", ".join(f"rgb({c[0]},{c[1]},{c[2]})" for c in light_grads)
         soft_dark_stops = ", ".join(f"rgba({int(c[0])},{int(c[1])},{int(c[2])},0.28)" for c in valid_grads)
-        soft_light_stops = ", ".join(f"rgba({int(c[0])},{int(c[1])},{int(c[2])},0.32)" for c in valid_grads)
+        soft_light_stops = ", ".join(f"rgba({c[0]},{c[1]},{c[2]},0.30)" for c in light_grads)
         ico_stops = ", ".join(f"rgba({int(c[0])},{int(c[1])},{int(c[2])},0.46)" for c in valid_grads)
+        ico_light_stops = ", ".join(f"rgba({c[0]},{c[1]},{c[2]},0.36)" for c in light_grads)
         parts.append(f"--ha-grad:linear-gradient(90deg,{solid_stops});")
+        parts.append(f"--ha-grad-light:linear-gradient(90deg,{solid_light_stops});")
         parts.append(f"--ha-grad-soft:linear-gradient(145deg,{soft_dark_stops},rgba(8,12,20,0.72));")
         parts.append(f"--ha-grad-soft-light:linear-gradient(145deg,{soft_light_stops},rgba(255,255,255,0.62));")
         parts.append(f"--ha-grad-ico:linear-gradient(135deg,{ico_stops});")
+        parts.append(f"--ha-grad-ico-light:linear-gradient(135deg,{ico_light_stops});")
         return ("".join(parts), True)
     return ("".join(parts), False)
 
@@ -7264,6 +7301,13 @@ async def build_dashboard_html(
     background: rgb(var(--ha-rgb, 56, 189, 248));
     box-shadow: 0 0 10px rgba(var(--ha-rgb, 56, 189, 248), 0.9);
   }}
+  /* Adaptive light/dark RGB channel selection so bright/daylight-white Hue lights stay crisp in Light Mode */
+  body.device-tablet [data-ha-entity] {{
+    --ha-rgb: var(--ha-rgb-dark, 56, 189, 248);
+  }}
+  body.device-tablet.theme-light [data-ha-entity] {{
+    --ha-rgb: var(--ha-rgb-light, var(--ha-rgb-dark, 217, 119, 6));
+  }}
   body.device-tablet .ha-tile-on,
   body.device-tablet .ha-hero-on {{
     background: linear-gradient(155deg, rgba(var(--ha-rgb, 56, 189, 248), 0.26) 0%, rgba(var(--ha-rgb, 56, 189, 248), 0.10) 58%, rgba(8, 12, 20, 0.70) 100%) !important;
@@ -7284,9 +7328,16 @@ async def build_dashboard_html(
   body.device-tablet .ha-has-grad .ha-slider-fill {{
     background: var(--ha-grad);
   }}
+  body.device-tablet.theme-light .ha-has-grad .ha-slider-fill {{
+    background: var(--ha-grad-light, var(--ha-grad));
+  }}
   body.device-tablet .ha-has-grad .ha-switch.on {{
     background: var(--ha-grad);
     border-color: rgba(255, 255, 255, 0.42);
+  }}
+  body.device-tablet.theme-light .ha-has-grad .ha-switch.on {{
+    background: var(--ha-grad-light, var(--ha-grad));
+    border-color: rgba(15, 23, 42, 0.22);
   }}
   body.device-tablet .ha-tile-on.ha-has-grad,
   body.device-tablet .ha-hero-on.ha-has-grad,
@@ -7302,6 +7353,11 @@ async def build_dashboard_html(
   body.device-tablet .ha-hero-on.ha-has-grad .ha-ico,
   body.device-tablet .ha-row-on.ha-has-grad .ha-ico {{
     background: var(--ha-grad-ico);
+  }}
+  body.device-tablet.theme-light .ha-tile-on.ha-has-grad .ha-ico,
+  body.device-tablet.theme-light .ha-hero-on.ha-has-grad .ha-ico,
+  body.device-tablet.theme-light .ha-row-on.ha-has-grad .ha-ico {{
+    background: var(--ha-grad-ico-light, var(--ha-grad-ico));
   }}
   body.device-tablet .ha-hero {{
     padding: clamp(18px, 2.4cqw, 30px);
@@ -9293,6 +9349,54 @@ _TABLET_LIVE_SCRIPT = """<script>
       }, delayMs || 2200);
     }
 
+    function _lightSafeRgb(r, g, b) {
+      var rr = Math.max(0, Math.min(255, Math.round(Number(r) || 0)));
+      var gg = Math.max(0, Math.min(255, Math.round(Number(g) || 0)));
+      var bb = Math.max(0, Math.min(255, Math.round(Number(b) || 0)));
+      function lin(c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+      var lum = 0.2126 * lin(rr) + 0.7152 * lin(gg) + 0.0722 * lin(bb);
+      var mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb), chroma = mx - mn;
+      if (chroma < 42 && lum > 0.48) {
+        return (bb - rr) >= 10 ? [2, 132, 199] : [217, 119, 6];
+      }
+      if (lum > 0.42) {
+        var r1 = rr / 255, g1 = gg / 255, b1 = bb / 255;
+        var max1 = Math.max(r1, g1, b1), min1 = Math.min(r1, g1, b1), d = max1 - min1;
+        var h = 0, l = (max1 + min1) / 2, s = 0;
+        if (d > 0) {
+          s = l > 0.5 ? d / (2 - max1 - min1) : d / (max1 + min1);
+          if (max1 === r1) h = ((g1 - b1) / d + (g1 < b1 ? 6 : 0)) / 6;
+          else if (max1 === g1) h = ((b1 - r1) / d + 2) / 6;
+          else h = ((r1 - g1) / d + 4) / 6;
+        }
+        var nl = Math.min(l, 0.44);
+        var ns = chroma >= 20 ? Math.max(s, 0.68) : s;
+        function hue2rgb(p, q, t) {
+          if (t < 0) t += 1; if (t > 1) t -= 1;
+          if (t < 1/6) return p + (q - p) * 6 * t;
+          if (t < 1/2) return q;
+          if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+          return p;
+        }
+        var q = nl < 0.5 ? nl * (1 + ns) : nl + ns - nl * ns;
+        var p = 2 * nl - q;
+        return [
+          Math.round(hue2rgb(p, q, h + 1/3) * 255),
+          Math.round(hue2rgb(p, q, h) * 255),
+          Math.round(hue2rgb(p, q, h - 1/3) * 255)
+        ];
+      }
+      return [rr, gg, bb];
+    }
+
+    function _setHaRgbVars(el, r, g, b) {
+      if (!el) return;
+      var lrgb = _lightSafeRgb(r, g, b);
+      el.style.removeProperty('--ha-rgb');
+      el.style.setProperty('--ha-rgb-dark', r + ',' + g + ',' + b);
+      el.style.setProperty('--ha-rgb-light', lrgb[0] + ',' + lrgb[1] + ',' + lrgb[2]);
+    }
+
     function applyHaEntityDom(entityId, ent, force) {
       if (!entityId || !ent) return;
       if (!force && _haHoldUntil[entityId] && Date.now() < _haHoldUntil[entityId]) return;
@@ -9315,18 +9419,23 @@ _TABLET_LIVE_SCRIPT = """<script>
         el.setAttribute('data-ha-toggleable', ent.toggleable ? '1' : '0');
         el.style.opacity = '';
         if (Array.isArray(ent.rgb_color) && ent.rgb_color.length === 3) {
-          el.style.setProperty('--ha-rgb', ent.rgb_color[0] + ',' + ent.rgb_color[1] + ',' + ent.rgb_color[2]);
+          _setHaRgbVars(el, ent.rgb_color[0], ent.rgb_color[1], ent.rgb_color[2]);
         }
         var grads = Array.isArray(ent.gradient_colors) ? ent.gradient_colors.filter(function(c) { return Array.isArray(c) && c.length === 3; }) : [];
         if (isOn && grads.length >= 2) {
+          var lGrads = grads.map(function(c) { return _lightSafeRgb(c[0], c[1], c[2]); });
           var gSolid = grads.map(function(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }).join(',');
+          var gSolidL = lGrads.map(function(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }).join(',');
           var gDark = grads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.28)'; }).join(',');
-          var gLight = grads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.32)'; }).join(',');
+          var gLight = lGrads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.30)'; }).join(',');
           var gIco = grads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.46)'; }).join(',');
+          var gIcoL = lGrads.map(function(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',0.36)'; }).join(',');
           el.style.setProperty('--ha-grad', 'linear-gradient(90deg,' + gSolid + ')');
+          el.style.setProperty('--ha-grad-light', 'linear-gradient(90deg,' + gSolidL + ')');
           el.style.setProperty('--ha-grad-soft', 'linear-gradient(145deg,' + gDark + ',rgba(8,12,20,0.72))');
           el.style.setProperty('--ha-grad-soft-light', 'linear-gradient(145deg,' + gLight + ',rgba(255,255,255,0.62))');
           el.style.setProperty('--ha-grad-ico', 'linear-gradient(135deg,' + gIco + ')');
+          el.style.setProperty('--ha-grad-ico-light', 'linear-gradient(135deg,' + gIcoL + ')');
           el.classList.add('ha-has-grad');
         } else {
           el.classList.remove('ha-has-grad');
@@ -9629,11 +9738,14 @@ _TABLET_LIVE_SCRIPT = """<script>
           var parts = swRgb.split(',').map(function(n) { return Number(n) || 0; });
           if (parts.length === 3) {
             swBody.rgb_color = parts;
-            if (tileEl) tileEl.style.setProperty('--ha-rgb', parts.join(','));
+            if (tileEl) _setHaRgbVars(tileEl, parts[0], parts[1], parts[2]);
           }
         } else if (swKelv) {
           swBody.color_temp_kelvin = Number(swKelv) || 2700;
-          if (tileEl) tileEl.style.setProperty('--ha-rgb', Number(swKelv) >= 4500 ? '186,230,253' : '253,186,116');
+          if (tileEl) {
+            if (Number(swKelv) >= 4500) _setHaRgbVars(tileEl, 186, 230, 253);
+            else _setHaRgbVars(tileEl, 253, 186, 116);
+          }
         }
         var swSeq = swEid ? nextHaSeq(swEid) : 0;
         if (swEid) {

@@ -550,6 +550,15 @@ def test_hue_and_ha_live_colors_gradients_and_icons():
     hue_html = _render_widget_body(w_hue, {"items": [room]}, now, "Lights", False, card_w=600, card_h=400, page_ctx=ctx)
     assert "ha-has-grad" in hue_html
     assert "--ha-grad:linear-gradient(90deg," in hue_html
+    assert "--ha-grad-light:linear-gradient(90deg," in hue_html
+    assert "--ha-rgb-dark:" in hue_html
+    assert "--ha-rgb-light:" in hue_html
+
+    # 4b. Daylight-white Hue lights get a warm high-contrast light-mode RGB instead of white-on-white
+    from app.html_builder import _light_mode_safe_rgb
+    assert _light_mode_safe_rgb(245, 245, 241) == (217, 119, 6)
+    assert _light_mode_safe_rgb(230, 242, 255) == (2, 132, 199)
+    assert _light_mode_safe_rgb(220, 38, 38) == (220, 38, 38)
 
     ha_ent = _build_ha_entity_dict(
         "light.patio_lights",
