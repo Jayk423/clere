@@ -415,6 +415,7 @@
             ])
       : [
           ["solid", "Solid", "Crisp opaque E-Ink card"],
+          ["glass", "Frosted", "Translucent frosted card over photo backgrounds"],
           ["transparent", "Clear", "No card background"],
           ["halo", "Text Halo", "Transparent card with crisp text halo"],
           ["inverted", "Inverted", "High-contrast inverted card"],
@@ -2649,17 +2650,17 @@
     const doc = iframe && iframe.contentDocument;
     if (!doc || !doc.body) return;
     if (activeDevice === "tablet" && previewTheme === "auto") return;
+    const page = activePage();
+    const effTheme = (page && page.theme) || (config && config.display && config.display.theme) || "light";
     let isDark = false;
     if (previewTheme === "dark") {
       isDark = true;
     } else if (previewTheme === "light") {
       isDark = false;
-    } else if (config && config.display) {
-      const page = activePage();
-      const effTheme = (config.display && config.display.theme) || "light";
+    } else {
       if (effTheme === "dark") {
         isDark = true;
-      } else if (effTheme === "auto" && config.schedule && config.schedule.quiet_hours && config.schedule.quiet_hours.enabled) {
+      } else if (effTheme === "auto" && config && config.schedule && config.schedule.quiet_hours && config.schedule.quiet_hours.enabled) {
         const hr = new Date().getHours();
         const s = config.schedule.quiet_hours.start_hour;
         const e = config.schedule.quiet_hours.end_hour;
@@ -2668,6 +2669,11 @@
     }
     doc.body.classList.toggle("theme-dark", isDark);
     doc.body.classList.toggle("theme-light", !isDark);
+    if (activeDevice !== "tablet") {
+      doc.body.classList.toggle("eink-orchard", effTheme === "orchard_os");
+      doc.body.classList.toggle("eink-antique", effTheme === "antique_os");
+      doc.body.classList.toggle("eink-broadsheet", effTheme === "broadsheet");
+    }
   }
 
   let altHeld = false;
@@ -2993,6 +2999,7 @@
           <option value="broadsheet" ${curTheme === "broadsheet" ? "selected" : ""}>Broadsheet</option>
         </select>
       </label>
+      <button type="button" class="btn btn-secondary btn-sm" id="pm-theme-all" style="width:100%;justify-content:center;">Apply Theme to All E-Ink Pages</button>
       `}
       <div class="form-grid">
         <label><span class="lbl-help">Start Hr${helpTipHtml("Hour (0–23) when this page becomes active in Time-of-Day schedule mode.", "Start Hour")}</span><input type="number" id="pm-start" aria-label="Start Hour" min="0" max="23" value="${page.schedule.start_hour}"></label>
@@ -3229,20 +3236,35 @@
     if ($("#pm-theme")) {
       $("#pm-theme").addEventListener("change", (e) => {
         page.theme = e.target.value || null;
+        applyPreviewThemeToIframe();
         markDirty(true, true);
       });
     }
     if ($("#pm-theme-all")) {
       $("#pm-theme-all").addEventListener("click", () => {
-        const chosen = ($("#pm-theme") && $("#pm-theme").value) || (config.tablet_display && config.tablet_display.theme) || "ambient_dark";
-        if (!config.tablet_display) config.tablet_display = {};
-        config.tablet_display.theme = chosen;
-        (config.tablet_pages || []).forEach((p) => {
-          p.theme = chosen;
-        });
-        renderInspector();
-        markDirty(true, true);
-        showToast("Applied theme to all tablet pages");
+        const isTab = activeDevice === "tablet";
+        if (isTab) {
+          const chosen = ($("#pm-theme") && $("#pm-theme").value) || (config.tablet_display && config.tablet_display.theme) || "ambient_dark";
+          if (!config.tablet_display) config.tablet_display = {};
+          config.tablet_display.theme = chosen;
+          (config.tablet_pages || []).forEach((p) => {
+            p.theme = chosen;
+          });
+          renderInspector();
+          markDirty(true, true);
+          showToast("Applied theme to all tablet pages");
+        } else {
+          const chosen = ($("#pm-theme") && $("#pm-theme").value) || (config.display && config.display.theme) || "light";
+          if (!config.display) config.display = {};
+          config.display.theme = chosen;
+          (config.pages || []).forEach((p) => {
+            p.theme = chosen;
+          });
+          applyPreviewThemeToIframe();
+          renderInspector();
+          markDirty(true, true);
+          showToast("Applied theme to all E-Ink pages");
+        }
       });
     }
     if ($("#pm-standby")) {
@@ -7359,7 +7381,7 @@
       w: 6,
       h: 4,
       show_border: false,
-      backdrop: type === "photo" ? "solid" : "glass",
+      backdrop: type === "photo" ? "solid" : (activeDevice === "tablet" ? "glass" : "solid"),
       auto_scale: true,
       font_scale: 1.0,
       settings: {},

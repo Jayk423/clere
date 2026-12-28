@@ -4293,6 +4293,10 @@ async def build_dashboard_html(
     padding: 2px 4px;
     background: #ffffff;
   }}
+  .card-bg-solid {{
+    background: #ffffff;
+    color: #000000;
+  }}
   .card-bg-scrim {{
     background: rgba(255, 255, 255, 0.72) !important;
     backdrop-filter: blur(8px);
@@ -4359,6 +4363,10 @@ async def build_dashboard_html(
 
   /* E-Ink Dark Mode (white ink on black paper; photos remain un-inverted) */
   body.theme-dark {{
+    background: #000000;
+    color: #ffffff;
+  }}
+  body.theme-dark .card-bg-solid {{
     background: #000000;
     color: #ffffff;
   }}
@@ -8675,44 +8683,98 @@ async def build_dashboard_html(
   body.device-tablet.style-orchard .card.card-bg-transparent .kl-sub {{ color: rgba(226, 232, 240, 0.88) !important; }}
 
   /* --- Dedicated E-Ink Style Themes (Orchard OS, Antique OS, Broadsheet) & Kaleido 3 Color E-Ink --- */
-  body.eink-orchard .card-bordered {{
+  /* Orchard OS (Classic System 7 / Platinum pinstripes & crisp offset shadows) */
+  body.eink-orchard .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-sb-top):not(.card-sb-bottom) {{
     border: 2px solid #000000 !important;
     border-radius: 2px !important;
+    padding: 10px 12px !important;
     box-shadow: 3px 3px 0 #000000 !important;
+  }}
+  body.eink-orchard .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-bg-inverted):not(.card-sb-top):not(.card-sb-bottom) {{
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }}
   body.eink-orchard .card-title {{
     background: repeating-linear-gradient(180deg, #000000 0 1px, #ffffff 1px 3px) !important;
     color: #000000 !important;
     border-bottom: 2px solid #000000 !important;
     padding: 3px 8px !important;
-    margin: -8px -10px 8px -10px !important;
+    margin: -10px -12px 8px -12px !important;
     font-weight: 900 !important;
     text-transform: none !important;
     letter-spacing: 0.02em !important;
     text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff, 0 0 3px #ffffff;
   }}
-  body.eink-antique .card-bordered {{
+  body.theme-dark.eink-orchard .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-sb-top):not(.card-sb-bottom) {{
+    border-color: #ffffff !important;
+    box-shadow: 3px 3px 0 #888888 !important;
+  }}
+  body.theme-dark.eink-orchard .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-bg-inverted):not(.card-sb-top):not(.card-sb-bottom) {{
+    background: #000000 !important;
+    color: #ffffff !important;
+  }}
+  body.theme-dark.eink-orchard .card-title {{
+    background: repeating-linear-gradient(180deg, #ffffff 0 1px, #000000 1px 3px) !important;
+    color: #ffffff !important;
+    border-bottom-color: #ffffff !important;
+    text-shadow: 0 0 3px #000000, 0 0 3px #000000, 0 0 3px #000000;
+  }}
+
+  /* Antique OS (Classic 1998 square beveled windows & solid title bars) */
+  body.eink-antique .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-sb-top):not(.card-sb-bottom) {{
     border: 2px solid #000000 !important;
     border-radius: 0 !important;
-    box-shadow: inset 1px 1px 0 #ffffff, inset -2px -2px 0 #888888, 2px 2px 0 #000000 !important;
+    padding: 10px 12px !important;
+    box-shadow: inset 1.5px 1.5px 0 #ffffff, inset -2px -2px 0 #888888, 2px 2px 0 #000000 !important;
+  }}
+  body.eink-antique .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-bg-inverted):not(.card-sb-top):not(.card-sb-bottom) {{
+    background: #f2f2f2 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }}
   body.eink-antique .card-title {{
     background: #000000 !important;
     color: #ffffff !important;
     padding: 3px 8px !important;
-    margin: -8px -10px 8px -10px !important;
+    margin: -10px -12px 8px -12px !important;
     border-bottom: none !important;
     font-weight: 800 !important;
     text-transform: none !important;
   }}
-  body.eink-broadsheet {{
+  body.theme-dark.eink-antique .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-sb-top):not(.card-sb-bottom) {{
+    border-color: #ffffff !important;
+    box-shadow: inset 1.5px 1.5px 0 #555555, inset -2px -2px 0 #bbbbbb, 2px 2px 0 #888888 !important;
+  }}
+  body.theme-dark.eink-antique .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-bg-inverted):not(.card-sb-top):not(.card-sb-bottom) {{
+    background: #000000 !important;
+    color: #ffffff !important;
+  }}
+  body.theme-dark.eink-antique .card-title {{
+    background: #ffffff !important;
+    color: #000000 !important;
+  }}
+
+  /* Broadsheet (Editorial newspaper serif & classic double-rule dividers) */
+  body.eink-broadsheet,
+  body.eink-broadsheet .clock-time,
+  body.eink-broadsheet .clock-date,
+  body.eink-broadsheet .wx-temp,
+  body.eink-broadsheet .stk-hero-price {{
     font-family: "Georgia", "Liberation Serif", "Times New Roman", serif !important;
   }}
-  body.eink-broadsheet .card-bordered {{
+  body.eink-broadsheet .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-sb-top):not(.card-sb-bottom) {{
     border: none !important;
     border-top: 3px double #000000 !important;
     border-bottom: 1.5px solid #000000 !important;
     border-radius: 0 !important;
+    padding: 8px 10px !important;
+    box-shadow: none !important;
+  }}
+  body.eink-broadsheet .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-bg-inverted):not(.card-sb-top):not(.card-sb-bottom) {{
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }}
   body.eink-broadsheet .card-title {{
     font-family: "Georgia", "Liberation Serif", serif !important;
@@ -8720,6 +8782,17 @@ async def build_dashboard_html(
     font-weight: 900 !important;
     letter-spacing: 0.09em !important;
     border-bottom: 1px solid #000000 !important;
+  }}
+  body.theme-dark.eink-broadsheet .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-sb-top):not(.card-sb-bottom) {{
+    border-top-color: #ffffff !important;
+    border-bottom-color: #ffffff !important;
+  }}
+  body.theme-dark.eink-broadsheet .card:not(.card-bg-transparent):not(.card-bg-halo):not(.card-bg-inverted):not(.card-sb-top):not(.card-sb-bottom) {{
+    background: #000000 !important;
+    color: #ffffff !important;
+  }}
+  body.theme-dark.eink-broadsheet .card-title {{
+    border-bottom-color: #ffffff !important;
   }}
   body.eink-color .wx-icon svg,
   body.eink-color .wx-day-icon svg {{ color: #d97706 !important; }}

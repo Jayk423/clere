@@ -1450,6 +1450,10 @@ def test_orchard_os_eink_themes_and_color_eink():
     epage.theme = "broadsheet"
     b_html = asyncio.run(build_dashboard_html(cfg, epage, mode="eink", offline_mock=True))
     assert "eink-broadsheet" in b_html
+    assert "body.eink-orchard .card:not(.card-bg-transparent)" in b_html
+    assert "body.theme-dark.eink-orchard" in b_html
+    assert "body.theme-dark.eink-antique" in b_html
+    assert "body.theme-dark.eink-broadsheet" in b_html
 
 
 def test_tablet_live_widget_updates_and_stocks_refresh(tmp_path, monkeypatch):
