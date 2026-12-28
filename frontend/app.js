@@ -5935,8 +5935,17 @@
       const cols = s.columns || 2;
       const icons = ["home", "sofa", "bed", "light", "thermostat", "checklist", "grid", "tv", "music", "lock", "camera", "wrench", "link"];
       const accents = ["sky", "indigo", "violet", "rose", "coral", "amber", "emerald", "teal", "cyan", "slate"];
-      const activeTabId = (typeof activeDeviceId !== "undefined" && activeDeviceId) ? activeDeviceId : "default-tablet";
+      const curDev = activeDeviceProfile();
+      const activeTabId = (curDev && curDev.kind === "tablet")
+        ? curDev.id
+        : ((config?.devices || []).find((d) => d.kind === "tablet" && d.android_kiosk?.enabled)?.id || "default-tablet");
       const discoveredApps = (tabletInstalledAppsCache && tabletInstalledAppsCache.get(activeTabId)) || [];
+      if (!discoveredApps.length && !tabletInstalledAppsCache.has(activeTabId)) {
+        tabletInstalledAppsCache.set(activeTabId, []);
+        fetchTabletInstalledApps(activeTabId, false).then((apps) => {
+          if (apps.length) renderInspector();
+        });
+      }
       const COMMON_ANDROID_APPS = [
         { package: "com.spotify.music", label: "Spotify" },
         { package: "io.homeassistant.companion.android", label: "Home Assistant" },
@@ -6011,16 +6020,27 @@
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px;">
           <span style="font-size:11px;font-weight:700;">Buttons (${s.items.length})</span>
-          <button type="button" class="btn btn-secondary btn-sm" id="sp-kl-fetch-apps">Load Tablet Apps</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="sp-kl-fetch-apps">${discoveredApps.length ? `Refresh Tablet Apps (${discoveredApps.length})` : "Load Tablet Apps"}</button>
         </div>
         <div id="sp-kl-list">${itemsHtml}</div>
         <button type="button" class="btn btn-secondary btn-sm" id="sp-kl-add">+ Add Custom Button</button>
       `;
       $("#sp-kl-lay").addEventListener("change", (e) => { s.layout = e.target.value; markDirty(true, true); });
       $("#sp-kl-cols").addEventListener("change", (e) => { s.columns = clampInt(e.target.value, 1, 6); markDirty(true, true); });
-      $("#sp-kl-fetch-apps").addEventListener("click", async () => {
-        await fetchTabletInstalledApps(activeTabId, true);
-        renderInspector();
+      $("#sp-kl-fetch-apps").addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "Loading…";
+        try {
+          const apps = await fetchTabletInstalledApps(activeTabId, true);
+          showToast(
+            apps.length
+              ? `Loaded ${apps.length} installed apps — pick one under Target: Android App`
+              : "No tablet apps found yet — ensure Clere App is connected"
+          );
+        } finally {
+          renderInspector();
+        }
       });
       const PRESETS = {
         ha_home: { label: "Home Controls", subtitle: "Lights, Climate & Rooms", target_type: "url", url: "http://homeassistant.local:8123/", icon: "home", accent: "sky" },
