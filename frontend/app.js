@@ -5962,7 +5962,10 @@
         const tType = it.target_type || "url";
         const curPkg = it.package || "";
         const curAct = it.tablet_action || "screen_off";
-        const appOpts = mergedApps.map((a) => `<option value="${escapeAttr(a.package)}" ${curPkg === a.package ? "selected" : ""}>${escapeHtml(a.label)} (${escapeHtml(a.package)})</option>`).join("");
+        const appOpts = mergedApps.map((a) => `<option value="${escapeAttr(a.package)}" ${curPkg === a.package ? "selected" : ""}>${escapeHtml(a.label)}</option>`).join("");
+        const customOpt = (curPkg && !mergedApps.some((a) => a.package === curPkg))
+          ? `<option value="${escapeAttr(curPkg)}" selected>${escapeHtml(it.label || curPkg)}</option>`
+          : "";
         return `
         <div class="kl-item-card" data-kl-idx="${idx}">
           <div class="kl-item-row">
@@ -5976,11 +5979,9 @@
           </select>
           ${tType === "android_app" ? `
             <select class="kl-in-pkg-pick">
-              <option value="">${discoveredApps.length ? "— Pick installed app on tablet —" : "— Pick common Android app —"}</option>
-              ${appOpts}
+              <option value="">${discoveredApps.length ? "— Choose an installed app —" : "— Choose an Android app —"}</option>
+              ${appOpts}${customOpt}
             </select>
-            <input type="text" class="kl-in-pkg" value="${escapeAttr(curPkg)}" placeholder="Android package (e.g. com.spotify.music)">
-            <input type="text" class="kl-in-url" value="${escapeAttr(it.url || "")}" placeholder="Optional web fallback URL (outside Kiosk)">
           ` : tType === "tablet_action" ? `
             <select class="kl-in-act">
               <option value="screen_off" ${curAct === "screen_off" ? "selected" : ""}>Screen Off</option>
@@ -6082,14 +6083,13 @@
           pkgPick.addEventListener("change", (e) => {
             if (!e.target.value) return;
             it.package = e.target.value;
+            it.url = "#";
             const found = mergedApps.find((a) => a.package === it.package);
             if (found && (!it.label || it.label === "New Shortcut")) it.label = found.label;
             renderInspector();
             markDirty(true, true);
           });
         }
-        const pkgIn = card.querySelector(".kl-in-pkg");
-        if (pkgIn) pkgIn.addEventListener("input", (e) => { it.package = e.target.value.trim(); markDirty(true, false); });
         const actIn = card.querySelector(".kl-in-act");
         if (actIn) actIn.addEventListener("change", (e) => { it.tablet_action = e.target.value; markDirty(true, true); });
         card.querySelector(".kl-in-ico").addEventListener("change", (e) => { it.icon = e.target.value; markDirty(true, true); });
