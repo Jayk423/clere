@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ClereKiosk" parent="Theme.AppCompat.NoActionBar">
+    <style name="Theme.ClereKiosk" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">#090d16</item>
         <item name="android:statusBarColor">#090d16</item>
         <item name="android:navigationBarColor">#090d16</item>
