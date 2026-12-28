@@ -3,6 +3,7 @@ package com.clere.kiosk
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -97,6 +98,7 @@ class KioskActivity : AppCompatActivity() {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                 WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
             }
+            syncWebViewDarkMode(settings)
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onReceivedSslError(
@@ -217,6 +219,30 @@ class KioskActivity : AppCompatActivity() {
                 window.attributes = lp
             }
         } catch (_: Exception) {
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::webView.isInitialized) {
+            syncWebViewDarkMode(webView.settings, newConfig)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun syncWebViewDarkMode(settings: WebSettings, cfg: Configuration = resources.configuration) {
+        val isNight = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
+            WebSettingsCompat.setForceDarkStrategy(
+                settings,
+                WebSettingsCompat.DARK_STRATEGY_WEB_THEME_DARKENING_ONLY
+            )
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(
+                settings,
+                if (isNight) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+            )
         }
     }
 
