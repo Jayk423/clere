@@ -2077,8 +2077,9 @@ async def tablet_agent_ws(
                 await tablet_hub.handle_message(session, msg)
     except WebSocketDisconnect:
         pass
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging as _logging
+        _logging.getLogger("clere.tablet_hub").warning("Tablet WS error for %s: %s", dev.id, exc)
     finally:
         await tablet_hub.unregister(dev.id, session)
 

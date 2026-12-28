@@ -314,7 +314,7 @@ class KioskActivity : AppCompatActivity() {
         }
     }
 
-    private fun showDashboard() {
+    private fun showDashboard(forceReconnect: Boolean = false) {
         runOnUiThread {
             setupContainer.visibility = View.GONE
             webView.visibility = View.VISIBLE
@@ -323,7 +323,7 @@ class KioskActivity : AppCompatActivity() {
                 loadedUrl = target
                 webView.loadUrl(target)
             }
-            ClereAgentService.start(this, reconnect = true)
+            ClereAgentService.start(this, reconnect = forceReconnect)
             controller.reconcileDeviceOwnerPolicies(this)
         }
     }
@@ -431,7 +431,7 @@ class KioskActivity : AppCompatActivity() {
             prefs.agentToken = token
             if (kioskUrl.isNotBlank()) prefs.kioskUrl = kioskUrl
             Toast.makeText(this, "Paired with Clere!", Toast.LENGTH_SHORT).show()
-            showDashboard()
+            showDashboard(forceReconnect = true)
         } catch (_: Exception) {
             Toast.makeText(this, "Could not parse Pairing QR JSON", Toast.LENGTH_LONG).show()
         }
@@ -482,7 +482,7 @@ class KioskActivity : AppCompatActivity() {
                 prefs.kioskUrl = "$serverUrl/${kioskPath.trimStart('/')}"
                 runOnUiThread {
                     Toast.makeText(this, "Enrolled as ${res.optString("device_name", devId)}!", Toast.LENGTH_SHORT).show()
-                    showDashboard()
+                    showDashboard(forceReconnect = true)
                 }
             } catch (exc: Exception) {
                 runOnUiThread {
@@ -536,7 +536,7 @@ class KioskActivity : AppCompatActivity() {
                 prefs.deviceId = inDev.text.toString()
                 prefs.agentToken = inTok.text.toString()
                 if (prefs.isPaired()) {
-                    showDashboard()
+                    showDashboard(forceReconnect = true)
                 } else {
                     Toast.makeText(this, "Server URL, Device ID, and Token are required", Toast.LENGTH_SHORT).show()
                 }

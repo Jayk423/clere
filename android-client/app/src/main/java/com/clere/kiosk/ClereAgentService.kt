@@ -40,7 +40,7 @@ class ClereAgentService : Service() {
     @Volatile
     private var isStopped = false
 
-    private var reconnectDelayMs = 2000L
+    private var reconnectDelayMs = 1000L
     private var idleReturnRunnable: Runnable? = null
     private var motionSleepRunnable: Runnable? = null
 
@@ -84,7 +84,6 @@ class ClereAgentService : Service() {
         registerEventReceivers()
         mainHandler.postDelayed(telemetryRunnable, 5_000L)
         syncMotionDetector()
-        connectIfPaired()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -185,14 +184,14 @@ class ClereAgentService : Service() {
         Log.i(TAG, "Connecting to Clere agent WebSocket: $url")
         val client = LocalTlsHelper.buildClientForServer(
             prefs,
-            connectTimeoutSec = 10,
+            connectTimeoutSec = 6,
             readTimeoutSec = 0,
-            pingIntervalSec = 25,
+            pingIntervalSec = 8,
         )
         httpClient = client
         webSocket = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
-                reconnectDelayMs = 2000L
+                reconnectDelayMs = 1000L
                 Log.i(TAG, "Connected to Clere server")
                 worker.execute { sendHello(ws) }
             }
@@ -217,7 +216,7 @@ class ClereAgentService : Service() {
     private fun scheduleReconnect() {
         if (isStopped || !prefs.isPaired()) return
         val delay = reconnectDelayMs
-        reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(30_000L)
+        reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(5_000L)
         mainHandler.postDelayed({ connectIfPaired() }, delay)
     }
 

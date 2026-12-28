@@ -271,6 +271,8 @@ class AndroidAgentHub:
         session.last_seen = time.monotonic()
         mtype = str(msg.get("type") or "").strip().lower()
         dev_id = session.device_id
+        if self._sessions.get(dev_id) is None:
+            self._sessions[dev_id] = session
 
         if mtype == "hello":
             session.meta = {
