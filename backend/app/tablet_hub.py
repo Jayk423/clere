@@ -54,6 +54,7 @@ KNOWN_COMMANDS = frozenset({
     "app.launch",
     "app.list",
     "app.foreground",
+    "app.install",
     "browser.reload",
     "device.screenshot",
     "system.reboot",

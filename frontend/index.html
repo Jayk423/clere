@@ -771,6 +771,12 @@
               <div id="ak-allowed-apps" class="ak-allowed-apps">
                 <div class="muted" style="font-size:12px;padding:10px;">Connect tablet to discover installed apps.</div>
               </div>
+              <div class="ak-upload-row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+                <input type="file" id="ak-app-apk-file" accept=".apk" class="ak-visually-hidden">
+                <label for="ak-app-apk-file" class="btn btn-secondary btn-sm ak-file-trigger">Choose App .apk</label>
+                <span id="ak-app-apk-filename" class="muted ak-file-name">Install any Android app silently (MDM)</span>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-ak-install-app-apk" data-ak-cap="ota_install" disabled>Install on Tablet</button>
+              </div>
             </div>
           </details>
         </section>
@@ -1744,6 +1750,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=169" defer></script>
+  <script src="./app.js?v=170" defer></script>
 </body>
 </html>

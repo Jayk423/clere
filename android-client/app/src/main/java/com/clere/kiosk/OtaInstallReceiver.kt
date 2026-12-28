@@ -11,12 +11,17 @@ class OtaInstallReceiver : BroadcastReceiver() {
         val status = intent?.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             ?: PackageInstaller.STATUS_FAILURE
         val msg = intent?.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
-        Log.i("ClereOtaReceiver", "OTA install status=$status msg=$msg")
+        val relaunch = intent?.getBooleanExtra("relaunch_kiosk", true) ?: true
+        Log.i("ClereOtaReceiver", "Silent APK install status=$status relaunch=$relaunch msg=$msg")
         if (status == PackageInstaller.STATUS_SUCCESS) {
-            val launch = Intent(context, KioskActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (relaunch) {
+                val launch = Intent(context, KioskActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                context.startActivity(launch)
+            } else {
+                ClereAgentService.instance?.pushInstalledAppsNow()
             }
-            context.startActivity(launch)
         }
     }
 }

@@ -68,8 +68,16 @@ class CommandRegistry(
             val apkPath = params.optString("apk_path", "/api/tablet/apk").trim()
             val url = if (rawUrl.isNotBlank()) rawUrl else "${prefs.serverUrl}$apkPath"
             val sha = params.optString("apk_sha256", "").trim().ifBlank { null }
-            controller.startSilentOtaUpdate(url, sha)
+            controller.startSilentOtaUpdate(url, sha, relaunchKiosk = true)
             JSONObject().put("ota_started", true)
+        }
+        register("app.install") { params ->
+            val rawUrl = params.optString("apk_url", "").trim()
+            val apkPath = params.optString("apk_path", "").trim()
+            val url = if (rawUrl.isNotBlank()) rawUrl else "${prefs.serverUrl}$apkPath"
+            val sha = params.optString("apk_sha256", "").trim().ifBlank { null }
+            controller.startSilentOtaUpdate(url, sha, relaunchKiosk = false)
+            JSONObject().put("install_started", true)
         }
         register("policy.sync") { params ->
             prefs.applyPolicy(params)

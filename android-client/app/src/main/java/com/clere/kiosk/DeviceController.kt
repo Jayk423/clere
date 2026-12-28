@@ -344,14 +344,14 @@ class DeviceController(private val context: Context) {
         }
     }
 
-    fun startSilentOtaUpdate(apkUrl: String, expectedSha256: String?) {
+    fun startSilentOtaUpdate(apkUrl: String, expectedSha256: String?, relaunchKiosk: Boolean = true) {
         if (!isDeviceOwner()) {
-            throw IllegalStateException("Silent OTA updates require Device Owner mode.")
+            throw IllegalStateException("Silent APK installs require Device Owner mode.")
         }
         val client = LocalTlsHelper.buildClientForServer(
             prefs,
             connectTimeoutSec = 15,
-            readTimeoutSec = 120,
+            readTimeoutSec = 180,
         )
         val req = Request.Builder().url(apkUrl).build()
         val resp = client.newCall(req).execute()
@@ -372,11 +372,13 @@ class DeviceController(private val context: Context) {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         val sessionId = installer.createSession(params)
         installer.openSession(sessionId).use { session ->
-            session.openWrite("clere-kiosk.apk", 0, apkBytes.size.toLong()).use { out ->
+            session.openWrite("install.apk", 0, apkBytes.size.toLong()).use { out ->
                 out.write(apkBytes)
                 session.fsync(out)
             }
-            val cbIntent = Intent(appCtx, OtaInstallReceiver::class.java)
+            val cbIntent = Intent(appCtx, OtaInstallReceiver::class.java).apply {
+                putExtra("relaunch_kiosk", relaunchKiosk)
+            }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
             val pi = PendingIntent.getBroadcast(appCtx, sessionId, cbIntent, flags)

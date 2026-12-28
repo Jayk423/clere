@@ -189,7 +189,7 @@ async def optional_studio_auth(request: Request, call_next):
         "/meta.json",
     )
     if path.startswith(open_prefixes) or (
-        path == "/api/tablet/apk" and request.method == "GET"
+        (path == "/api/tablet/apk" or path.startswith("/api/tablet/app-apk/")) and request.method == "GET"
     ) or (
         path == "/api/tablet/enroll" and request.method == "POST"
     ) or (
@@ -2245,6 +2245,77 @@ async def upload_tablet_apk(
     }
     apk_path.with_suffix(".apk.meta.json").write_text(_json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return get_apk_info()
+
+
+@app.get("/api/tablet/app-apk/{apk_id}")
+async def download_third_party_apk(apk_id: str):
+    import re as _re
+
+    clean_id = (apk_id or "").strip()
+    if not _re.match(r"^[a-zA-Z0-9_-]{8,64}$", clean_id):
+        raise HTTPException(status_code=400, detail="Invalid APK ID.")
+    apk_path = get_apk_storage_dir() / "apps" / f"{clean_id}.apk"
+    if not apk_path.is_file():
+        raise HTTPException(status_code=404, detail="Uploaded app APK not found.")
+    return FileResponse(
+        apk_path,
+        media_type="application/vnd.android.package-archive",
+        filename=f"{clean_id}.apk",
+    )
+
+
+@app.post("/api/tablet/{device_id}/install-apk")
+async def install_third_party_apk_on_tablet(
+    device_id: str,
+    file: UploadFile = File(...),
+):
+    import hashlib as _hashlib
+
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    if not tablet_hub.is_connected(dev.id):
+        raise HTTPException(status_code=502, detail=f"Tablet '{dev.id}' is not connected.")
+
+    data = await file.read()
+    if len(data) < 1024 or not data[:2] == b"PK":
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid Android APK archive.")
+    if len(data) > 250 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="APK exceeds 250 MB limit.")
+
+    apps_dir = get_apk_storage_dir() / "apps"
+    apps_dir.mkdir(parents=True, exist_ok=True)
+    # Keep only the 5 most recent staged app APKs to avoid filling disk
+    old_apks = sorted(apps_dir.glob("*.apk"), key=lambda p: p.stat().st_mtime)
+    for old in old_apks[:-4]:
+        old.unlink(missing_ok=True)
+
+    apk_id = secrets.token_urlsafe(12)
+    apk_path = apps_dir / f"{apk_id}.apk"
+    apk_path.write_bytes(data)
+    sha256_hex = _hashlib.sha256(data).hexdigest()
+
+    try:
+        res = await tablet_hub.run_action(
+            dev.id,
+            "app.install",
+            {
+                "apk_path": f"/api/tablet/app-apk/{apk_id}",
+                "apk_sha256": sha256_hex,
+                "filename": file.filename or "app.apk",
+            },
+            timeout=60.0,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    return {
+        "ok": True,
+        "apk_id": apk_id,
+        "filename": file.filename or "app.apk",
+        "size_bytes": len(data),
+        "apk_sha256": sha256_hex,
+        "result": res,
+    }
 
 
 @app.post("/api/kiosk/tablet-action")

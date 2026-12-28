@@ -247,6 +247,17 @@ class ClereAgentService : Service() {
         ws.send(frame.toString())
     }
 
+    fun pushInstalledAppsNow() {
+        worker.execute {
+            val ws = webSocket ?: return@execute
+            val frame = JSONObject().apply {
+                put("type", "apps")
+                put("apps", controller.listLaunchableApps())
+            }
+            ws.send(frame.toString())
+        }
+    }
+
     fun emitEvent(eventName: String, data: JSONObject = JSONObject()) {
         val ws = webSocket ?: return
         val frame = JSONObject().apply {

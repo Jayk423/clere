@@ -7780,6 +7780,49 @@
       });
     }
 
+    const appApkIn = $("#ak-app-apk-file");
+    const appApkBtn = $("#btn-ak-install-app-apk");
+    if (appApkIn && !appApkIn._akWired) {
+      appApkIn._akWired = true;
+      appApkIn.addEventListener("change", () => {
+        const f = appApkIn.files?.[0];
+        if ($("#ak-app-apk-filename")) $("#ak-app-apk-filename").textContent = f ? f.name : "Install any Android app silently (MDM)";
+        if (appApkBtn) appApkBtn.disabled = !f;
+      });
+    }
+    if (appApkBtn && !appApkBtn._akWired) {
+      appApkBtn._akWired = true;
+      appApkBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        const f = $("#ak-app-apk-file")?.files?.[0];
+        if (!dev || !f) {
+          showToast("Select an app .apk file first");
+          return;
+        }
+        appApkBtn.disabled = true;
+        const origText = appApkBtn.textContent;
+        appApkBtn.textContent = "Installing…";
+        const fd = new FormData();
+        fd.append("file", f);
+        try {
+          const resp = await fetch(`./api/tablet/${encodeURIComponent(dev.id)}/install-apk`, { method: "POST", body: fd });
+          if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || "Install failed");
+          showToast(`Silently installing ${f.name} on tablet…`);
+          if ($("#ak-app-apk-file")) $("#ak-app-apk-file").value = "";
+          if ($("#ak-app-apk-filename")) $("#ak-app-apk-filename").textContent = "Install any Android app silently (MDM)";
+          setTimeout(async () => {
+            const apps = await fetchTabletInstalledApps(dev.id, true);
+            renderAndroidAllowedApps(dev, apps);
+          }, 5000);
+        } catch (err) {
+          showToast(err.message);
+          appApkBtn.disabled = false;
+        } finally {
+          appApkBtn.textContent = origText;
+        }
+      });
+    }
+
     const brSlider = $("#ak-br-slider");
     if (brSlider && !brSlider._akWired) {
       brSlider._akWired = true;
