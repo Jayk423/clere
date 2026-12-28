@@ -254,31 +254,44 @@
 
   const $ = (sel) => document.querySelector(sel);
 
-  function confirmAction({ title, message, confirmLabel = "Confirm", danger = false }) {
+  function confirmAction({ title, message, confirmLabel = "Confirm", danger = false, altLabel = "", altDanger = true }) {
     return new Promise((resolve) => {
       const dlg = $("#confirm-dialog");
       $("#confirm-title").textContent = title;
       $("#confirm-message").textContent = message;
       const okBtn = $("#btn-confirm-ok");
+      const altBtn = $("#btn-confirm-alt");
       okBtn.textContent = confirmLabel;
       okBtn.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
-      let confirmed = false;
+      if (altBtn) {
+        if (altLabel) {
+          altBtn.textContent = altLabel;
+          altBtn.className = `btn ${altDanger ? "btn-danger" : "btn-secondary"}`;
+          altBtn.classList.remove("hidden");
+        } else {
+          altBtn.classList.add("hidden");
+        }
+      }
+      let result = false;
 
       const cleanup = (val) => {
         okBtn.removeEventListener("click", onOk);
+        if (altBtn) altBtn.removeEventListener("click", onAlt);
         $("#btn-confirm-cancel").removeEventListener("click", onCancel);
         $("#btn-close-confirm").removeEventListener("click", onCancel);
         dlg.removeEventListener("close", onClose);
         resolve(val);
       };
-      const onOk = () => { confirmed = true; dlg.close("ok"); };
-      const onCancel = () => { confirmed = false; dlg.close("cancel"); };
+      const onOk = () => { result = true; dlg.close("ok"); };
+      const onAlt = () => { result = "alt"; dlg.close("alt"); };
+      const onCancel = () => { result = false; dlg.close("cancel"); };
       const onClose = () => {
-        const res = confirmed || dlg.returnValue === "ok";
+        const res = result || (dlg.returnValue === "alt" ? "alt" : dlg.returnValue === "ok");
         dlg.returnValue = "";
         cleanup(res);
       };
       okBtn.addEventListener("click", onOk);
+      if (altBtn && altLabel) altBtn.addEventListener("click", onAlt);
       $("#btn-confirm-cancel").addEventListener("click", onCancel);
       $("#btn-close-confirm").addEventListener("click", onCancel);
       dlg.addEventListener("close", onClose);
@@ -684,14 +697,16 @@
     const renderOpt = (d) => {
       const isAct = dev && d.id === dev.id;
       const dims = deviceEffectiveDims(d);
-      const isVerified = d.hardware_id === "kindle_pw1" || d.hardware_id === "lenovo_tab_p11_plus";
+      const hw = _hardwareCatalog.find((c) => c.id === d.hardware_id);
+      const isGeneric = Boolean(hw && hw.generic) || String(d.hardware_id || "").startsWith("generic_");
+      const isVerified = isGeneric || (hw ? Boolean(hw.verified) : (d.hardware_id === "kindle_pw1" || d.hardware_id === "lenovo_tab_p11_plus" || d.hardware_id === "lenovo_tab_one"));
       const kindLbl = d.eink_webview ? "Android E-Ink" : (d.kind === "tablet" ? "Tablet / Kiosk" : (d.color_eink ? "Color E-Ink" : "E-Ink"));
       const assignedCount = allPagesOfClass(d.kind).filter((p) => deviceHasPage(d, p.id)).length;
       return `
         <button type="button" class="dp-option${isAct ? " active" : ""}" aria-pressed="${isAct ? "true" : "false"}" data-pick-dev="${escapeAttr(d.id)}">
           <span class="dp-icon" aria-hidden="true">${deviceIconSvg(d)}</span>
           <span class="dp-opt-info">
-            <span class="dp-opt-title">${escapeHtml(d.name || d.id)}${!isVerified ? '<span class="dp-badge untested">Untested</span>' : ""}</span>
+            <span class="dp-opt-title">${escapeHtml(d.name || d.id)}${!isVerified ? '<span class="dp-badge untested">Community</span>' : ""}</span>
             <span class="dp-opt-sub">${escapeHtml(kindLbl)} · ${dims.w}×${dims.h} · ${assignedCount} page${assignedCount === 1 ? "" : "s"}</span>
           </span>
         </button>`;
@@ -1696,10 +1711,16 @@
       div.setAttribute("role", "button");
       if (cur && p.id === cur.id) div.setAttribute("aria-current", "page");
       div.dataset.pageId = p.id;
-      const sched = `${String(p.schedule.start_hour).padStart(2, "0")}:00–${String(p.schedule.end_hour).padStart(2, "0")}:00`;
+      const sched = (p.schedule.start_hour === 0 && p.schedule.end_hour === 24)
+        ? "All day"
+        : `${String(p.schedule.start_hour).padStart(2, "0")}:00–${String(p.schedule.end_hour).padStart(2, "0")}:00`;
       const isStandby = activeDevice === "kindle" && !!(config.display && config.display.standby_page_id === p.id);
       const sharedDevs = curDev ? devicesForPage(p.id, curDev.kind) : [];
       const isShared = sharedDevs.length > 1;
+      const sharedNames = sharedDevs.map((d) => d.name || d.id).join(", ");
+      const sharedMetaHtml = isShared
+        ? `<span class="page-shared-meta" title="Shared across ${sharedDevs.length} devices: ${escapeAttr(sharedNames)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>${sharedDevs.length}</span>`
+        : "";
       const subParts = [p.enabled ? sched : "Disabled"];
       if (isStandby) subParts.push("Standby");
       subParts.push(`${p.widgets.length} ${p.widgets.length === 1 ? "card" : "cards"}`);
@@ -1708,8 +1729,8 @@
           <svg viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.2"/><circle cx="10.5" cy="3.5" r="1.2"/><circle cx="5.5" cy="8" r="1.2"/><circle cx="10.5" cy="8" r="1.2"/><circle cx="5.5" cy="12.5" r="1.2"/><circle cx="10.5" cy="12.5" r="1.2"/></svg>
         </span>
         <div class="page-item-info">
-          <div class="page-item-name">${escapeHtml(p.name)}${isShared ? `<span class="page-shared-pill" title="Live-shared across ${sharedDevs.length} devices">Shared · ${sharedDevs.length}</span>` : ""}</div>
-          <div class="page-item-sub">${subParts.join(" · ")}</div>
+          <div class="page-item-name"><span class="page-item-title">${escapeHtml(p.name)}</span></div>
+          <div class="page-item-sub"><span class="page-item-sub-text">${escapeHtml(subParts.join(" · "))}</span>${sharedMetaHtml}</div>
         </div>
         <div class="page-item-actions">
           <button type="button" class="page-act-btn act-dup" title="Duplicate Page" aria-label="Duplicate ${escapeAttr(p.name)}">
@@ -1836,35 +1857,45 @@
         ev.stopPropagation();
         if (pages.length <= 1) return;
         const assignedDevs = curDev ? devicesForPage(p.id, curDev.kind) : [];
+        let removeFromAll = false;
         if (assignedDevs.length > 1 && curDev) {
+          const canDeleteAll = currentPages().length > 1;
+          const devNames = assignedDevs.map((d) => d.name || d.id).join(", ");
+          const choice = await confirmAction({
+            title: "Remove Shared Page",
+            message: `"${p.name}" is shared across ${assignedDevs.length} devices (${devNames}). Remove it only from "${curDev.name}", or permanently remove it from all devices?`,
+            confirmLabel: `Remove from ${curDev.name}`,
+            danger: false,
+            altLabel: canDeleteAll ? "Remove from All" : "",
+            altDanger: true,
+          });
+          if (!choice) return;
+          if (choice !== "alt") {
+            if (!setDevicePageAssigned(curDev, p.id, false)) return;
+            if (activePageId === p.id) {
+              const nextVis = visiblePagesForActiveDevice();
+              activePageId = nextVis.length ? nextVis[0].id : null;
+              selectedWidgetId = null;
+            }
+            renderDevicePicker();
+            renderPages();
+            renderCanvas();
+            renderInspector();
+            markDirty(true, true);
+            showToast(`Removed "${p.name}" from ${curDev.name}`);
+            return;
+          }
+          removeFromAll = true;
+        }
+        if (!removeFromAll) {
           const ok = await confirmAction({
-            title: "Remove from Device",
-            message: `Remove "${p.name}" from "${curDev.name}"? It will remain active on ${assignedDevs.length - 1} other device(s).`,
-            confirmLabel: "Remove from Device",
+            title: "Delete Page",
+            message: `Permanently delete "${p.name}" and its ${p.widgets.length} widget(s)?`,
+            confirmLabel: "Delete Page",
             danger: true,
           });
           if (!ok) return;
-          if (!setDevicePageAssigned(curDev, p.id, false)) return;
-          if (activePageId === p.id) {
-            const nextVis = visiblePagesForActiveDevice();
-            activePageId = nextVis.length ? nextVis[0].id : null;
-            selectedWidgetId = null;
-          }
-          renderDevicePicker();
-          renderPages();
-          renderCanvas();
-          renderInspector();
-          markDirty(true, true);
-          showToast(`Removed "${p.name}" from ${curDev.name}`);
-          return;
         }
-        const ok = await confirmAction({
-          title: "Delete Page",
-          message: `Permanently delete "${p.name}" and its ${p.widgets.length} widget(s)?`,
-          confirmLabel: "Delete Page",
-          danger: true,
-        });
-        if (!ok) return;
         setCurrentPages(currentPages().filter((item) => item.id !== p.id));
         if (curDev) {
           devicesOfClass(curDev.kind).forEach((d) => {
@@ -1886,7 +1917,7 @@
         renderCanvas();
         renderInspector();
         markDirty(true, true);
-        showToast(`Deleted "${p.name}"`);
+        showToast(removeFromAll ? `Removed "${p.name}" from all devices` : `Deleted "${p.name}"`);
       });
       list.appendChild(div);
     });
@@ -2086,19 +2117,25 @@
     const pages = visiblePagesForActiveDevice();
     pages.forEach((p, idx) => {
       if (!items[idx]) return;
-      const sched = `${String(p.schedule.start_hour).padStart(2, "0")}:00–${String(p.schedule.end_hour).padStart(2, "0")}:00`;
+      const sched = (p.schedule.start_hour === 0 && p.schedule.end_hour === 24)
+        ? "All day"
+        : `${String(p.schedule.start_hour).padStart(2, "0")}:00–${String(p.schedule.end_hour).padStart(2, "0")}:00`;
       const isStandby = activeDevice === "kindle" && !!(config.display && config.display.standby_page_id === p.id);
       const sharedDevs = curDev ? devicesForPage(p.id, curDev.kind) : [];
       const isShared = sharedDevs.length > 1;
+      const sharedNames = sharedDevs.map((d) => d.name || d.id).join(", ");
+      const sharedMetaHtml = isShared
+        ? `<span class="page-shared-meta" title="Shared across ${sharedDevs.length} devices: ${escapeAttr(sharedNames)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>${sharedDevs.length}</span>`
+        : "";
       const subParts = [p.enabled ? sched : "Disabled"];
       if (isStandby) subParts.push("Standby");
       subParts.push(`${p.widgets.length} ${p.widgets.length === 1 ? "card" : "cards"}`);
       const nameEl = items[idx].querySelector(".page-item-name");
       const subEl = items[idx].querySelector(".page-item-sub");
       if (nameEl) {
-        nameEl.innerHTML = `${escapeHtml(p.name)}${isShared ? `<span class="page-shared-pill" title="Live-shared across ${sharedDevs.length} devices">Shared · ${sharedDevs.length}</span>` : ""}`;
+        nameEl.innerHTML = `<span class="page-item-title">${escapeHtml(p.name)}</span>`;
       }
-      if (subEl) subEl.textContent = subParts.join(" · ");
+      if (subEl) subEl.innerHTML = `<span class="page-item-sub-text">${escapeHtml(subParts.join(" · "))}</span>${sharedMetaHtml}`;
     });
   }
 
@@ -2708,12 +2745,22 @@
       if (!saveInFlight && !dirty) setSyncPill("Saved", "ok");
     };
     const params = [];
+    const curDev = activeDeviceProfile();
     params.push(`device=${activeDevice}`);
+    if (curDev && curDev.id) params.push(`device_id=${encodeURIComponent(curDev.id)}`);
+    if (activeDevice === "tablet" && curDev) {
+      const eff = deviceEffectiveDims(curDev);
+      params.push(`vw=${eff.w}`);
+      params.push(`vh=${eff.h}`);
+    } else if (activeDevice === "kindle" && curDev && curDev.color_eink) {
+      params.push("color_eink=1");
+    }
     if (fresh) params.push("fresh=1");
     if (activeDevice === "kindle" && (includeOverlay || previewOverlayActive)) params.push("overlay=1");
     if (previewTheme === "light" || previewTheme === "dark") params.push(`theme=${previewTheme}`);
-    if (activeDevice === "kindle" && config && config.display && config.display.orientation) {
-      params.push(`orientation=${encodeURIComponent(config.display.orientation)}`);
+    if (activeDevice === "kindle" && curDev) {
+      const orient = curDev.id === "default-eink" ? (config?.display?.orientation || curDev.orientation) : curDev.orientation;
+      if (orient) params.push(`orientation=${encodeURIComponent(orient)}`);
     }
     params.push(`t=${Date.now()}`);
     iframe.src = `${API_BASE}/render-html/${encodeURIComponent(page.id)}?${params.join("&")}`;
@@ -6550,6 +6597,7 @@
   }
 
   let _hardwareCatalog = [];
+  let _detectedViewports = {};
 
   async function ensureHardwareCatalog() {
     if (_hardwareCatalog.length) return _hardwareCatalog;
@@ -6563,28 +6611,162 @@
     return _hardwareCatalog;
   }
 
+  async function refreshDetectedViewports() {
+    try {
+      const res = await fetch(`${API_BASE}/devices`, { cache: "no-store" });
+      if (res.ok) {
+        const d = await res.json();
+        const map = {};
+        (d.devices || []).forEach((item) => {
+          if (item && item.id && item.detected_viewport) {
+            map[item.id] = item.detected_viewport;
+          }
+        });
+        _detectedViewports = map;
+      }
+    } catch {}
+    return _detectedViewports;
+  }
+
+  function renderNewDevicePagePicker() {
+    const pickEl = $("#new-dev-pages-pick");
+    const modeEl = $("#new-dev-pages-mode");
+    const clsEl = $("#new-dev-class");
+    if (!pickEl || !modeEl || !clsEl) return;
+    if (modeEl.value !== "pick") {
+      pickEl.classList.add("hidden");
+      pickEl.innerHTML = "";
+      return;
+    }
+    const isTab = clsEl.value === "generic_tablet" || clsEl.value === "generic_android_eink";
+    const pool = isTab ? (config.tablet_pages || []) : (config.pages || []);
+    pickEl.classList.remove("hidden");
+    if (!pool.length) {
+      pickEl.innerHTML = '<span class="muted" style="font-size:12px;">No existing pages of this type yet.</span>';
+      return;
+    }
+    pickEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--border);font-size:11.5px;">
+        <span class="muted" id="new-dev-pages-count">Selected ${pool.length} of ${pool.length}</span>
+        <span style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="new-dev-pages-all" style="padding:2px 8px;font-size:11px;">All</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="new-dev-pages-none" style="padding:2px 8px;font-size:11px;">None</button>
+        </span>
+      </div>
+      <div style="max-height:148px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding-right:4px;">
+        ${pool
+          .map((p) => `<label class="checkbox-row" style="margin:0;padding:3px 6px;border-radius:6px;font-size:12px;"><input type="checkbox" data-new-dev-pid="${escapeAttr(p.id)}" checked><span>${escapeHtml(p.name || p.id)}</span></label>`)
+          .join("")}
+      </div>
+    `;
+    const updateCount = () => {
+      const cbs = pickEl.querySelectorAll("[data-new-dev-pid]");
+      const checked = pickEl.querySelectorAll("[data-new-dev-pid]:checked").length;
+      const cnt = $("#new-dev-pages-count");
+      if (cnt) cnt.textContent = `Selected ${checked} of ${cbs.length}`;
+    };
+    pickEl.querySelectorAll("[data-new-dev-pid]").forEach((cb) => cb.addEventListener("change", updateCount));
+    if ($("#new-dev-pages-all")) {
+      $("#new-dev-pages-all").addEventListener("click", () => {
+        pickEl.querySelectorAll("[data-new-dev-pid]").forEach((cb) => { cb.checked = true; });
+        updateCount();
+      });
+    }
+    if ($("#new-dev-pages-none")) {
+      $("#new-dev-pages-none").addEventListener("click", () => {
+        pickEl.querySelectorAll("[data-new-dev-pid]").forEach((cb) => { cb.checked = false; });
+        updateCount();
+      });
+    }
+  }
+
+  async function applyDetectedViewportToDevice(devId) {
+    const dev = (config.devices || []).find((x) => x.id === devId);
+    const vp = _detectedViewports[devId];
+    if (!dev || !vp) return;
+    const isPort = vp.height > vp.width;
+    dev.width = vp.width;
+    dev.height = vp.height;
+    dev.orientation = isPort ? "portrait" : "landscape_cw";
+    if (dev.id === "default-tablet" && config.tablet_display) {
+      config.tablet_display.width = vp.width;
+      config.tablet_display.height = vp.height;
+    }
+    await saveConfig(true);
+    populateModalDeviceFields();
+    renderDevicesPane();
+    syncDeviceUi();
+    updateTabletSettingsSummary();
+    applyOrientationClasses();
+    renderCanvas();
+    showToast(`Updated "${dev.name}" to ${vp.width}×${vp.height}`);
+  }
+
   async function renderDevicesPane() {
     const listEl = $("#devices-list");
+    const clsSel = $("#new-dev-class");
     const hwSel = $("#new-dev-hw");
     const noteEl = $("#new-dev-hw-note");
     if (!listEl || !hwSel) return;
-    const cat = await ensureHardwareCatalog();
+    const [cat] = await Promise.all([ensureHardwareCatalog(), refreshDetectedViewports()]);
     const byId = Object.fromEntries(cat.map((c) => [c.id, c]));
 
-    if (!hwSel.options.length && cat.length) {
-      hwSel.innerHTML = cat
-        .map((c) => {
-          const badge = c.verified ? "Verified" : "Untested";
-          return `<option value="${escapeAttr(c.id)}">${escapeHtml(c.name)} (${c.width}×${c.height} · ${badge})</option>`;
-        })
-        .join("");
+    const applyProfileToAddForm = (prof) => {
+      if (!prof) return;
+      if ($("#new-dev-w")) $("#new-dev-w").value = prof.width;
+      if ($("#new-dev-h")) $("#new-dev-h").value = prof.height;
+      if ($("#new-dev-scale")) $("#new-dev-scale").value = Number(prof.scale_factor || 1.0).toFixed(2);
+      if ($("#new-dev-orient")) $("#new-dev-orient").value = prof.width >= prof.height ? "landscape_cw" : "portrait";
+      if ($("#new-dev-ip-wrap")) $("#new-dev-ip-wrap").classList.toggle("hidden", prof.kind !== "eink");
+      if (noteEl) noteEl.textContent = prof.notes || "";
+      renderNewDevicePagePicker();
+    };
+
+    if (hwSel.dataset.bound !== "1" && cat.length) {
+      hwSel.dataset.bound = "1";
+      const namedModels = cat.filter((c) => !c.generic);
+      hwSel.innerHTML =
+        '<option value="">None — custom settings</option>' +
+        namedModels
+          .map((c) => `<option value="${escapeAttr(c.id)}">${escapeHtml(c.name)} (${c.width}×${c.height})</option>`)
+          .join("");
       hwSel.addEventListener("change", () => {
         const cur = byId[hwSel.value];
-        if (noteEl) noteEl.textContent = cur ? cur.notes : "";
+        if (!cur) {
+          applyProfileToAddForm(byId[clsSel?.value || "generic_tablet"]);
+          return;
+        }
+        if (clsSel) {
+          if (cur.kind === "tablet") clsSel.value = cur.eink_webview ? "generic_android_eink" : "generic_tablet";
+          else clsSel.value = cur.color_eink ? "generic_color_eink" : "generic_eink";
+        }
+        applyProfileToAddForm(cur);
       });
+      if (clsSel) {
+        clsSel.addEventListener("change", () => {
+          hwSel.value = "";
+          applyProfileToAddForm(byId[clsSel.value]);
+        });
+      }
+      if ($("#new-dev-orient")) {
+        $("#new-dev-orient").addEventListener("change", () => {
+          const wEl = $("#new-dev-w");
+          const hEl = $("#new-dev-h");
+          if (!wEl || !hEl) return;
+          const rw = Number(wEl.value) || 1920;
+          const rh = Number(hEl.value) || 1200;
+          const isPort = $("#new-dev-orient").value === "portrait";
+          wEl.value = isPort ? Math.min(rw, rh) : Math.max(rw, rh);
+          hEl.value = isPort ? Math.max(rw, rh) : Math.min(rw, rh);
+        });
+      }
+      if ($("#new-dev-pages-mode")) {
+        $("#new-dev-pages-mode").addEventListener("change", renderNewDevicePagePicker);
+      }
+      applyProfileToAddForm(byId[clsSel?.value || "generic_tablet"]);
+    } else {
+      renderNewDevicePagePicker();
     }
-    const selHw = byId[hwSel.value];
-    if (noteEl) noteEl.textContent = selHw ? selHw.notes : "";
 
     const devs = Array.isArray(config.devices) ? config.devices : [];
     if (!devs.length) {
@@ -6594,11 +6776,14 @@
     listEl.innerHTML = devs
       .map((d) => {
         const hw = byId[d.hardware_id] || {};
+        const isGeneric = Boolean(hw.generic) || String(d.hardware_id || "").startsWith("generic_");
         const verified = Boolean(hw.verified);
-        const badgeHtml = verified
-          ? '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,0.18);color:#10b981;border:1px solid rgba(16,185,129,0.4);">Verified</span>'
-          : '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);">Untested · Community</span>';
-        const kindLbl = d.kind === "tablet" ? (d.eink_webview ? "Android E-Ink" : "Tablet / Kiosk") : (d.color_eink ? "Color E-Ink" : "E-Ink");
+        const kindLbl = d.kind === "tablet" ? (d.eink_webview ? "Android E-Ink" : "Tablet Kiosk") : (d.color_eink ? "Color E-Ink" : "E-Ink");
+        const badgeHtml = isGeneric
+          ? `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(56,189,248,0.16);color:#38bdf8;border:1px solid rgba(56,189,248,0.38);">${escapeHtml(kindLbl)}</span>`
+          : verified
+            ? '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(16,185,129,0.18);color:#10b981;border:1px solid rgba(16,185,129,0.4);">Verified</span>'
+            : '<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);">Community Preset</span>';
         const slug = String(d.url_slug || "").trim();
         const endpoint = slug
           ? new URL(`./${encodeURIComponent(slug)}/`, window.location.href).href
@@ -6606,20 +6791,30 @@
             ? new URL(`./kiosk/?device=${encodeURIComponent(d.id)}`, window.location.href).href
             : new URL(d.id === "default-eink" ? "./eink/" : `./api/devices/${encodeURIComponent(d.id)}/render.png`, window.location.href).href;
         const canDel = d.id !== "default-eink" && d.id !== "default-tablet";
+        const det = _detectedViewports[d.id];
+        const effD = deviceEffectiveDims(d);
+        const detDiffers = det && (Math.abs(det.width - effD.w) > 8 || Math.abs(det.height - effD.h) > 8);
+        const detHtml = detDiffers
+          ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 10px;border-radius:8px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.34);font-size:12px;">
+               <span>Detected live viewport: <strong>${det.width}×${det.height}</strong>${det.dpr ? ` (${det.dpr}×)` : ""}</span>
+               <button type="button" class="btn btn-primary btn-sm" data-use-det-vp="${escapeAttr(d.id)}">Use detected size</button>
+             </div>`
+          : "";
         return `<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:7px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:0;">
               <input type="text" class="dev-name-input" data-rename-dev="${escapeAttr(d.id)}" value="${escapeAttr(d.name)}" aria-label="Device name" title="Click to rename device" placeholder="Device name">
               ${badgeHtml}
-              <span class="muted" style="font-size:12px;">${escapeHtml(kindLbl)} · ${d.width}×${d.height}</span>
+              <span class="muted" style="font-size:12px;">${isGeneric ? "" : `${escapeHtml(kindLbl)} · `}${effD.w}×${effD.h}</span>
             </div>
             ${canDel ? `<button type="button" class="btn btn-danger btn-sm" data-del-dev="${escapeAttr(d.id)}">Remove</button>` : ""}
           </div>
+          ${detHtml}
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap;">
             <span class="muted">Custom URL:</span>
             <span style="display:inline-flex;align-items:center;gap:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">
               <span class="muted">/</span>
-              <input type="text" data-slug-dev="${escapeAttr(d.id)}" value="${escapeAttr(slug)}" placeholder="${d.kind === "tablet" ? "kitchen" : "office-eink"}" aria-label="Custom URL path" title="Optional custom URL slug (lowercase letters, numbers, hyphens)" style="width:130px;padding:3px 7px;font-size:12px;font-family:inherit;">
+              <input type="text" data-slug-dev="${escapeAttr(d.id)}" value="${escapeAttr(slug)}" placeholder="${d.kind === "tablet" ? "tab-one" : "office-eink"}" aria-label="Custom URL path" title="Optional custom URL slug (lowercase letters, numbers, hyphens)" style="width:130px;padding:3px 7px;font-size:12px;font-family:inherit;">
               <span class="muted">/</span>
             </span>
             <code style="font-size:11.5px;user-select:all;word-break:break-all;flex:1;min-width:160px;">${escapeHtml(endpoint)}</code>
@@ -6631,6 +6826,10 @@
       })
       .join("");
     upgradeHelpTooltips(listEl);
+
+    listEl.querySelectorAll("[data-use-det-vp]").forEach((btn) => {
+      btn.addEventListener("click", () => applyDetectedViewportToDevice(btn.getAttribute("data-use-det-vp")));
+    });
 
     listEl.querySelectorAll("[data-copy-url]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -6771,10 +6970,27 @@
       if ($("#set-tab-pad")) $("#set-tab-pad").value = dev.padding_px ?? td.padding_px ?? 28;
       if ($("#set-tab-gap")) $("#set-tab-gap").value = dev.gap_px ?? td.gap_px ?? 18;
       if ($("#set-tab-idle")) $("#set-tab-idle").value = dev.idle_return_seconds ?? td.idle_return_seconds ?? 180;
+      if ($("#set-tab-eink-webview")) $("#set-tab-eink-webview").checked = Boolean(dev.eink_webview);
+      const detBanner = $("#tab-detected-vp");
+      if (detBanner) {
+        const det = _detectedViewports[dev.id];
+        if (det && (Math.abs(det.width - eff.w) > 8 || Math.abs(det.height - eff.h) > 8)) {
+          detBanner.classList.remove("hidden");
+          detBanner.innerHTML = `<span>Detected live viewport from this device: <strong>${det.width}×${det.height}</strong>${det.dpr ? ` (${det.dpr}×)` : ""}</span><button type="button" class="btn btn-primary btn-sm" id="btn-tab-use-det-vp">Use detected size</button>`;
+          const btn = $("#btn-tab-use-det-vp");
+          if (btn) btn.addEventListener("click", () => applyDetectedViewportToDevice(dev.id));
+        } else {
+          detBanner.classList.add("hidden");
+          detBanner.innerHTML = "";
+        }
+      }
     } else {
       const orient = dev.id === "default-eink" ? (config.display.orientation || "portrait") : (dev.orientation || "portrait");
       if ($("#set-orientation")) $("#set-orientation").value = orient;
       if ($("#set-eink-scale")) $("#set-eink-scale").value = Number(dev.scale_factor ?? 1.0).toFixed(2);
+      if ($("#set-eink-width")) $("#set-eink-width").value = dev.id === "default-eink" ? (config.display.width || dev.width || 758) : (dev.width || 758);
+      if ($("#set-eink-height")) $("#set-eink-height").value = dev.id === "default-eink" ? (config.display.height || dev.height || 1024) : (dev.height || 1024);
+      if ($("#set-eink-color")) $("#set-eink-color").checked = Boolean(dev.color_eink);
       if ($("#set-page-transition")) $("#set-page-transition").value = (dev.id === "default-eink" ? config.display.page_transition : dev.page_transition) || "sweep_lr";
     }
   }
@@ -7949,13 +8165,21 @@
             const dev = modalDeviceProfile();
             const newOrient = $("#set-orientation").value;
             const newScale = $("#set-eink-scale") ? Math.max(0.5, Math.min(3.0, parseFloat($("#set-eink-scale").value) || 1.0)) : 1.0;
+            const newW = $("#set-eink-width") ? clampInt($("#set-eink-width").value, 320, 4096) : null;
+            const newH = $("#set-eink-height") ? clampInt($("#set-eink-height").value, 320, 4096) : null;
+            const newColor = $("#set-eink-color") ? Boolean($("#set-eink-color").checked) : null;
             if (dev && dev.kind === "eink") {
               dev.orientation = newOrient;
               dev.scale_factor = newScale;
+              if (newW !== null) dev.width = newW;
+              if (newH !== null) dev.height = newH;
+              if (newColor !== null) dev.color_eink = newColor;
               if ($("#set-page-transition")) dev.page_transition = $("#set-page-transition").value || "sweep_lr";
             }
             if (!dev || dev.id === "default-eink") {
               config.display.orientation = newOrient;
+              if (newW !== null) config.display.width = newW;
+              if (newH !== null) config.display.height = newH;
             }
             config.display.kindle_fl_intensity = clampInt($("#set-fl").value, 0, 24);
             if ($("#set-theme")) {
@@ -8046,6 +8270,7 @@
             const pad = clampInt($("#set-tab-pad").value, 0, 64);
             const gap = clampInt($("#set-tab-gap").value, 0, 40);
             const idle = clampInt($("#set-tab-idle").value, 0, 3600);
+            const einkWebview = $("#set-tab-eink-webview") ? Boolean($("#set-tab-eink-webview").checked) : false;
             if ($("#set-tab-width")) $("#set-tab-width").value = effW;
             if ($("#set-tab-height")) $("#set-tab-height").value = effH;
             if (dev && dev.kind === "tablet") {
@@ -8057,6 +8282,7 @@
               dev.padding_px = pad;
               dev.gap_px = gap;
               dev.idle_return_seconds = idle;
+              dev.eink_webview = einkWebview;
             }
             if (!dev || dev.id === "default-tablet") {
               if (!config.tablet_display) config.tablet_display = {};
@@ -8093,33 +8319,82 @@
     if ($("#btn-add-device")) {
       $("#btn-add-device").addEventListener("click", async () => {
         const cat = await ensureHardwareCatalog();
-        const hwId = $("#new-dev-hw")?.value || "kindle_pw1";
-        const hw = cat.find((c) => c.id === hwId) || cat[0];
+        const clsId = $("#new-dev-class")?.value || "generic_tablet";
+        const presetId = $("#new-dev-hw")?.value || "";
+        const hw = cat.find((c) => c.id === (presetId || clsId)) || cat[0];
         if (!hw) return;
+        const isTab = clsId === "generic_tablet" || clsId === "generic_android_eink";
+        const isColorEink = clsId === "generic_color_eink" || clsId === "generic_android_eink";
+        const isEinkWebview = clsId === "generic_android_eink";
+        const orient = $("#new-dev-orient")?.value || (hw.width >= hw.height ? "landscape_cw" : "portrait");
+        const rawW = clampInt($("#new-dev-w")?.value || hw.width, 320, 4096);
+        const rawH = clampInt($("#new-dev-h")?.value || hw.height, 320, 4096);
+        const isPort = orient === "portrait";
+        const effW = isTab ? (isPort ? Math.min(rawW, rawH) : Math.max(rawW, rawH)) : rawW;
+        const effH = isTab ? (isPort ? Math.max(rawW, rawH) : Math.min(rawW, rawH)) : rawH;
+        const scale = Math.max(0.5, Math.min(3.0, parseFloat($("#new-dev-scale")?.value) || hw.scale_factor || 1.0));
         const name = ($("#new-dev-name")?.value || "").trim() || hw.name;
+        const slug = ($("#new-dev-slug")?.value || "").trim().replace(/^\/+|\/+$/g, "").toLowerCase().replace(/[\s_]+/g, "-");
         const ip = ($("#new-dev-ip")?.value || "").trim();
+        const pagesMode = $("#new-dev-pages-mode")?.value || "all";
         const id = `dev-${Math.random().toString(36).slice(2, 8)}`;
+
+        let pageIds = [];
+        if (pagesMode === "blank") {
+          const newPid = `page-${Math.random().toString(36).slice(2, 8)}`;
+          const blankPage = {
+            id: newPid,
+            name: `${name} Home`,
+            enabled: true,
+            schedule: { start_hour: 0, end_hour: 24 },
+            widgets: [],
+          };
+          if (isTab) {
+            if (!Array.isArray(config.tablet_pages)) config.tablet_pages = [];
+            config.tablet_pages.push(blankPage);
+          } else {
+            if (!Array.isArray(config.pages)) config.pages = [];
+            config.pages.push(blankPage);
+          }
+          pageIds = [newPid];
+        } else if (pagesMode === "pick") {
+          pageIds = Array.from(document.querySelectorAll("#new-dev-pages-pick [data-new-dev-pid]:checked"))
+            .map((cb) => cb.getAttribute("data-new-dev-pid"))
+            .filter(Boolean);
+        }
+
         if (!Array.isArray(config.devices)) config.devices = [];
         config.devices.push({
           id,
           name,
-          kind: hw.kind,
-          hardware_id: hw.id,
-          width: hw.width,
-          height: hw.height,
-          scale_factor: hw.scale_factor || 1.0,
-          orientation: hw.width > hw.height ? "landscape_cw" : "portrait",
-          color_eink: Boolean(hw.color_eink),
-          eink_webview: Boolean(hw.eink_webview),
+          kind: isTab ? "tablet" : "eink",
+          hardware_id: presetId || clsId,
+          width: effW,
+          height: effH,
+          scale_factor: scale,
+          orientation: orient,
+          color_eink: isColorEink,
+          eink_webview: isEinkWebview,
           ip_address: ip,
-          theme: hw.kind === "tablet" ? (config.tablet_display?.theme || "ambient_dark") : (config.display?.theme || "auto"),
-          page_transition: hw.kind === "eink" ? (config.display?.page_transition || "sweep_lr") : "instant",
-          page_ids: [],
+          url_slug: slug,
+          theme: isTab ? (config.tablet_display?.theme || "ambient_dark") : (config.display?.theme || "auto"),
+          page_transition: isTab ? "instant" : (config.display?.page_transition || "sweep_lr"),
+          page_ids: pageIds,
           enabled: true,
         });
+        try {
+          await saveConfig(true);
+        } catch (err) {
+          config.devices = config.devices.filter((d) => d.id !== id);
+          showToast(`Could not add device: ${err.message || err}`);
+          return;
+        }
         if ($("#new-dev-name")) $("#new-dev-name").value = "";
+        if ($("#new-dev-slug")) $("#new-dev-slug").value = "";
         if ($("#new-dev-ip")) $("#new-dev-ip").value = "";
-        await saveConfig(true);
+        if ($("#new-dev-hw")) $("#new-dev-hw").value = "";
+        if ($("#new-dev-pages-mode")) $("#new-dev-pages-mode").value = "all";
+        renderNewDevicePagePicker();
         renderDevicesPane();
         populateModalDeviceFields();
         renderDevicePicker();
@@ -8552,12 +8827,13 @@
     for (const sel of [
       "#set-tab-orient", "#set-tab-scale", "#set-tab-width", "#set-tab-height",
       "#set-tab-theme", "#set-tab-pad", "#set-tab-gap", "#set-tab-idle",
+      "#set-tab-eink-webview",
     ]) {
       const el = $(sel);
       if (el) el.addEventListener("change", () => scheduleDevAutosave("tablet"));
     }
     // Auto-save Display & Orientation controls
-    for (const sel of ["#set-orientation", "#set-eink-scale", "#set-fl", "#set-theme", "#set-contrast", "#set-pad", "#set-gap", "#set-dither", "#set-fast-page-flip", "#set-clean-flips", "#set-page-transition"]) {
+    for (const sel of ["#set-orientation", "#set-eink-scale", "#set-eink-width", "#set-eink-height", "#set-eink-color", "#set-fl", "#set-theme", "#set-contrast", "#set-pad", "#set-gap", "#set-dither", "#set-fast-page-flip", "#set-clean-flips", "#set-page-transition"]) {
       const el = $(sel);
       if (el) el.addEventListener("change", () => scheduleDevAutosave("display"));
     }

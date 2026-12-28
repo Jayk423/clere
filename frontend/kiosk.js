@@ -148,13 +148,29 @@
     }
   }
 
+  let lastReportedVp = "";
+  function reportViewport() {
+    const devId = DEVICE_ID || "default-tablet";
+    const { vw, vh, dpr } = getNativeViewport();
+    const orient = vh > vw ? "portrait" : "landscape_cw";
+    const sig = `${devId}:${vw}x${vh}@${dpr.toFixed(2)}`;
+    if (sig === lastReportedVp) return;
+    lastReportedVp = sig;
+    fetch(`${API_BASE}/report-viewport`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id: devId, vw, vh, dpr: Number(dpr.toFixed(2)), orientation: orient }),
+    }).catch(() => {});
+  }
+
   function refreshSlide(pageId, fresh = false) {
     const entry = slideMap.get(pageId);
     if (!entry) return;
     const { vw, vh, dpr } = getNativeViewport();
     lastVw = vw;
     lastVh = vh;
-    const url = `${API_BASE}/render/${encodeURIComponent(pageId)}?live=1&vw=${vw}&vh=${vh}&dpr=${dpr.toFixed(2)}${fresh ? "&fresh=1" : ""}&t=${Date.now()}`;
+    const devQs = DEVICE_ID ? `&device=${encodeURIComponent(DEVICE_ID)}` : "";
+    const url = `${API_BASE}/render/${encodeURIComponent(pageId)}?live=1&vw=${vw}&vh=${vh}&dpr=${dpr.toFixed(2)}${devQs}${fresh ? "&fresh=1" : ""}&t=${Date.now()}`;
     entry.frame.onload = () => {
       setOffline(false);
       wireFrameLinks(entry.frame);
@@ -1205,6 +1221,14 @@
     }
   });
 
-  window.addEventListener("resize", fitAllScalers);
+  window.addEventListener("resize", () => {
+    fitAllScalers();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      reportViewport();
+      pages.forEach((p) => refreshSlide(p.id, false));
+    }, 280);
+  });
+  reportViewport();
   syncPages(false);
 })();

@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=59">
+  <link rel="stylesheet" href="./style.css?v=62">
 </head>
 <body>
   <header class="topbar">
@@ -350,8 +350,8 @@
         <!-- Pane: Multi-Device Profiles & Hardware Catalog -->
         <section class="dev-pane hidden" data-dev-pane="devices" role="tabpanel">
           <div class="dev-pane-head">
-            <h2>Devices &amp; Hardware Profiles</h2>
-            <p class="muted">Manage multiple E-Ink and Tablet/Wall Display devices from one server. Verified hardware is tested end-to-end; community profiles are marked <strong>Untested</strong>.</p>
+            <h2>Devices</h2>
+            <p class="muted">Manage any number of Tablets, Wall Displays, and E-Ink Readers from one server. Pick a generic device class or quick-fill from a known model.</p>
           </div>
           <fieldset>
             <legend>Configured Devices</legend>
@@ -361,18 +361,61 @@
             <legend>Add a New Device</legend>
             <div class="form-grid">
               <label>
+                Device Type
+                <select id="new-dev-class">
+                  <option value="generic_tablet">Tablet / Web Kiosk</option>
+                  <option value="generic_eink">E-Ink Reader (Monochrome)</option>
+                  <option value="generic_color_eink">Color E-Ink Display</option>
+                  <option value="generic_android_eink">Android E-Ink (WebView)</option>
+                </select>
+              </label>
+              <label>
+                Quick-Fill from Known Model <span class="muted" style="font-weight:400;">(optional)</span>
+                <select id="new-dev-hw">
+                  <option value="">None — custom settings</option>
+                </select>
+              </label>
+              <label>
                 Device Name
-                <input type="text" id="new-dev-name" placeholder="e.g. Study Kobo, Kitchen iPad">
+                <input type="text" id="new-dev-name" placeholder="e.g. Lenovo Tab One, Kitchen Display, Desk E-Ink">
               </label>
               <label>
-                Hardware Profile
-                <select id="new-dev-hw"></select>
+                Custom URL Path <span class="muted" style="font-weight:400;">(optional)</span>
+                <input type="text" id="new-dev-slug" placeholder="e.g. tab-one or kitchen">
               </label>
               <label>
-                Device IP (optional, for E-Ink SSH)
+                Width (px)
+                <input type="number" id="new-dev-w" min="320" max="4096" step="10" value="1920">
+              </label>
+              <label>
+                Height (px)
+                <input type="number" id="new-dev-h" min="320" max="4096" step="10" value="1200">
+              </label>
+              <label>
+                Orientation
+                <select id="new-dev-orient">
+                  <option value="landscape_cw">Landscape (Wide)</option>
+                  <option value="portrait">Portrait (Tall)</option>
+                </select>
+              </label>
+              <label>
+                HiDPI Scale Factor
+                <input type="number" id="new-dev-scale" min="0.5" max="3.0" step="0.05" value="1.0">
+              </label>
+              <label id="new-dev-ip-wrap" class="hidden">
+                Device IP <span class="muted" style="font-weight:400;">(optional, E-Ink SSH)</span>
                 <input type="text" id="new-dev-ip" placeholder="192.168.1.50">
               </label>
+              <label>
+                Initial Pages
+                <select id="new-dev-pages-mode">
+                  <option value="all">Share all pages of this type</option>
+                  <option value="blank">Start with a fresh blank page</option>
+                  <option value="pick">Pick specific existing pages…</option>
+                </select>
+              </label>
             </div>
+            <div id="new-dev-pages-pick" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);"></div>
             <div id="new-dev-hw-note" class="muted" style="font-size:12px;margin-top:6px;"></div>
             <div style="margin-top:10px;">
               <button type="button" class="btn btn-primary btn-sm" id="btn-add-device">+ Add Device</button>
@@ -401,6 +444,8 @@
               <div class="tel-item"><span>Orientation / Idle</span><strong id="tab-stat-timing">—</strong></div>
             </div>
           </div>
+
+          <div id="tab-detected-vp" class="hidden" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.42);background:rgba(56,189,248,0.10);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;"></div>
 
           <fieldset>
             <legend>Orientation, Geometry &amp; Theme</legend>
@@ -450,6 +495,10 @@
                 <input type="number" id="set-tab-gap" min="0" max="40">
               </label>
             </div>
+            <label class="checkbox-row" style="margin-top:8px;">
+              <input type="checkbox" id="set-tab-eink-webview">
+              <span>E-Ink WebView mode (disable animations &amp; video wallpapers for Android E-Ink tablets)</span>
+            </label>
           </fieldset>
 
           <fieldset>
@@ -915,6 +964,14 @@
                 <input type="number" id="set-eink-scale" min="0.5" max="3.0" step="0.05">
               </label>
               <label>
+                Width (px)
+                <input type="number" id="set-eink-width" min="320" max="4096" step="2">
+              </label>
+              <label>
+                Height (px)
+                <input type="number" id="set-eink-height" min="320" max="4096" step="2">
+              </label>
+              <label>
                 <span class="lbl-help">Daytime Frontlight (0–24)<span class="help-tip-slot" data-help="Default Kindle frontlight intensity outside Quiet Hours. Level 0 turns the hardware LEDs completely off." data-help-label="Daytime Frontlight"></span></span>
                 <input type="number" id="set-fl" min="0" max="24" aria-label="Daytime Frontlight (0 to 24)">
               </label>
@@ -930,6 +987,10 @@
                 </select>
               </label>
             </div>
+            <label class="checkbox-row" style="margin-top:8px;">
+              <input type="checkbox" id="set-eink-color">
+              <span>Color E-Ink panel (Kaleido 3 / Gallery color-boosted PNG rendering)</span>
+            </label>
           </fieldset>
           <fieldset>
             <legend>E-Ink Rendering &amp; Spacing</legend>
@@ -1275,6 +1336,7 @@
       <div class="dialog-footer">
         <button type="button" class="btn btn-secondary" id="btn-confirm-cancel" autofocus>Cancel</button>
         <button type="button" class="btn btn-primary" id="btn-confirm-ok">Confirm</button>
+        <button type="button" class="btn btn-danger hidden" id="btn-confirm-alt"></button>
       </div>
     </div>
   </dialog>
@@ -1412,6 +1474,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=150" defer></script>
+  <script src="./app.js?v=156" defer></script>
 </body>
 </html>

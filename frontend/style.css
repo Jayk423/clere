@@ -366,8 +366,24 @@ body {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  margin-left: 6px;
-  vertical-align: middle;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.page-shared-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent);
+  font-weight: 700;
+  vertical-align: -1px;
+  white-space: nowrap;
+}
+
+.page-shared-meta svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
 }
 
 .page-link-bar {
@@ -1085,9 +1101,17 @@ body {
 }
 
 .page-item-name {
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.page-item-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .page-item-actions {
@@ -1152,14 +1176,19 @@ body {
 .page-item.drop-before { box-shadow: 0 -2px 0 0 var(--accent); }
 .page-item.drop-after { box-shadow: 0 2px 0 0 var(--accent); }
 .page-item-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.page-item-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
   font-size: 11px;
   color: var(--muted);
+}
+
+.page-item-sub-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .page-meta {
