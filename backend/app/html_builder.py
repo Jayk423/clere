@@ -3021,6 +3021,9 @@ async def _fetch_page_background(
     bypass_cache: bool = False,
     config: Optional[DashboardConfig] = None,
     color: bool = False,
+    page_id: str = "",
+    page_index: int = 0,
+    now_dt: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     if bg.kind == "video":
         if not color or offline_mock:
@@ -3036,8 +3039,16 @@ async def _fetch_page_background(
                     chosen = v
                     break
         if chosen is None:
-            idx = datetime.now().timetuple().tm_yday % len(vids)
-            chosen = vids[idx]
+            import random
+            dt = now_dt or datetime.now()
+            if bg.rotation == "refresh":
+                chosen = random.choice(vids)
+            else:
+                rng = random.Random(f"clere-vid-{dt.year}-{dt.timetuple().tm_yday}")
+                shuffled = list(vids)
+                rng.shuffle(shuffled)
+                slot = page_index if page_index >= 0 else abs(hash(page_id))
+                chosen = shuffled[slot % len(shuffled)]
         vid_id = str(chosen["id"])
         poster_path = vstore.get_poster_path(vid_id)
         poster_data_uri = ""
@@ -3777,6 +3788,8 @@ async def build_dashboard_html(
         if viewport_width and viewport_height:
             width = max(320, min(3840, int(viewport_width)))
             height = max(320, min(2160, int(viewport_height)))
+            if (height > width) != (ref_h > ref_w):
+                ref_w, ref_h = ref_h, ref_w
             ui_scale = max(0.42, min(1.5, min(width / float(ref_w), height / float(ref_h))))
         else:
             width = ref_w
@@ -3791,6 +3804,9 @@ async def build_dashboard_html(
     bg_w = int(round(width * eff_dpr)) if is_tablet else width
     bg_h = int(round(height * eff_dpr)) if is_tablet else height
     eff_bg = page.background.model_copy(update={"dither": False}) if is_tablet else page.background
+    src_pages_bg = (config.tablet_pages or config.pages) if is_tablet else config.pages
+    enabled_pages_bg = [p for p in src_pages_bg if p.enabled] or src_pages_bg
+    bg_page_idx = next((i for i, p in enumerate(enabled_pages_bg) if p.id == page.id), 0)
     bg_task = _fetch_page_background(
         eff_bg,
         width=bg_w,
@@ -3799,6 +3815,9 @@ async def build_dashboard_html(
         bypass_cache=bypass_cache,
         config=config,
         color=is_tablet,
+        page_id=page.id,
+        page_index=bg_page_idx,
+        now_dt=now,
     )
     widget_tasks = []
     for w in page.widgets:
@@ -8984,6 +9003,8 @@ async def build_tablet_widget_updates(
     if viewport_width and viewport_height:
         width = max(320, min(3840, int(viewport_width)))
         height = max(320, min(2160, int(viewport_height)))
+        if (height > width) != (ref_h > ref_w):
+            ref_w, ref_h = ref_h, ref_w
         ui_scale = max(0.42, min(1.5, min(width / float(ref_w), height / float(ref_h))))
     else:
         width = ref_w
@@ -9942,10 +9963,12 @@ _TABLET_LIVE_SCRIPT = """<script>
         var vw = qs.get('vw') || String(Math.max(320, Math.round(window.innerWidth || 1000)));
         var vh = qs.get('vh') || String(Math.max(320, Math.round(window.innerHeight || 600)));
         var dpr = qs.get('dpr') || String(Math.min(3, Math.max(1, Number(window.devicePixelRatio) || 1)));
+        var dev = qs.get('device') || '';
         var url = '/dashboards/api/kiosk/widgets/' + encodeURIComponent(pageId)
           + '?vw=' + encodeURIComponent(vw)
           + '&vh=' + encodeURIComponent(vh)
           + '&dpr=' + encodeURIComponent(dpr)
+          + (dev ? ('&device=' + encodeURIComponent(dev)) : '')
           + '&t=' + Date.now();
         fetch(url, { cache: 'no-store' })
           .then(function(r) { return r.ok ? r.json() : null; })

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .backup_manager import (
     BackupError,
@@ -142,12 +142,17 @@ def _record_pull_telemetry(device_id: str, request: Request) -> None:
 
 @app.middleware("http")
 async def strip_dashboards_prefix(request: Request, call_next):
-    """Allow /dashboards/... URLs (used by Kiosk & Caddy deployments) to work directly on uvicorn."""
+    """Allow /dashboards/... and /clere/... URLs (used by Kiosk & Caddy deployments) to work directly on uvicorn."""
     path = request.scope.get("path", "")
-    if path == "/dashboards":
-        request.scope["path"] = "/"
-    elif path.startswith("/dashboards/"):
-        request.scope["path"] = path[len("/dashboards"):] or "/"
+    for pref in ("/dashboards", "/clere"):
+        if path == pref:
+            request.scope["clere_mount_prefix"] = pref
+            request.scope["path"] = "/"
+            break
+        if path.startswith(pref + "/"):
+            request.scope["clere_mount_prefix"] = pref
+            request.scope["path"] = path[len(pref):] or "/"
+            break
     return await call_next(request)
 
 
@@ -593,6 +598,9 @@ async def device_battery_save_toggle(body: BatterySaveToggleRequest):
 async def render_html(
     page_id: str,
     device: str = Query(default="kindle", pattern="^(kindle|tablet)$"),
+    device_id: Optional[str] = Query(default=None),
+    vw: Optional[int] = Query(default=None, ge=320, le=3840),
+    vh: Optional[int] = Query(default=None, ge=320, le=2160),
     mock: bool = Query(default=False),
     fresh: bool = Query(default=False),
     overlay: bool = Query(default=False),
@@ -602,21 +610,38 @@ async def render_html(
 ):
     config = store.load()
     if device == "tablet":
-        page = next((p for p in config.tablet_pages if p.id == page_id), None)
+        eff_cfg = _apply_tablet_device_overrides(config, device_id)
+        eff_vw, eff_vh = _resolve_tablet_viewport(config, device_id, vw, vh)
+        page = next((p for p in eff_cfg.tablet_pages if p.id == page_id), None)
         if page is None:
             raise HTTPException(status_code=404, detail=f"Tablet page '{page_id}' not found.")
         doc = await build_dashboard_html(
-            config,
+            eff_cfg,
             page,
             mode="tablet",
             offline_mock=mock,
             bypass_cache=fresh,
             theme_override=theme,
+            viewport_width=eff_vw,
+            viewport_height=eff_vh,
         )
         return HTMLResponse(content=doc)
+    disp_updates: Dict[str, Any] = {}
+    eff_color_eink = color_eink
+    if device_id:
+        eink_dev = next((d for d in config.devices if d.id == device_id and d.kind == "eink"), None)
+        if eink_dev is not None:
+            disp_updates["width"] = eink_dev.width
+            disp_updates["height"] = eink_dev.height
+            if not orientation:
+                disp_updates["orientation"] = eink_dev.orientation
+            if eink_dev.color_eink:
+                eff_color_eink = True
     if orientation in ("portrait", "landscape_cw", "landscape_ccw"):
+        disp_updates["orientation"] = orientation
+    if disp_updates:
         config = config.model_copy(
-            update={"display": config.display.model_copy(update={"orientation": orientation})}
+            update={"display": config.display.model_copy(update=disp_updates)}
         )
     page = next((p for p in config.pages if p.id == page_id), None)
     if page is None:
@@ -636,7 +661,7 @@ async def render_html(
         challenge_revealed=scheduler.get_challenge_revealed(page.id),
         ha_pulses=scheduler.get_active_ha_pulses() if overlay else None,
         battery_save_stage=scheduler.get_battery_save_stage(),
-        color_eink=color_eink,
+        color_eink=eff_color_eink,
     )
     return HTMLResponse(content=doc)
 
@@ -652,6 +677,61 @@ class KioskInteractRequest(BaseModel):
     fresh: bool = False
 
 
+class KioskViewportReport(BaseModel):
+    device_id: str
+    vw: int = Field(ge=320, le=4096)
+    vh: int = Field(ge=320, le=4096)
+    dpr: float = Field(ge=0.5, le=4.0, default=1.0)
+    orientation: Optional[str] = None
+
+
+_DETECTED_VIEWPORTS: Dict[str, Dict[str, Any]] = {}
+
+
+def _apply_tablet_device_overrides(config: DashboardConfig, device_id: Optional[str]) -> DashboardConfig:
+    """Return a config view with tablet_display style/spacing overridden by the matched DeviceProfile.
+
+    Preserves tablet_display.width/height as the canonical reference canvas so smaller/larger
+    tablets (e.g. 1340x800 Lenovo Tab One vs 2000x1200 P11 Plus) scale proportionally via ui_scale.
+    """
+    if not device_id:
+        return config
+    dev = next((d for d in config.devices if d.id == device_id and d.kind == "tablet"), None)
+    if dev is None:
+        return config
+    updates: Dict[str, Any] = {}
+    if dev.theme and dev.theme != "auto":
+        updates["theme"] = dev.theme
+    if dev.padding_px is not None:
+        updates["padding_px"] = dev.padding_px
+    if dev.gap_px is not None:
+        updates["gap_px"] = dev.gap_px
+    if dev.idle_return_seconds is not None:
+        updates["idle_return_seconds"] = dev.idle_return_seconds
+    if not updates:
+        return config
+    return config.model_copy(update={"tablet_display": config.tablet_display.model_copy(update=updates)})
+
+
+def _resolve_tablet_viewport(
+    config: DashboardConfig,
+    device_id: Optional[str],
+    vw: Optional[int],
+    vh: Optional[int],
+) -> tuple[Optional[int], Optional[int]]:
+    if vw and vh:
+        return vw, vh
+    if not device_id:
+        return vw, vh
+    dev = next((d for d in config.devices if d.id == device_id and d.kind == "tablet"), None)
+    if dev is None:
+        return vw, vh
+    is_port = dev.orientation == "portrait"
+    eff_w = min(dev.width, dev.height) if is_port else max(dev.width, dev.height)
+    eff_h = max(dev.width, dev.height) if is_port else min(dev.width, dev.height)
+    return eff_w, eff_h
+
+
 @app.get("/api/devices/catalog")
 async def get_device_catalog():
     return {"catalog": HARDWARE_CATALOG}
@@ -665,6 +745,7 @@ async def list_devices():
         hw = get_hardware_profile(d.hardware_id)
         item = d.model_dump(mode="json")
         item["verified"] = bool(hw.get("verified", False))
+        item["generic"] = bool(hw.get("generic", False))
         item["protocol"] = hw.get("protocol", "http_png")
         item["hardware_name"] = hw.get("name", d.hardware_id)
         item["kiosk_url"] = f"/{d.url_slug}/" if d.url_slug else f"/kiosk/?device={d.id}"
@@ -675,6 +756,8 @@ async def list_devices():
         item["ppi"] = hw.get("ppi", 212)
         if d.id in _PULL_TELEMETRY:
             item["telemetry"] = _PULL_TELEMETRY[d.id]
+        if d.id in _DETECTED_VIEWPORTS:
+            item["detected_viewport"] = _DETECTED_VIEWPORTS[d.id]
         out.append(item)
     return {"devices": out, "catalog": HARDWARE_CATALOG}
 
@@ -867,16 +950,33 @@ async def kiosk_pages(device: Optional[str] = Query(None)):
     }
 
 
+@app.post("/api/kiosk/report-viewport")
+async def kiosk_report_viewport(body: KioskViewportReport):
+    dev_id = (body.device_id or "").strip() or "default-tablet"
+    orient = body.orientation or ("portrait" if body.vh > body.vw else "landscape_cw")
+    _DETECTED_VIEWPORTS[dev_id] = {
+        "width": int(body.vw),
+        "height": int(body.vh),
+        "dpr": round(float(body.dpr or 1.0), 2),
+        "orientation": orient,
+        "reported_at": datetime.now(ZoneInfo("UTC")).isoformat(),
+    }
+    return {"ok": True, "device_id": dev_id, "detected_viewport": _DETECTED_VIEWPORTS[dev_id]}
+
+
 @app.get("/api/kiosk/render/{page_id}", response_class=HTMLResponse)
 async def kiosk_render(
     page_id: str,
+    device: Optional[str] = Query(default=None),
     fresh: bool = Query(default=False),
     mock: bool = Query(default=False),
     vw: Optional[int] = Query(default=None, ge=320, le=3840),
     vh: Optional[int] = Query(default=None, ge=320, le=2160),
     dpr: float = Query(default=1.0, ge=1.0, le=3.0),
 ):
-    config = store.load()
+    raw_cfg = store.load()
+    config = _apply_tablet_device_overrides(raw_cfg, device)
+    eff_vw, eff_vh = _resolve_tablet_viewport(raw_cfg, device, vw, vh)
     page = next((p for p in config.tablet_pages if p.id == page_id), None)
     if page is None:
         raise HTTPException(status_code=404, detail=f"Tablet page '{page_id}' not found.")
@@ -886,8 +986,8 @@ async def kiosk_render(
         mode="tablet",
         offline_mock=mock,
         bypass_cache=fresh,
-        viewport_width=vw,
-        viewport_height=vh,
+        viewport_width=eff_vw,
+        viewport_height=eff_vh,
         dpr=dpr,
     )
     return HTMLResponse(
@@ -899,13 +999,16 @@ async def kiosk_render(
 @app.get("/api/kiosk/widgets/{page_id}")
 async def kiosk_widget_updates(
     page_id: str,
+    device: Optional[str] = Query(default=None),
     fresh: bool = Query(default=False),
     mock: bool = Query(default=False),
     vw: Optional[int] = Query(default=None, ge=320, le=3840),
     vh: Optional[int] = Query(default=None, ge=320, le=2160),
     dpr: float = Query(default=1.0, ge=1.0, le=3.0),
 ):
-    config = store.load()
+    raw_cfg = store.load()
+    config = _apply_tablet_device_overrides(raw_cfg, device)
+    eff_vw, eff_vh = _resolve_tablet_viewport(raw_cfg, device, vw, vh)
     page = next((p for p in config.tablet_pages if p.id == page_id), None)
     if page is None:
         raise HTTPException(status_code=404, detail=f"Tablet page '{page_id}' not found.")
@@ -914,8 +1017,8 @@ async def kiosk_widget_updates(
         page,
         offline_mock=mock,
         bypass_cache=fresh,
-        viewport_width=vw,
-        viewport_height=vh,
+        viewport_width=eff_vw,
+        viewport_height=eff_vh,
         dpr=dpr,
     )
     return JSONResponse(
@@ -1871,7 +1974,8 @@ async def serve_frontend_asset(asset_path: str, request: Request):
         if matched_dev is not None:
             if not rest:
                 if not asset_path.endswith("/"):
-                    return RedirectResponse(url=f"/{matched_dev.url_slug}/", status_code=307)
+                    mount_pref = request.scope.get("clere_mount_prefix", "")
+                    return RedirectResponse(url=f"{mount_pref}/{matched_dev.url_slug}/", status_code=307)
                 use_kiosk = matched_dev.kind == "tablet" or bool(matched_dev.eink_webview)
                 return _serve_device_html(fdir, "kiosk.html" if use_kiosk else "eink.html", matched_dev.id)
             if rest == "render.png":

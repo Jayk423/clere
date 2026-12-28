@@ -1527,6 +1527,110 @@ def test_tablet_live_widget_updates_and_stocks_refresh(tmp_path, monkeypatch):
         html_builder.invalidate_widget_cache()
 
 
+def test_generic_devices_viewport_reporting_and_per_device_kiosk_render(tmp_path):
+    from fastapi.testclient import TestClient
+    from app.device_catalog import HARDWARE_BY_ID
+    from app.main import _DETECTED_VIEWPORTS, app, store
+    from app.schemas import DeviceProfile, ensure_default_devices
+
+    for gid in ("generic_tablet", "generic_eink", "generic_color_eink", "generic_android_eink"):
+        assert gid in HARDWARE_BY_ID
+        assert HARDWARE_BY_ID[gid].get("generic") is True
+    assert "lenovo_tab_one" in HARDWARE_BY_ID
+    assert HARDWARE_BY_ID["lenovo_tab_one"]["width"] == 1340
+    assert HARDWARE_BY_ID["lenovo_tab_one"]["height"] == 800
+
+    cfg = ensure_default_devices(build_default_config())
+    cfg.tablet_display.theme = "ambient_dark"
+    cfg.tablet_pages[0].theme = None
+    cfg.devices.append(
+        DeviceProfile(
+            id="tab-one",
+            name="Lenovo Tab One",
+            kind="tablet",
+            hardware_id="generic_tablet",
+            width=1920,
+            height=1200,
+            orientation="landscape_cw",
+            theme="mcm_light",
+            padding_px=16,
+            gap_px=10,
+            url_slug="tab-one",
+        )
+    )
+
+    orig_path = store.path
+    _DETECTED_VIEWPORTS.clear()
+    try:
+        store.path = tmp_path / "config.json"
+        store.save(cfg)
+        client = TestClient(app)
+
+        # Report live viewport from the tablet
+        r_rep = client.post(
+            "/api/kiosk/report-viewport",
+            json={"device_id": "tab-one", "vw": 1340, "vh": 800, "dpr": 1.5, "orientation": "landscape_cw"},
+        )
+        assert r_rep.status_code == 200
+        assert r_rep.json()["detected_viewport"]["width"] == 1340
+
+        # GET /api/devices exposes generic flag and detected_viewport without mutating saved config
+        r_devs = client.get("/api/devices")
+        assert r_devs.status_code == 200
+        dev_map = {d["id"]: d for d in r_devs.json()["devices"]}
+        assert dev_map["tab-one"]["generic"] is True
+        assert dev_map["tab-one"]["width"] == 1920
+        assert dev_map["tab-one"]["detected_viewport"]["width"] == 1340
+        assert dev_map["tab-one"]["detected_viewport"]["height"] == 800
+
+        # Per-device kiosk render applies tab-one's theme (mcm_light -> style-mcm theme-light)
+        page_id = cfg.tablet_pages[0].id
+        r_kiosk = client.get(f"/api/kiosk/render/{page_id}?device=tab-one&mock=1")
+        assert r_kiosk.status_code == 200
+        assert "style-mcm" in r_kiosk.text
+        assert "theme-light" in r_kiosk.text
+
+        # Studio render-html with device_id + vw/vh renders at the target tablet's exact dimensions
+        r_studio = client.get(f"/api/render-html/{page_id}?device=tablet&device_id=tab-one&vw=1340&vh=800&mock=1")
+        assert r_studio.status_code == 200
+        assert "width: 1340px;" in r_studio.text
+        assert "height: 800px;" in r_studio.text
+        assert "style-mcm" in r_studio.text
+    finally:
+        store.path = orig_path
+        _DETECTED_VIEWPORTS.clear()
+
+
+def test_unpinned_video_backgrounds_distribute_distinct_videos_across_pages(monkeypatch):
+    import asyncio
+    from datetime import datetime
+    from app import html_builder
+    from app.schemas import PageBackground
+
+    fake_vids = [{"id": f"vid-{i}", "name": f"Clip {i}"} for i in range(4)]
+
+    class _FakeVideoStore:
+        def list_videos(self):
+            return fake_vids
+
+        def get_poster_path(self, vid_id):
+            return None
+
+    monkeypatch.setattr(html_builder, "VideoStore", _FakeVideoStore)
+    bg = PageBackground(kind="video", video_id="", rotation="daily")
+    dt = datetime(2026, 12, 28, 12, 0)
+
+    picked = [
+        asyncio.run(
+            html_builder._fetch_page_background(
+                bg, width=1340, height=800, color=True, page_id=f"p-{idx}", page_index=idx, now_dt=dt
+            )
+        )["video_id"]
+        for idx in range(4)
+    ]
+    assert len(set(picked)) == 4
+
+
 
 
 
