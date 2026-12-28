@@ -17,3 +17,4 @@ services:
       - ./data/config:/data/config
       - ./data/output:/data/output
       - ./data/media:/data/media
+      - ./data/videos:/data/videos

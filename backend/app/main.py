@@ -12,10 +12,21 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
+from .backup_manager import (
+    BackupError,
+    BackupPassphraseError,
+    create_backup,
+    get_backup_inventory,
+    get_local_snapshot_path,
+    inspect_backup,
+    list_local_snapshots,
+    restore_backup,
+    restore_local_snapshot,
+)
 from .config_store import ConfigStore, get_output_dir
 from .device_catalog import HARDWARE_CATALOG, get_hardware_profile
 from .fetchers.extras import (
@@ -186,6 +197,173 @@ class DeviceActionRequest(BaseModel):
     action: DeviceAction
     value: Optional[int] = None
     page_id: Optional[str] = None
+
+
+class BackupExportRequest(BaseModel):
+    format: str = "zip"
+    include_photos: bool = True
+    include_videos: bool = True
+    scrub_secrets: bool = False
+    passphrase: Optional[str] = None
+
+
+async def _after_config_replaced(saved: DashboardConfig) -> None:
+    """Refresh live integrations, meta.json, and trigger a background render after restore."""
+    scheduler.notify_ha_config_changed()
+    invalidate_widget_cache()
+    scheduler.notify_hue_config_changed()
+    try:
+        tz = ZoneInfo(saved.schedule.timezone or "America/New_York")
+        eff_fl = effective_frontlight(
+            saved,
+            datetime.now(tz),
+            battery_save_stage=scheduler._battery_save_stage,
+        )
+        sync_meta_from_config(saved, get_output_dir(), effective_fl_intensity=eff_fl)
+        import json as _json
+
+        meta_path = get_output_dir() / "meta.json"
+        if meta_path.exists():
+            scheduler.notify_meta_updated(_json.loads(meta_path.read_text(encoding="utf-8")))
+    except Exception:
+        pass
+    if (
+        os.environ.get("DASHBOARDS_DISABLE_SCHEDULER") != "1"
+        and os.environ.get("CLERE_DISABLE_SCHEDULER") != "1"
+    ):
+        asyncio.create_task(scheduler.render_once())
+
+
+@app.get("/api/backup/inventory")
+async def api_backup_inventory():
+    return await asyncio.to_thread(get_backup_inventory, store, media_store, video_store)
+
+
+@app.get("/api/backup/export")
+async def api_backup_export_get(
+    format: str = Query("zip"),
+    include_photos: bool = Query(True),
+    include_videos: bool = Query(True),
+    scrub_secrets: bool = Query(False),
+):
+    try:
+        data, filename, media_type = await asyncio.to_thread(
+            create_backup,
+            store,
+            media_store,
+            video_store,
+            fmt=format,
+            include_photos=include_photos,
+            include_videos=include_videos,
+            scrub_secrets=scrub_secrets,
+            passphrase=None,
+        )
+    except BackupError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": str(exc)})
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/backup/export")
+async def api_backup_export_post(req: BackupExportRequest):
+    try:
+        data, filename, media_type = await asyncio.to_thread(
+            create_backup,
+            store,
+            media_store,
+            video_store,
+            fmt=req.format,
+            include_photos=req.include_photos,
+            include_videos=req.include_videos,
+            scrub_secrets=req.scrub_secrets,
+            passphrase=req.passphrase,
+        )
+    except BackupError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": str(exc)})
+    return Response(
+        content=data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/backup/inspect")
+async def api_backup_inspect(
+    file: UploadFile = File(...),
+    passphrase: str = Form(""),
+):
+    raw = await file.read()
+    try:
+        return await asyncio.to_thread(inspect_backup, raw, passphrase=passphrase or None)
+    except BackupPassphraseError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.code, "message": str(exc)})
+    except BackupError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": str(exc)})
+
+
+@app.post("/api/backup/restore")
+async def api_backup_restore(
+    file: UploadFile = File(...),
+    passphrase: str = Form(""),
+    restore_config: bool = Form(True),
+    restore_photos: bool = Form(True),
+    restore_videos: bool = Form(True),
+    replace_media: bool = Form(False),
+):
+    raw = await file.read()
+    try:
+        result = await asyncio.to_thread(
+            restore_backup,
+            store,
+            media_store,
+            video_store,
+            raw,
+            passphrase=passphrase or None,
+            restore_config=restore_config,
+            restore_photos=restore_photos,
+            restore_videos=restore_videos,
+            replace_media=replace_media,
+        )
+    except BackupPassphraseError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.code, "message": str(exc)})
+    except BackupError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": str(exc)})
+    if restore_config:
+        await _after_config_replaced(store.load())
+    return result
+
+
+@app.get("/api/backup/snapshots")
+async def api_backup_snapshots():
+    return {"snapshots": await asyncio.to_thread(list_local_snapshots, store)}
+
+
+@app.get("/api/backup/snapshots/{name}")
+async def api_backup_snapshot_download(name: str):
+    try:
+        path = get_local_snapshot_path(store, name)
+    except BackupError as exc:
+        status = 404 if exc.code == "not_found" else 400
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+    return FileResponse(
+        path,
+        media_type="application/json",
+        filename=path.name,
+    )
+
+
+@app.post("/api/backup/snapshots/{name}/restore")
+async def api_backup_snapshot_restore(name: str):
+    try:
+        result = await asyncio.to_thread(restore_local_snapshot, store, name)
+    except BackupError as exc:
+        status = 404 if exc.code == "not_found" else 400
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+    await _after_config_replaced(store.load())
+    return result
 
 
 @app.get("/api/health")

@@ -7053,8 +7053,8 @@
     const isTab = dev ? dev.kind === "tablet" : activeDevice === "tablet";
     const mapped = (isTab && tabId === "schedule") ? "tablet" : tabId;
     const valid = isTab
-      ? ["devices", "tablet", "location", "ha", "hue", "ai"]
-      : ["devices", "status", "schedule", "location", "ha", "hue", "ai", "display", "standby", "touch", "logs"];
+      ? ["devices", "tablet", "location", "ha", "hue", "ai", "backup"]
+      : ["devices", "status", "schedule", "location", "ha", "hue", "ai", "backup", "display", "standby", "touch", "logs"];
     const fallback = isTab ? "tablet" : "status";
     const target = valid.includes(mapped) ? mapped : fallback;
     document.querySelectorAll(".dev-nav-btn").forEach((btn) => {
@@ -7072,9 +7072,230 @@
       loadDeviceLogs();
     } else if (target === "ai") {
       refreshAiDiagnostics();
+    } else if (target === "backup") {
+      refreshBackupPane();
     } else if (target === "tablet" && isTab) {
       updateTabletSettingsSummary();
     }
+  }
+
+  // ── Backup & Restore ──────────────────────────────────────────────
+  let pendingBackupFile = null;
+  let pendingBackupPassphrase = "";
+
+  function formatBytesShort(n) {
+    const v = Number(n || 0);
+    if (v < 1024) return `${v} B`;
+    if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
+    if (v < 1024 * 1024 * 1024) return `${(v / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(v / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  function syncBackupExportControls() {
+    const fmt = ($("#backup-export-fmt")?.value || "zip").toLowerCase();
+    const mediaOpts = $("#backup-media-opts");
+    if (mediaOpts) mediaOpts.classList.toggle("hidden", fmt !== "zip");
+    const scrub = !!$("#backup-scrub-secrets")?.checked;
+    const encRow = $("#backup-enc-toggle-row");
+    const encToggle = $("#backup-encrypt-toggle");
+    const encFields = $("#backup-enc-fields");
+    if (encRow) encRow.classList.toggle("hidden", scrub);
+    if (scrub && encToggle) encToggle.checked = false;
+    if (encFields) encFields.classList.toggle("hidden", scrub || !encToggle?.checked);
+  }
+
+  function syncBackupRestoreMediaToggle() {
+    const phOn = !$("#backup-res-photos-row")?.classList.contains("hidden") && !!$("#backup-res-photos")?.checked;
+    const vidOn = !$("#backup-res-videos-row")?.classList.contains("hidden") && !!$("#backup-res-videos")?.checked;
+    const repRow = $("#backup-res-replace-row");
+    if (repRow) repRow.classList.toggle("hidden", !(phOn || vidOn));
+  }
+
+  function resetBackupRestoreUi(keepResult = false) {
+    pendingBackupFile = null;
+    pendingBackupPassphrase = "";
+    if ($("#inp-backup-file")) $("#inp-backup-file").value = "";
+    if ($("#backup-file-name")) $("#backup-file-name").textContent = "No file selected";
+    if ($("#backup-restore-pass")) $("#backup-restore-pass").value = "";
+    $("#backup-unlock-box")?.classList.add("hidden");
+    $("#backup-unlock-err")?.classList.add("hidden");
+    $("#backup-preview-box")?.classList.add("hidden");
+    if (!keepResult) $("#backup-restore-result")?.classList.add("hidden");
+  }
+
+  function renderBackupNotices(container, notices, includeHaAction = false) {
+    if (!container) return;
+    container.innerHTML = "";
+    (notices || []).forEach((n) => {
+      const div = document.createElement("div");
+      div.className = `backup-notice ${n.level || "info"}`;
+      const span = document.createElement("span");
+      span.textContent = n.message || "";
+      div.appendChild(span);
+      if (includeHaAction && (n.code === "ha_credentials_needed" || n.code === "ha_token_empty")) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-secondary btn-sm";
+        btn.textContent = "Open Home Assistant Settings";
+        btn.addEventListener("click", () => selectDeviceTab("ha"));
+        div.appendChild(btn);
+      }
+      container.appendChild(div);
+    });
+  }
+
+  async function refreshBackupPane() {
+    syncBackupExportControls();
+    const invBar = $("#backup-inventory-bar");
+    const snapList = $("#backup-snapshots-list");
+    try {
+      const [inv, snaps] = await Promise.all([
+        apiFetch("/backup/inventory"),
+        apiFetch("/backup/snapshots"),
+      ]);
+      const c = inv.counts || {};
+      const envLabel = inv.environment === "ha_addon" ? "Home Assistant Add-on" : "Standalone";
+      if (invBar) {
+        invBar.innerHTML = `
+          <span><strong>Environment:</strong> ${escapeHtml(envLabel)}</span>
+          <span><strong>Devices:</strong> ${c.devices ?? 0}</span>
+          <span><strong>Pages:</strong> ${(c.eink_pages ?? 0) + (c.tablet_pages ?? 0)}</span>
+          <span><strong>Photos:</strong> ${c.photos ?? 0} (${formatBytesShort(c.photos_bytes)})</span>
+          <span><strong>Videos:</strong> ${c.videos ?? 0} (${formatBytesShort(c.videos_bytes)})</span>
+        `;
+      }
+      if ($("#backup-inc-photos-lbl")) {
+        $("#backup-inc-photos-lbl").textContent = `Include uploaded photos (${c.photos ?? 0} · ${formatBytesShort(c.photos_bytes)})`;
+      }
+      if ($("#backup-inc-videos-lbl")) {
+        $("#backup-inc-videos-lbl").textContent = `Include ambient video wallpapers (${c.videos ?? 0} · ${formatBytesShort(c.videos_bytes)})`;
+      }
+      if (snapList) {
+        const items = snaps.snapshots || [];
+        if (!items.length) {
+          snapList.innerHTML = `<span class="muted" style="font-size:12px;">No local snapshots saved yet.</span>`;
+        } else {
+          snapList.innerHTML = "";
+          items.forEach((s) => {
+            const row = document.createElement("div");
+            row.className = "backup-snap-row";
+            const when = s.modified_at ? new Date(s.modified_at).toLocaleString() : s.name;
+            const badgeCls = s.kind === "pre-restore" ? "pre-restore" : "auto";
+            const badgeText = s.kind === "pre-restore" ? "Pre-Restore" : "Auto";
+            row.innerHTML = `
+              <div class="backup-snap-meta">
+                <div class="backup-snap-title">
+                  <span>${escapeHtml(when)}</span>
+                  <span class="backup-snap-badge ${badgeCls}">${badgeText}</span>
+                </div>
+                <span class="muted" style="font-size:11px;">${escapeHtml(s.name)} · ${formatBytesShort(s.size_bytes)}</span>
+              </div>
+              <div class="backup-snap-actions">
+                <a class="btn btn-secondary btn-sm" href="${API_BASE}/backup/snapshots/${encodeURIComponent(s.name)}" download="${escapeHtml(s.name)}">Download</a>
+                <button type="button" class="btn btn-secondary btn-sm" data-restore-snap="${escapeHtml(s.name)}">Restore</button>
+              </div>
+            `;
+            const restoreBtn = row.querySelector("[data-restore-snap]");
+            restoreBtn.addEventListener("click", async () => {
+              if (!window.confirm(`Restore local snapshot "${s.name}"? Your current configuration will be saved as a pre-restore snapshot first.`)) {
+                return;
+              }
+              restoreBtn.disabled = true;
+              try {
+                await apiFetch(`/backup/snapshots/${encodeURIComponent(s.name)}/restore`, { method: "POST" });
+                await loadAll();
+                await refreshBackupPane();
+                showToast(`Restored snapshot ${s.name}`);
+              } catch (err) {
+                showToast(`Snapshot restore failed: ${err.message}`, true);
+              } finally {
+                restoreBtn.disabled = false;
+              }
+            });
+            snapList.appendChild(row);
+          });
+        }
+      }
+    } catch (err) {
+      if (invBar) invBar.textContent = `Unable to load backup info: ${err.message}`;
+    }
+  }
+
+  async function inspectSelectedBackup(file, passphrase = "") {
+    const unlockBox = $("#backup-unlock-box");
+    const unlockErr = $("#backup-unlock-err");
+    const previewBox = $("#backup-preview-box");
+    const resBanner = $("#backup-restore-result");
+    resBanner?.classList.add("hidden");
+    unlockErr?.classList.add("hidden");
+
+    const form = new FormData();
+    form.append("file", file);
+    if (passphrase) form.append("passphrase", passphrase);
+
+    const res = await fetch(`${API_BASE}/backup/inspect`, { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = data.detail || {};
+      const msg = typeof detail === "string" ? detail : (detail.message || `Inspect failed (${res.status})`);
+      if (detail && detail.code === "invalid_passphrase") {
+        unlockBox?.classList.remove("hidden");
+        if (unlockErr) {
+          unlockErr.textContent = msg;
+          unlockErr.classList.remove("hidden");
+        }
+        return;
+      }
+      resetBackupRestoreUi();
+      showToast(msg, true);
+      return;
+    }
+
+    if (data.needs_passphrase) {
+      previewBox?.classList.add("hidden");
+      unlockBox?.classList.remove("hidden");
+      $("#backup-restore-pass")?.focus();
+      return;
+    }
+
+    pendingBackupPassphrase = passphrase;
+    unlockBox?.classList.add("hidden");
+    previewBox?.classList.remove("hidden");
+
+    const c = data.counts || {};
+    const sec = data.available_sections || {};
+    const when = data.created_at ? new Date(data.created_at).toLocaleString() : "Unknown";
+    const envLabel = data.source_env === "ha_addon" ? "HA Add-on" : (data.source_env === "standalone" ? "Standalone" : "Config JSON");
+    const summaryEl = $("#backup-preview-summary");
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <div class="backup-stat"><span>Created</span><strong>${escapeHtml(when)}</strong></div>
+        <div class="backup-stat"><span>Source</span><strong>${escapeHtml(envLabel)}${data.encrypted ? " · Encrypted" : ""}</strong></div>
+        <div class="backup-stat"><span>Devices / Pages</span><strong>${c.devices ?? 0} / ${(c.eink_pages ?? 0) + (c.tablet_pages ?? 0)}</strong></div>
+        <div class="backup-stat"><span>Photos / Videos</span><strong>${c.photos ?? 0} / ${c.videos ?? 0}</strong></div>
+      `;
+    }
+    renderBackupNotices($("#backup-preview-notices"), data.notices || [], false);
+
+    if ($("#backup-res-config")) $("#backup-res-config").checked = true;
+    const phRow = $("#backup-res-photos-row");
+    const vidRow = $("#backup-res-videos-row");
+    if (phRow) {
+      phRow.classList.toggle("hidden", !sec.photos);
+      if ($("#backup-res-photos")) $("#backup-res-photos").checked = !!sec.photos;
+      if ($("#backup-res-photos-lbl")) {
+        $("#backup-res-photos-lbl").textContent = `Restore Photos (${c.photos ?? 0} · ${formatBytesShort(c.photos_bytes)})`;
+      }
+    }
+    if (vidRow) {
+      vidRow.classList.toggle("hidden", !sec.videos);
+      if ($("#backup-res-videos")) $("#backup-res-videos").checked = !!sec.videos;
+      if ($("#backup-res-videos-lbl")) {
+        $("#backup-res-videos-lbl").textContent = `Restore Video Wallpapers (${c.videos ?? 0} · ${formatBytesShort(c.videos_bytes)})`;
+      }
+    }
+    if ($("#backup-res-replace")) $("#backup-res-replace").checked = false;
+    syncBackupRestoreMediaToggle();
   }
 
   function defaultTitle(type) {
@@ -7917,6 +8138,159 @@
     for (const sel of ["#set-ai-enabled", "#set-ai-key", "#set-ai-base-url", "#set-ai-text-model", "#set-ai-image-model"]) {
       const el = $(sel);
       if (el) el.addEventListener("change", () => scheduleDevAutosave("ai"));
+    }
+
+    // Backup & Restore controls
+    if ($("#backup-export-fmt")) $("#backup-export-fmt").addEventListener("change", syncBackupExportControls);
+    if ($("#backup-scrub-secrets")) $("#backup-scrub-secrets").addEventListener("change", syncBackupExportControls);
+    if ($("#backup-encrypt-toggle")) $("#backup-encrypt-toggle").addEventListener("change", syncBackupExportControls);
+    if ($("#backup-res-photos")) $("#backup-res-photos").addEventListener("change", syncBackupRestoreMediaToggle);
+    if ($("#backup-res-videos")) $("#backup-res-videos").addEventListener("change", syncBackupRestoreMediaToggle);
+
+    if ($("#btn-backup-export")) {
+      $("#btn-backup-export").addEventListener("click", async () => {
+        const btn = $("#btn-backup-export");
+        const statusEl = $("#backup-export-status");
+        const fmt = $("#backup-export-fmt")?.value || "zip";
+        const includePhotos = !!$("#backup-inc-photos")?.checked;
+        const includeVideos = !!$("#backup-inc-videos")?.checked;
+        const scrubSecrets = !!$("#backup-scrub-secrets")?.checked;
+        const useEnc = !scrubSecrets && !!$("#backup-encrypt-toggle")?.checked;
+        let passphrase = null;
+        if (useEnc) {
+          const p1 = ($("#backup-enc-pass")?.value || "").trim();
+          const p2 = ($("#backup-enc-pass2")?.value || "").trim();
+          if (!p1) {
+            showToast("Enter a passphrase to encrypt the backup", true);
+            return;
+          }
+          if (p1 !== p2) {
+            showToast("Passphrases do not match", true);
+            return;
+          }
+          passphrase = p1;
+        }
+        btn.disabled = true;
+        if (statusEl) statusEl.textContent = "Building backup archive…";
+        try {
+          const res = await fetch(`${API_BASE}/backup/export`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              format: fmt,
+              include_photos: includePhotos,
+              include_videos: includeVideos,
+              scrub_secrets: scrubSecrets,
+              passphrase,
+            }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            const msg = typeof err.detail === "string" ? err.detail : (err.detail?.message || `Export failed (${res.status})`);
+            throw new Error(msg);
+          }
+          const blob = await res.blob();
+          const cd = res.headers.get("Content-Disposition") || "";
+          const m = cd.match(/filename="([^"]+)"/);
+          const filename = m ? m[1] : (fmt === "json" ? "clere-config.json" : "clere-backup.zip");
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          if (statusEl) statusEl.textContent = `Downloaded ${filename} (${formatBytesShort(blob.size)})`;
+          if ($("#backup-enc-pass")) $("#backup-enc-pass").value = "";
+          if ($("#backup-enc-pass2")) $("#backup-enc-pass2").value = "";
+          showToast(`Exported ${filename}`);
+        } catch (err) {
+          if (statusEl) statusEl.textContent = "";
+          showToast(`Backup export failed: ${err.message}`, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    if ($("#btn-backup-choose") && $("#inp-backup-file")) {
+      $("#btn-backup-choose").addEventListener("click", () => $("#inp-backup-file").click());
+      $("#inp-backup-file").addEventListener("change", async (ev) => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        pendingBackupFile = file;
+        pendingBackupPassphrase = "";
+        if ($("#backup-file-name")) $("#backup-file-name").textContent = `${file.name} (${formatBytesShort(file.size)})`;
+        await inspectSelectedBackup(file, "");
+      });
+    }
+
+    if ($("#btn-backup-unlock")) {
+      $("#btn-backup-unlock").addEventListener("click", async () => {
+        if (!pendingBackupFile) return;
+        const pass = ($("#backup-restore-pass")?.value || "").trim();
+        await inspectSelectedBackup(pendingBackupFile, pass);
+      });
+    }
+
+    if ($("#btn-backup-cancel")) {
+      $("#btn-backup-cancel").addEventListener("click", () => resetBackupRestoreUi(false));
+    }
+
+    if ($("#btn-backup-apply")) {
+      $("#btn-backup-apply").addEventListener("click", async () => {
+        if (!pendingBackupFile) return;
+        const restoreConfig = !!$("#backup-res-config")?.checked;
+        const restorePhotos = !$("#backup-res-photos-row")?.classList.contains("hidden") && !!$("#backup-res-photos")?.checked;
+        const restoreVideos = !$("#backup-res-videos-row")?.classList.contains("hidden") && !!$("#backup-res-videos")?.checked;
+        const replaceMedia = !!$("#backup-res-replace")?.checked;
+        if (!restoreConfig && !restorePhotos && !restoreVideos) {
+          showToast("Select at least one section to restore", true);
+          return;
+        }
+        const btn = $("#btn-backup-apply");
+        btn.disabled = true;
+        try {
+          const form = new FormData();
+          form.append("file", pendingBackupFile);
+          if (pendingBackupPassphrase) form.append("passphrase", pendingBackupPassphrase);
+          form.append("restore_config", restoreConfig ? "true" : "false");
+          form.append("restore_photos", restorePhotos ? "true" : "false");
+          form.append("restore_videos", restoreVideos ? "true" : "false");
+          form.append("replace_media", replaceMedia ? "true" : "false");
+
+          const res = await fetch(`${API_BASE}/backup/restore`, { method: "POST", body: form });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const detail = data.detail || {};
+            throw new Error(typeof detail === "string" ? detail : (detail.message || `Restore failed (${res.status})`));
+          }
+          resetBackupRestoreUi(true);
+          const resultEl = $("#backup-restore-result");
+          if (resultEl) {
+            const parts = [];
+            if (data.restored_config) parts.push("configuration");
+            if (data.restored_photos) parts.push(`${data.restored_photos} photo(s)`);
+            if (data.restored_videos) parts.push(`${data.restored_videos} video(s)`);
+            const summaryNotices = [
+              {
+                level: "success",
+                code: "restore_ok",
+                message: `Restored ${parts.join(", ") || "backup"}.${data.pre_restore_snapshot ? ` Safety snapshot saved (${data.pre_restore_snapshot}).` : ""}`,
+              },
+              ...(data.notices || []),
+            ];
+            renderBackupNotices(resultEl, summaryNotices, true);
+            resultEl.classList.remove("hidden");
+          }
+          await loadAll();
+          await refreshBackupPane();
+          showToast("Backup restored successfully");
+        } catch (err) {
+          showToast(`Restore failed: ${err.message}`, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
     }
     if ($("#btn-refresh-ai-models")) {
       $("#btn-refresh-ai-models").addEventListener("click", async () => {
