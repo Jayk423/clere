@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=72">
+  <link rel="stylesheet" href="./style.css?v=73">
 </head>
 <body>
   <header class="topbar">
@@ -272,6 +272,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             <span>Location &amp; Timezone</span>
           </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="schedule">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Schedule &amp; Quiet Hours</span>
+          </button>
           <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="ha">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span>Home Assistant</span>
@@ -330,10 +334,6 @@
           <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="display" data-dev-scope="kindle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M12 5v2m0 10v2M5 12h2m10 0h2"/></svg>
             <span>Display &amp; Orientation</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="schedule" data-dev-scope="kindle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            <span>Schedule &amp; Quiet Hours</span>
           </button>
           <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="standby" data-dev-scope="kindle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
@@ -677,18 +677,23 @@
             <summary>Quiet Hours Automation <span class="ak-summary-pill" id="ak-quiet-pill">Off</span></summary>
             <div class="ak-disclosure-body">
               <div class="ak-qh-window">
-                <label class="checkbox-row" style="margin:0 0 8px;">
-                  <input type="checkbox" id="set-ak-qh-enabled">
-                  <span>Enable Global Quiet Hours Schedule</span>
-                </label>
-                <div class="form-grid" style="margin-bottom:12px;">
-                  <label for="set-ak-qh-start">
-                    Quiet Start Hour (0–23)
-                    <input type="number" id="set-ak-qh-start" min="0" max="23" value="23">
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Quiet Hours Schedule</div>
+                <div class="ak-radio-group ak-radio-2" role="radiogroup" aria-label="Tablet quiet hours schedule source" id="set-ak-qsched-group">
+                  <label class="ak-radio-pill"><input type="radio" name="ak-qsched" value="global" checked><span>Follow Global Schedule</span></label>
+                  <label class="ak-radio-pill"><input type="radio" name="ak-qsched" value="custom"><span>Custom for This Tablet</span></label>
+                </div>
+                <div class="ak-qh-global-box" id="ak-qh-global-box">
+                  <span id="ak-qh-global-summary" class="muted">Global schedule: Off</span>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-edit-global-qh">Edit Global Schedule →</button>
+                </div>
+                <div class="form-grid hidden" id="ak-qh-custom-grid" style="margin-top:10px;">
+                  <label for="set-ak-qstart">
+                    Start Hour (0–23)
+                    <input type="number" id="set-ak-qstart" min="0" max="23" value="23">
                   </label>
-                  <label for="set-ak-qh-end">
-                    Quiet End Hour (0–23)
-                    <input type="number" id="set-ak-qh-end" min="0" max="23" value="6">
+                  <label for="set-ak-qend">
+                    End Hour (0–23)
+                    <input type="number" id="set-ak-qend" min="0" max="23" value="6">
                   </label>
                 </div>
               </div>
@@ -1757,6 +1762,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=171" defer></script>
+  <script src="./app.js?v=172" defer></script>
 </body>
 </html>

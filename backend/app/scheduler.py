@@ -64,16 +64,26 @@ from .schemas import (
 logger = logging.getLogger("clere.scheduler")
 
 
+def _hour_in_window(hour: int, start_hour: int, end_hour: int) -> bool:
+    if start_hour < end_hour:
+        return start_hour <= hour < end_hour
+    if start_hour > end_hour:
+        return hour >= start_hour or hour < end_hour
+    return False
+
+
 def is_in_quiet_hours(config: DashboardConfig, now_local: datetime) -> bool:
     qh = config.schedule.quiet_hours
     if not qh.enabled:
         return False
-    hour = now_local.hour
-    if qh.start_hour < qh.end_hour:
-        return qh.start_hour <= hour < qh.end_hour
-    if qh.start_hour > qh.end_hour:
-        return hour >= qh.start_hour or hour < qh.end_hour
-    return False
+    return _hour_in_window(now_local.hour, qh.start_hour, qh.end_hour)
+
+
+def is_tablet_in_quiet_hours(config: DashboardConfig, device: DeviceProfile, now_local: datetime) -> bool:
+    ak = device.android_kiosk
+    if ak.quiet_use_custom_hours:
+        return _hour_in_window(now_local.hour, ak.quiet_start_hour, ak.quiet_end_hour)
+    return is_in_quiet_hours(config, now_local)
 
 
 def evaluate_battery_save_stage(
@@ -2197,7 +2207,6 @@ class RenderScheduler:
 
     async def sync_tablet_quiet_hours(self, config: DashboardConfig, now_local: datetime) -> None:
         """Apply per-tablet quiet-hours dimming/sleep/blackout transitions via TabletHub."""
-        in_quiet = is_in_quiet_hours(config, now_local)
         for dev in config.devices:
             if dev.kind != "tablet" or not dev.enabled or not dev.android_kiosk.enabled:
                 continue
@@ -2207,6 +2216,7 @@ class RenderScheduler:
                 continue
             if not tablet_hub.is_connected(dev.id):
                 continue
+            in_quiet = is_tablet_in_quiet_hours(config, dev, now_local)
             prev_quiet = self._tablet_quiet_state.get(dev.id)
             if prev_quiet is in_quiet:
                 continue

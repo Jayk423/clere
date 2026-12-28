@@ -7441,12 +7441,11 @@
   function selectDeviceTab(tabId) {
     const dev = modalDeviceProfile();
     const isTab = dev ? dev.kind === "tablet" : activeDevice === "tablet";
-    const mapped = (isTab && tabId === "schedule") ? "tablet" : tabId;
     const valid = isTab
-      ? ["devices", "tablet", "android", "location", "ha", "hue", "ai", "backup"]
+      ? ["devices", "tablet", "android", "schedule", "location", "ha", "hue", "ai", "backup"]
       : ["devices", "status", "schedule", "location", "ha", "hue", "ai", "backup", "display", "standby", "touch", "logs"];
     const fallback = isTab ? "tablet" : "status";
-    const target = valid.includes(mapped) ? mapped : fallback;
+    const target = valid.includes(tabId) ? tabId : fallback;
     document.querySelectorAll(".dev-nav-btn").forEach((btn) => {
       const active = btn.dataset.devTab === target;
       btn.classList.toggle("active", active);
@@ -7484,6 +7483,9 @@
         lock_task_enabled: true,
         allowed_packages: [],
         quiet_mode: "off",
+        quiet_use_custom_hours: false,
+        quiet_start_hour: 23,
+        quiet_end_hour: 6,
         quiet_brightness: 15,
         day_brightness: 180,
         motion_wake_enabled: false,
@@ -7520,13 +7522,33 @@
     return parts.join(" ");
   }
 
-  function syncAkQuietUi(mode) {
-    const m = mode || "off";
+  function syncAkQuietUi(ak) {
+    const obj = typeof ak === "string" ? { quiet_mode: ak } : (ak || {});
+    const m = obj.quiet_mode || "off";
+    const custom = Boolean(obj.quiet_use_custom_hours);
     const labels = { off: "Off", dim: "Dim", blackout: "Blackout", screen_off: "Screen Off" };
     const qh = config?.schedule?.quiet_hours;
-    const winStr = qh && qh.enabled ? ` · ${qh.start_hour}:00–${qh.end_hour}:00` : "";
+    const fmtH = (h) => `${String(clampInt(h, 0, 23)).padStart(2, "0")}:00`;
+    let winStr = "";
+    if (custom) {
+      winStr = ` · ${fmtH(obj.quiet_start_hour ?? 23)}–${fmtH(obj.quiet_end_hour ?? 6)}`;
+    } else if (qh && qh.enabled) {
+      winStr = ` · ${fmtH(qh.start_hour)}–${fmtH(qh.end_hour)} (Global)`;
+    } else {
+      winStr = " · Global Off";
+    }
     if ($("#ak-quiet-pill")) $("#ak-quiet-pill").textContent = `${labels[m] || m}${m !== "off" ? winStr : ""}`;
     if ($("#ak-quiet-br-grid")) $("#ak-quiet-br-grid").classList.toggle("hidden", m === "off");
+    if ($("#ak-qh-global-box")) $("#ak-qh-global-box").classList.toggle("hidden", custom);
+    if ($("#ak-qh-custom-grid")) $("#ak-qh-custom-grid").classList.toggle("hidden", !custom);
+    if ($("#ak-qh-global-summary")) {
+      $("#ak-qh-global-summary").textContent = qh && qh.enabled
+        ? `Global schedule: ${fmtH(qh.start_hour)}–${fmtH(qh.end_hour)}`
+        : "Global schedule: Disabled";
+    }
+    document.querySelectorAll('input[name="ak-qsched"]').forEach((r) => {
+      r.checked = r.value === (custom ? "custom" : "global");
+    });
     document.querySelectorAll('input[name="ak-qmode"]').forEach((r) => {
       r.checked = r.value === m;
     });
@@ -7594,13 +7616,9 @@
     const ak = ensureAndroidKioskObj(dev);
 
     if ($("#set-ak-enabled")) $("#set-ak-enabled").checked = Boolean(ak.enabled);
-    const qh = config?.schedule?.quiet_hours;
-    if (qh) {
-      if ($("#set-ak-qh-enabled")) $("#set-ak-qh-enabled").checked = Boolean(qh.enabled);
-      if ($("#set-ak-qh-start")) $("#set-ak-qh-start").value = String(qh.start_hour ?? 23);
-      if ($("#set-ak-qh-end")) $("#set-ak-qh-end").value = String(qh.end_hour ?? 6);
-    }
-    syncAkQuietUi(ak.quiet_mode || "off");
+    if ($("#set-ak-qstart")) $("#set-ak-qstart").value = String(ak.quiet_start_hour ?? 23);
+    if ($("#set-ak-qend")) $("#set-ak-qend").value = String(ak.quiet_end_hour ?? 6);
+    syncAkQuietUi(ak);
     if ($("#set-ak-qbr")) $("#set-ak-qbr").value = String(ak.quiet_brightness ?? 15);
     if ($("#set-ak-dbr")) $("#set-ak-dbr").value = String(ak.day_brightness ?? 180);
     if ($("#set-ak-motion-enabled")) $("#set-ak-motion-enabled").checked = Boolean(ak.motion_wake_enabled);
@@ -7737,22 +7755,33 @@
     });
     bindField("#set-ak-locktask", "change", (ak, el) => { ak.lock_task_enabled = el.checked; });
 
-    // Global Quiet Hours window synced from Clere App tab
-    const bindGlobalQh = (id, evName, fn) => {
-      const el = $(id);
-      if (!el || el._akWired) return;
-      el._akWired = true;
-      el.addEventListener(evName, () => {
-        if (!config?.schedule?.quiet_hours) return;
-        fn(config.schedule.quiet_hours, el);
+    // Per-tablet Quiet Hours schedule (Follow Global vs Custom)
+    bindField("#set-ak-qstart", "change", (ak, el) => {
+      ak.quiet_start_hour = clampInt(el.value, 0, 23);
+      syncAkQuietUi(ak);
+    });
+    bindField("#set-ak-qend", "change", (ak, el) => {
+      ak.quiet_end_hour = clampInt(el.value, 0, 23);
+      syncAkQuietUi(ak);
+    });
+    document.querySelectorAll('input[name="ak-qsched"]').forEach((radio) => {
+      if (radio._akWired) return;
+      radio._akWired = true;
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
         const dev = modalDeviceProfile();
-        if (dev?.android_kiosk) syncAkQuietUi(dev.android_kiosk.quiet_mode);
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.quiet_use_custom_hours = radio.value === "custom";
+        syncAkQuietUi(ak);
         saveConfig(true);
       });
-    };
-    bindGlobalQh("#set-ak-qh-enabled", "change", (qh, el) => { qh.enabled = el.checked; });
-    bindGlobalQh("#set-ak-qh-start", "change", (qh, el) => { qh.start_hour = clampInt(el.value, 0, 23); });
-    bindGlobalQh("#set-ak-qh-end", "change", (qh, el) => { qh.end_hour = clampInt(el.value, 0, 23); });
+    });
+    const editGlobalQhBtn = $("#btn-ak-edit-global-qh");
+    if (editGlobalQhBtn && !editGlobalQhBtn._akWired) {
+      editGlobalQhBtn._akWired = true;
+      editGlobalQhBtn.addEventListener("click", () => selectDeviceTab("schedule"));
+    }
 
     document.querySelectorAll('input[name="ak-msens"]').forEach((radio) => {
       if (radio._akWired) return;
@@ -7777,7 +7806,7 @@
         if (!dev || dev.kind !== "tablet") return;
         const ak = ensureAndroidKioskObj(dev);
         ak.quiet_mode = radio.value;
-        syncAkQuietUi(radio.value);
+        syncAkQuietUi(ak);
         saveConfig(true);
       });
     });

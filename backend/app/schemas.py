@@ -378,6 +378,9 @@ class AndroidKioskConfig(BaseModel):
     lock_task_enabled: bool = True
     allowed_packages: List[str] = Field(default_factory=list)
     quiet_mode: TabletQuietMode = "off"
+    quiet_use_custom_hours: bool = False
+    quiet_start_hour: int = Field(ge=0, le=23, default=23)
+    quiet_end_hour: int = Field(ge=0, le=23, default=6)
     quiet_brightness: int = Field(ge=0, le=255, default=15)
     day_brightness: int = Field(ge=1, le=255, default=180)
     motion_wake_enabled: bool = False

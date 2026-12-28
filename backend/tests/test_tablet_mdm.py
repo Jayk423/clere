@@ -414,3 +414,36 @@ def test_remote_wipe_requires_explicit_confirmation(tmp_path: Path, monkeypatch)
     assert r1.status_code == 400
     r2 = client.post(f"/api/tablet/{tab.id}/action", json={"action": "system.wipe", "params": {"confirm": "nope"}})
     assert r2.status_code == 400
+
+
+def test_tablet_per_device_quiet_hours_and_global_fallback():
+    from datetime import datetime
+    from app.scheduler import is_tablet_in_quiet_hours
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+
+    # 1. Default (quiet_use_custom_hours=False) follows global quiet_hours
+    cfg.schedule.quiet_hours.enabled = True
+    cfg.schedule.quiet_hours.start_hour = 23
+    cfg.schedule.quiet_hours.end_hour = 6
+    tab.android_kiosk.quiet_use_custom_hours = False
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 23, 30)) is True
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 14, 0)) is False
+
+    cfg.schedule.quiet_hours.enabled = False
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 23, 30)) is False
+
+    # 2. Custom per-tablet hours override global schedule (even when global is off)
+    tab.android_kiosk.quiet_use_custom_hours = True
+    tab.android_kiosk.quiet_start_hour = 21
+    tab.android_kiosk.quiet_end_hour = 7
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 21, 15)) is True
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 6, 45)) is True
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 12, 0)) is False
+
+    # 3. Same-day custom window
+    tab.android_kiosk.quiet_start_hour = 13
+    tab.android_kiosk.quiet_end_hour = 15
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 14, 0)) is True
+    assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 16, 0)) is False
