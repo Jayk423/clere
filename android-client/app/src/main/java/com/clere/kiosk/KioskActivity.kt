@@ -7,6 +7,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -29,7 +31,9 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
@@ -271,40 +275,126 @@ class KioskActivity : AppCompatActivity() {
         }
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun styledButton(label: String, bgRes: Int, textColorHex: String): Button {
+        return Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.parseColor(textColorHex))
+            setBackgroundResource(bgRes)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            minimumHeight = dp(48)
+            stateListAnimator = null
+        }
+    }
+
+    private fun styledInput(hintText: String, initial: String = "", inputTypeFlags: Int = InputType.TYPE_CLASS_TEXT): EditText {
+        return EditText(this).apply {
+            hint = hintText
+            setText(initial)
+            inputType = inputTypeFlags
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            textSize = 15f
+            setBackgroundResource(R.drawable.clere_input_bg)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+    }
+
     private fun buildSetupView(): LinearLayout {
-        val pad = (32 * resources.displayMetrics.density).toInt()
-        val box = LinearLayout(this).apply {
+        val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0b1220"))
-            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.parseColor("#070B14"))
+            setPadding(dp(28), dp(28), dp(28), dp(28))
         }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundResource(R.drawable.clere_card_bg)
+            setPadding(dp(32), dp(32), dp(32), dp(28))
+        }
+
+        val logoWrap = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0B1324"))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.parseColor("#1E293B"))
+            }
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+        }
+        logoWrap.addView(logo, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
+        card.addView(logoWrap, LinearLayout.LayoutParams(dp(68), dp(68)).apply { bottomMargin = dp(18) })
+
         val title = TextView(this).apply {
-            text = "Clere Kiosk Setup"
+            text = "Clere Kiosk"
             textSize = 26f
-            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.parseColor("#F8FAFC"))
             gravity = Gravity.CENTER
         }
+        card.addView(title)
+
+        val verBadge = TextView(this).apply {
+            text = "v${BuildConfig.VERSION_NAME} · Android Display Client"
+            textSize = 12f
+            setTextColor(Color.parseColor("#38BDF8"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#16283B"))
+                cornerRadius = dp(999).toFloat()
+            }
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
+        card.addView(
+            verBadge,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(16)
+            }
+        )
+
         val subtitle = TextView(this).apply {
-            text = "Open Clere Studio → Devices & Settings → Clere App and scan the Pairing QR code."
-            textSize = 15f
-            setTextColor(Color.parseColor("#94a3b8"))
+            text = "Open Clere Studio → Devices & Settings → Devices & Profiles (or Clere App) and scan the QR code to pair automatically."
+            textSize = 14f
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setTextColor(Color.parseColor("#94A3B8"))
             gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 32)
         }
-        val scanBtn = Button(this).apply {
-            text = "Scan Pairing QR Code"
+        card.addView(
+            subtitle,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(26)
+            }
+        )
+
+        val scanBtn = styledButton("Scan Pairing or Enrollment QR", R.drawable.clere_btn_primary, "#090D16").apply {
             setOnClickListener { launchQrScanner() }
         }
-        val manualBtn = Button(this).apply {
-            text = "Enter Server URL Manually"
+        card.addView(
+            scanBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        )
+
+        val manualBtn = styledButton("Enter Server URL Manually", R.drawable.clere_btn_secondary, "#E2E8F0").apply {
             setOnClickListener { showManualPairDialog() }
         }
-        box.addView(title)
-        box.addView(subtitle)
-        box.addView(scanBtn)
-        box.addView(manualBtn)
-        return box
+        card.addView(
+            manualBtn,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        )
+
+        val cardW = dp(440).coerceAtMost((resources.displayMetrics.widthPixels * 0.9f).toInt())
+        outer.addView(card, LinearLayout.LayoutParams(cardW, LinearLayout.LayoutParams.WRAP_CONTENT))
+        return outer
     }
 
     private fun showSetup() {
@@ -511,24 +601,15 @@ class KioskActivity : AppCompatActivity() {
     private fun showManualPairDialog() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
+            setPadding(dp(24), dp(16), dp(24), dp(8))
         }
-        val inUrl = EditText(this).apply {
-            hint = "Server URL (e.g. http://192.168.1.10:8087)"
-            setText(prefs.serverUrl)
-        }
-        val inDev = EditText(this).apply {
-            hint = "Device ID (e.g. default-tablet)"
-            setText(prefs.deviceId.ifBlank { "default-tablet" })
-        }
-        val inTok = EditText(this).apply {
-            hint = "Agent Token"
-            setText(prefs.agentToken)
-        }
-        box.addView(inUrl)
-        box.addView(inDev)
-        box.addView(inTok)
-        AlertDialog.Builder(this)
+        val inUrl = styledInput("Server URL (e.g. https://apps.home.lan/dashboards)", prefs.serverUrl, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        val inDev = styledInput("Device ID (e.g. default-tablet)", prefs.deviceId.ifBlank { "default-tablet" })
+        val inTok = styledInput("Agent Token", prefs.agentToken)
+        box.addView(inUrl, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        box.addView(inDev, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        box.addView(inTok, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        AlertDialog.Builder(this, R.style.Theme_ClereKiosk_Dialog)
             .setTitle("Pair with Clere Server")
             .setView(box)
             .setPositiveButton("Connect") { _, _ ->
@@ -559,13 +640,29 @@ class KioskActivity : AppCompatActivity() {
     }
 
     private fun showAdminPinDialog() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = "Enter Admin PIN"
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), dp(4))
         }
-        AlertDialog.Builder(this)
+        val helper = TextView(this).apply {
+            text = "Enter your Clere Studio Admin PIN to unlock local tablet controls."
+            textSize = 13f
+            setTextColor(Color.parseColor("#94A3B8"))
+        }
+        val input = styledInput(
+            "Admin PIN",
+            "",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        ).apply {
+            gravity = Gravity.CENTER
+            textSize = 20f
+            letterSpacing = 0.25f
+        }
+        box.addView(helper, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+        box.addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        AlertDialog.Builder(this, R.style.Theme_ClereKiosk_Dialog)
             .setTitle("Clere Kiosk Admin")
-            .setView(input)
+            .setView(box)
             .setPositiveButton("Unlock") { _, _ ->
                 if (input.text.toString().trim() == prefs.kioskPin) {
                     showAdminMenuDialog()
@@ -579,44 +676,87 @@ class KioskActivity : AppCompatActivity() {
     }
 
     private fun showAdminMenuDialog() {
-        val modeLabel = if (controller.isDeviceOwner()) "Device Owner MDM" else "Standard Mode"
-        val items = mutableListOf(
-            "Exit Kiosk Mode",
-            "Open Android Settings",
-            "Scan New Pairing QR",
-            "Edit Server / Token Manually",
-            "Reload Dashboard",
-        )
-        if (controller.isDeviceOwner()) {
-            items.add("Unenroll Device Owner (Release MDM)")
+        val isDo = controller.isDeviceOwner()
+        var dlg: AlertDialog? = null
+
+        val scroll = ScrollView(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
         }
-        AlertDialog.Builder(this)
-            .setTitle("Clere Admin ($modeLabel)")
-            .setItems(items.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> {
-                        controller.exitKioskTemporarily(this)
-                        moveTaskToBack(true)
-                    }
-                    1 -> {
-                        controller.exitKioskTemporarily(this)
-                        startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                    2 -> {
-                        controller.exitKioskTemporarily(this)
-                        launchQrScanner()
-                    }
-                    3 -> showManualPairDialog()
-                    4 -> reloadDashboard()
-                    5 -> confirmUnenrollDeviceOwner()
+        scroll.addView(box)
+
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = TextView(this).apply {
+            text = "Clere Admin"
+            textSize = 20f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.parseColor("#F8FAFC"))
+        }
+        val badge = TextView(this).apply {
+            text = if (isDo) "Device Owner MDM" else "Standard Mode"
+            textSize = 11.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.parseColor(if (isDo) "#34D399" else "#38BDF8"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (isDo) "#0D2B24" else "#16283B"))
+                cornerRadius = dp(999).toFloat()
+            }
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        headRow.addView(heading, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        headRow.addView(badge)
+        box.addView(headRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
+        val meta = TextView(this).apply {
+            text = "v${BuildConfig.VERSION_NAME} · ${prefs.deviceId.ifBlank { "unpaired" }}\n${prefs.serverUrl}"
+            textSize = 12f
+            setTextColor(Color.parseColor("#94A3B8"))
+        }
+        box.addView(meta, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
+
+        fun addAction(label: String, bgRes: Int, colorHex: String, onClick: () -> Unit) {
+            val b = styledButton(label, bgRes, colorHex).apply {
+                setOnClickListener {
+                    dlg?.dismiss()
+                    onClick()
                 }
             }
+            box.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+        }
+
+        addAction("Reload Dashboard", R.drawable.clere_btn_primary, "#090D16") { reloadDashboard() }
+        addAction("Scan New Pairing / Enrollment QR", R.drawable.clere_btn_secondary, "#E2E8F0") {
+            controller.exitKioskTemporarily(this)
+            launchQrScanner()
+        }
+        addAction("Edit Server & Token Manually", R.drawable.clere_btn_secondary, "#E2E8F0") { showManualPairDialog() }
+        addAction("Open Android Settings", R.drawable.clere_btn_secondary, "#E2E8F0") {
+            controller.exitKioskTemporarily(this)
+            startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        addAction("Exit Kiosk Mode", R.drawable.clere_btn_secondary, "#E2E8F0") {
+            controller.exitKioskTemporarily(this)
+            moveTaskToBack(true)
+        }
+        if (isDo) {
+            addAction("Unenroll Device Owner (Release MDM)", R.drawable.clere_btn_danger, "#FDA4AF") {
+                confirmUnenrollDeviceOwner()
+            }
+        }
+
+        dlg = AlertDialog.Builder(this, R.style.Theme_ClereKiosk_Dialog)
+            .setView(scroll)
             .setNegativeButton("Close", null)
-            .show()
+            .create()
+        dlg.show()
     }
 
     private fun confirmUnenrollDeviceOwner() {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.Theme_ClereKiosk_Dialog)
             .setTitle("Unenroll Device Owner?")
             .setMessage("This releases Lock Task Mode, silent OTA updates, and MDM privileges from Clere Kiosk.")
             .setPositiveButton("Unenroll") { _, _ ->
