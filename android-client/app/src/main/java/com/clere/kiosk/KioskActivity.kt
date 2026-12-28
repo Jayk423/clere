@@ -35,6 +35,9 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.appcompat.app.AppCompatActivity
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
@@ -372,6 +375,16 @@ class KioskActivity : AppCompatActivity() {
     private fun handlePairingQr(contents: String) {
         try {
             val obj = JSONObject(contents)
+            if (obj.optInt("clere_enroll", 0) == 1) {
+                val server = obj.optString("server_url", "").trim().trimEnd('/')
+                val enrollToken = obj.optString("enroll_token", "").trim()
+                if (server.isBlank() || enrollToken.isBlank()) {
+                    Toast.makeText(this, "Invalid Clere Enrollment QR code", Toast.LENGTH_LONG).show()
+                    return
+                }
+                enrollNewDevice(server, enrollToken)
+                return
+            }
             val server = obj.optString("server_url", "").trim()
             val devId = obj.optString("device_id", "").trim()
             val token = obj.optString("token", "").trim()
@@ -388,6 +401,77 @@ class KioskActivity : AppCompatActivity() {
             showDashboard()
         } catch (_: Exception) {
             Toast.makeText(this, "Could not parse Pairing QR JSON", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun enrollNewDevice(serverUrl: String, enrollToken: String) {
+        Toast.makeText(this, "Enrolling tablet with Clere…", Toast.LENGTH_SHORT).show()
+        prefs.serverUrl = serverUrl
+        val (physW, physH) = getPhysicalDisplaySize()
+        val orient = if (physH > physW) "portrait" else "landscape_cw"
+        val rawModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
+        Thread {
+            try {
+                val client = LocalTlsHelper.buildClientForServer(prefs, connectTimeoutSec = 10, readTimeoutSec = 15)
+                val payload = JSONObject().apply {
+                    put("enroll_token", enrollToken)
+                    put("device_model", rawModel)
+                    put("screen_width", physW)
+                    put("screen_height", physH)
+                    put("orientation", orient)
+                    put("is_device_owner", controller.isDeviceOwner())
+                }
+                val req = Request.Builder()
+                    .url("$serverUrl/api/tablet/enroll")
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                val resp = client.newCall(req).execute()
+                val bodyStr = resp.body?.string() ?: ""
+                if (!resp.isSuccessful) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Enrollment failed (HTTP ${resp.code})", Toast.LENGTH_LONG).show()
+                    }
+                    return@Thread
+                }
+                val res = JSONObject(bodyStr)
+                val devId = res.optString("device_id", "").trim()
+                val token = res.optString("token", "").trim()
+                val kioskPath = res.optString("kiosk_path", "/kiosk/?device=$devId").trim()
+                if (devId.isBlank() || token.isBlank()) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Invalid enrollment response", Toast.LENGTH_LONG).show()
+                    }
+                    return@Thread
+                }
+                prefs.serverUrl = serverUrl
+                prefs.deviceId = devId
+                prefs.agentToken = token
+                prefs.kioskUrl = "$serverUrl/${kioskPath.trimStart('/')}"
+                runOnUiThread {
+                    Toast.makeText(this, "Enrolled as ${res.optString("device_name", devId)}!", Toast.LENGTH_SHORT).show()
+                    showDashboard()
+                }
+            } catch (exc: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Enrollment error: ${exc.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun getPhysicalDisplaySize(): Pair<Int, Int> {
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                val b = windowManager.currentWindowMetrics.bounds
+                b.width() to b.height()
+            } else {
+                val dm = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.getRealMetrics(dm)
+                dm.widthPixels to dm.heightPixels
+            }
+        } catch (_: Exception) {
+            1920 to 1200
         }
     }
 

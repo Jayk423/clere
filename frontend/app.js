@@ -7954,6 +7954,51 @@
         }
       });
     }
+
+    // One-Scan Auto-Enrollment QR in Devices & Profiles tab
+    const enrollBtn = $("#btn-dev-enroll-qr");
+    if (enrollBtn && !enrollBtn._akWired) {
+      enrollBtn._akWired = true;
+      enrollBtn.addEventListener("click", async () => {
+        const card = $("#dev-enroll-qr-card");
+        const isOpen = card && !card.classList.contains("hidden");
+        if (isOpen) {
+          card.classList.add("hidden");
+          enrollBtn.textContent = "Show Enrollment QR";
+          enrollBtn.setAttribute("aria-expanded", "false");
+          return;
+        }
+        try {
+          const baseServerUrl = new URL(".", window.location.href).href.replace(/\/+$/, "");
+          const data = await apiFetch(`/tablet/enrollment-qr?server_url=${encodeURIComponent(baseServerUrl)}`, { method: "POST" });
+          if ($("#dev-enroll-qr-svg")) $("#dev-enroll-qr-svg").innerHTML = data.qr_svg;
+          if ($("#dev-enroll-qr-meta")) {
+            const mins = Math.round((data.expires_in_seconds || 900) / 60);
+            $("#dev-enroll-qr-meta").textContent = `Valid for ${mins} minutes · open Clere App on the tablet and tap Scan Pairing QR Code.`;
+          }
+          card?.classList.remove("hidden");
+          enrollBtn.textContent = "Hide Enrollment QR";
+          enrollBtn.setAttribute("aria-expanded", "true");
+          card?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const enrollRefresh = $("#btn-dev-enroll-refresh");
+    if (enrollRefresh && !enrollRefresh._akWired) {
+      enrollRefresh._akWired = true;
+      enrollRefresh.addEventListener("click", async () => {
+        try {
+          config = await apiFetch("/config");
+          renderDevicesPane();
+          populateDevicePickers();
+          showToast("Device list refreshed");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
   }
   wireAndroidKioskControls();
 

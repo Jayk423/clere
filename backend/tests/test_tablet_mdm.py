@@ -343,3 +343,59 @@ def test_tablet_api_ws_provisioning_apk_and_security(tmp_path: Path, monkeypatch
             json={"device_id": tab.id, "action": "launch_app", "package": "com.evil.unlisted"},
         )
         assert denied.status_code == 403
+
+
+def test_tablet_auto_enrollment_qr_and_registration(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    main_store.path = tmp_path / "config.json"
+    cfg = ensure_default_devices(build_default_config())
+    main_store.save(cfg)
+
+    client = TestClient(app)
+
+    # 1. Generate short-lived enrollment QR
+    qr_resp = client.post("/api/tablet/enrollment-qr?server_url=https://apps.home.lan/dashboards")
+    assert qr_resp.status_code == 200
+    qr_data = qr_resp.json()
+    assert qr_data["payload"]["clere_enroll"] == 1
+    assert "viewBox=" in qr_data["qr_svg"]
+    enroll_token = qr_data["payload"]["enroll_token"]
+
+    # 2. Invalid token is rejected
+    bad = client.post("/api/tablet/enroll", json={"enroll_token": "bogus", "device_model": "Fake Tab"})
+    assert bad.status_code == 401
+
+    # 3. Valid token auto-creates a new tablet DeviceProfile with deduplicated name & real dimensions
+    ok = client.post(
+        "/api/tablet/enroll",
+        json={
+            "enroll_token": enroll_token,
+            "device_model": "LENOVO Lenovo Tab M11",
+            "screen_width": 1920,
+            "screen_height": 1200,
+            "orientation": "landscape_cw",
+            "is_device_owner": True,
+        },
+    )
+    assert ok.status_code == 200
+    res = ok.json()
+    assert res["device_id"] == "lenovo-tab-m11"
+    assert res["device_name"] == "Lenovo Tab M11"
+    assert res["token"]
+    assert res["kiosk_path"] == "/kiosk/?device=lenovo-tab-m11"
+
+    # 4. Newly enrolled device is persisted in config and can connect immediately via WS
+    reloaded = main_store.load()
+    created = next((d for d in reloaded.devices if d.id == "lenovo-tab-m11"), None)
+    assert created is not None
+    assert created.width == 1920
+    assert created.height == 1200
+    assert created.android_kiosk.enabled is True
+
+    with client.websocket_connect(
+        f"/api/tablet/ws?device={created.id}",
+        headers={"Authorization": f"Bearer {res['token']}"},
+    ) as ws:
+        welcome = ws.receive_json()
+        assert welcome["type"] == "welcome"
+        assert welcome["device_id"] == "lenovo-tab-m11"

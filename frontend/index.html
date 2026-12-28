@@ -362,6 +362,20 @@
             <div id="devices-list" style="display:flex;flex-direction:column;gap:10px;"></div>
           </fieldset>
           <fieldset>
+            <legend>Quick-Enroll Android Tablet via QR</legend>
+            <p class="muted" style="margin:0 0 10px;font-size:12px;">Install Clere App on a new Android tablet and scan this QR code to automatically create its device profile, detect its native resolution, and pair it.</p>
+            <div class="ak-btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-dev-enroll-qr" aria-expanded="false">Show Enrollment QR</button>
+              <a class="btn btn-secondary btn-sm ak-btn-link" href="./api/tablet/apk" download="clere-kiosk.apk">Download APK</a>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-enroll-refresh">Refresh Devices</button>
+            </div>
+            <div id="dev-enroll-qr-card" class="ak-qr-card hidden" style="margin-top:12px;">
+              <div class="ak-qr-title">New Android Tablet Enrollment QR</div>
+              <p class="muted" id="dev-enroll-qr-meta">Valid for 15 minutes · scan with Clere App's Scan Pairing QR button.</p>
+              <div id="dev-enroll-qr-svg" class="ak-qr-box"></div>
+            </div>
+          </fieldset>
+          <fieldset>
             <legend>Add a New Device</legend>
             <div class="form-grid">
               <label>
@@ -1720,6 +1734,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=163" defer></script>
+  <script src="./app.js?v=164" defer></script>
 </body>
 </html>

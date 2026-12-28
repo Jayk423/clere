@@ -444,6 +444,69 @@ class AndroidAgentHub:
         return await self.run_action(device_id, "policy.sync", policy, timeout=8.0)
 
 
+# --- Short-Lived Auto-Enrollment Token Store ---
+
+
+@dataclass
+class EnrollmentToken:
+    token: str
+    expires_at: float
+    remaining_uses: int = 5
+
+
+class EnrollmentTokenStore:
+    def __init__(self) -> None:
+        self._tokens: Dict[str, EnrollmentToken] = {}
+
+    def _prune(self) -> None:
+        now = time.monotonic()
+        expired = [k for k, v in self._tokens.items() if v.expires_at <= now or v.remaining_uses <= 0]
+        for k in expired:
+            del self._tokens[k]
+
+    def create(self, *, ttl_seconds: int = 900, max_uses: int = 5) -> Dict[str, Any]:
+        self._prune()
+        tok = secrets.token_urlsafe(24)
+        exp_mono = time.monotonic() + max(60, int(ttl_seconds))
+        self._tokens[tok] = EnrollmentToken(token=tok, expires_at=exp_mono, remaining_uses=max(1, int(max_uses)))
+        exp_iso = datetime.fromtimestamp(time.time() + max(60, int(ttl_seconds)), tz=timezone.utc).isoformat()
+        return {"token": tok, "expires_in_seconds": max(60, int(ttl_seconds)), "expires_at": exp_iso, "max_uses": max(1, int(max_uses))}
+
+    def consume(self, provided: str) -> bool:
+        self._prune()
+        cand = (provided or "").strip()
+        if not cand:
+            return False
+        for key, rec in list(self._tokens.items()):
+            if hmac.compare_digest(key, cand):
+                rec.remaining_uses -= 1
+                if rec.remaining_uses <= 0:
+                    self._tokens.pop(key, None)
+                return True
+        return False
+
+
+def slugify_device_id(raw_name: str, existing_ids: set[str]) -> str:
+    import re as _re
+
+    base = _re.sub(r"[^a-z0-9]+", "-", (raw_name or "android-tablet").strip().lower()).strip("-")[:36] or "android-tablet"
+    if base not in existing_ids:
+        return base
+    i = 2
+    while f"{base}-{i}" in existing_ids:
+        i += 1
+    return f"{base}-{i}"
+
+
+def build_enrollment_qr_payload(server_url: str, enroll_token: str) -> Dict[str, Any]:
+    return {
+        "clere_enroll": 1,
+        "protocol_version": PROTOCOL_VERSION,
+        "server_url": server_url.rstrip("/"),
+        "enroll_token": enroll_token,
+    }
+
+
 # --- APK Storage & Provisioning QR Helpers ---
 
 
@@ -551,5 +614,6 @@ def build_zero_touch_qr_payload(
     return payload
 
 
-# Singleton hub instance used by main.py, scheduler.py, and html_builder.py
+# Singleton instances used by main.py, scheduler.py, and html_builder.py
 tablet_hub = AndroidAgentHub()
+enrollment_tokens = EnrollmentTokenStore()

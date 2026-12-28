@@ -80,18 +80,21 @@ from .kindle_control import (
 )
 from .media_store import MediaStore, VideoStore
 from .renderer import shutdown_warm_chromium, sync_meta_from_config
-from .schemas import DashboardConfig, RenderStatus
+from .schemas import AndroidKioskConfig, DashboardConfig, DeviceProfile, RenderStatus
 from .scheduler import RenderScheduler, effective_frontlight
 from .tablet_hub import (
     ANDROID_ADMIN_RECEIVER,
+    build_enrollment_qr_payload,
     build_pairing_qr_payload,
     build_tablet_policy,
     build_zero_touch_qr_payload,
+    enrollment_tokens,
     generate_agent_token,
     get_apk_info,
     get_apk_storage_dir,
     render_qr_svg,
     resolve_apk_path,
+    slugify_device_id,
     tablet_hub,
     verify_agent_token,
 )
@@ -187,6 +190,8 @@ async def optional_studio_auth(request: Request, call_next):
     )
     if path.startswith(open_prefixes) or (
         path == "/api/tablet/apk" and request.method == "GET"
+    ) or (
+        path == "/api/tablet/enroll" and request.method == "POST"
     ) or (
         path.startswith("/api/devices/")
         and (path.endswith("/meta.json") or path.endswith("/render.png"))
@@ -1949,6 +1954,83 @@ class KioskTabletActionRequest(BaseModel):
     device_id: str = ""
     action: str
     package: str = ""
+
+
+class TabletEnrollRequest(BaseModel):
+    enroll_token: str
+    device_name: str = ""
+    device_model: str = ""
+    screen_width: int = Field(default=1920, ge=320, le=4096)
+    screen_height: int = Field(default=1200, ge=320, le=4096)
+    orientation: str = "landscape_cw"
+    is_device_owner: bool = False
+
+
+@app.post("/api/tablet/enrollment-qr")
+async def create_tablet_enrollment_qr(
+    request: Request,
+    server_url: str = Query(default=""),
+    ttl_seconds: int = Query(default=900, ge=60, le=3600),
+):
+    import json as _json
+
+    base_url = server_url.strip().rstrip("/") or str(request.base_url).rstrip("/")
+    tok_info = enrollment_tokens.create(ttl_seconds=ttl_seconds, max_uses=5)
+    payload = build_enrollment_qr_payload(base_url, tok_info["token"])
+    qr_svg = render_qr_svg(_json.dumps(payload, separators=(",", ":")), scale=4)
+    return {
+        "server_url": base_url,
+        "expires_in_seconds": tok_info["expires_in_seconds"],
+        "expires_at": tok_info["expires_at"],
+        "payload": payload,
+        "qr_svg": qr_svg,
+    }
+
+
+@app.post("/api/tablet/enroll")
+async def enroll_android_tablet(body: TabletEnrollRequest, request: Request):
+    if not enrollment_tokens.consume(body.enroll_token):
+        raise HTTPException(status_code=401, detail="Invalid or expired enrollment token.")
+
+    config = store.load()
+    raw_label = (body.device_name or body.device_model or "Android Tablet").strip()
+    # Deduplicate repeated manufacturer prefix like "LENOVO Lenovo TB-J616F"
+    parts = raw_label.split()
+    if len(parts) >= 2 and parts[0].lower() == parts[1].lower():
+        raw_label = " ".join(parts[1:])
+
+    existing_ids = {d.id for d in config.devices}
+    dev_id = slugify_device_id(raw_label, existing_ids)
+    w = max(320, min(4096, int(body.screen_width)))
+    h = max(320, min(4096, int(body.screen_height)))
+    orient = body.orientation if body.orientation in ("portrait", "landscape_cw", "landscape_ccw") else (
+        "portrait" if h > w else "landscape_cw"
+    )
+    tok = generate_agent_token()
+
+    new_dev = DeviceProfile(
+        id=dev_id,
+        name=raw_label[:48] or "Android Tablet",
+        kind="tablet",
+        hardware_id="generic_tablet",
+        width=max(w, h) if orient != "portrait" else min(w, h),
+        height=min(w, h) if orient != "portrait" else max(w, h),
+        orientation=orient,
+        theme=config.tablet_display.theme,
+        page_transition="instant",
+        enabled=True,
+        android_kiosk=AndroidKioskConfig(enabled=True, agent_token=tok),
+    )
+    config.devices.append(new_dev)
+    store.save(config)
+
+    kiosk_path = f"/kiosk/?device={new_dev.id}"
+    return {
+        "device_id": new_dev.id,
+        "device_name": new_dev.name,
+        "token": tok,
+        "kiosk_path": kiosk_path,
+    }
 
 
 def _find_tablet_device(config: DashboardConfig, device_id: str):
