@@ -54,7 +54,12 @@ class ConfigStore:
             backup_dir = self.path.parent / "backups"
             backup_dir.mkdir(parents=True, exist_ok=True)
             ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            shutil.copy2(self.path, backup_dir / f"config-{ts}.json")
+            backup_file = backup_dir / f"config-{ts}.json"
+            shutil.copy2(self.path, backup_file)
+            try:
+                os.chmod(backup_file, 0o600)
+            except OSError:
+                pass
             auto_backups = sorted(
                 p for p in backup_dir.glob("config-*.json") if "pre-restore" not in p.name
             )
@@ -67,5 +72,13 @@ class ConfigStore:
         tmp_path = self.path.with_suffix(".json.tmp")
         payload = json.dumps(config.model_dump(mode="json"), indent=2)
         tmp_path.write_text(payload + "\n", encoding="utf-8")
+        try:
+            os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
         os.replace(tmp_path, self.path)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
         return config

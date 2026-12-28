@@ -57,10 +57,18 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 - **Touch Gestures & Hot Corners**: Swipe page turns, widget scrolling, Quick Settings & Page Picker overlays (with idle auto-dismiss), soft standby, Battery Save stages, and `cyttsp` capacitive ghost-touch filtering.
 
 ### Tablet & Wall Kiosk Mode
-- **Modern & Mid-Century Modern Themes** (Light, Dark, or Auto system-synced) with **Molten Silica** frosted cards, per-card accent tints, and WCAG auto-contrast.
+- **Modern, Mid-Century Modern & Retro OS Themes** (Light, Dark, or Auto system-synced) with **Molten Silica** frosted cards, per-card accent tints, and WCAG auto-contrast.
 - **Seamless Looping Video Wallpapers** with automatic `ffmpeg` crossfade optimization on upload.
 - **Zero-Refresh Tactile Smart Home Controls**: Physical pill toggle switches, direct-pointer brightness/fan-speed/cover sliders with wordless processing feedback, color & warmth swatches, and live WebSocket / SSE state sync.
+- **Drag-and-Drop Quick Launcher**: Launch URLs, tablet actions, or discovered native Android apps complete with real app icons synced from the tablet.
 - **Interactive Kiosk Games Widget**: Daily Wordle (13k-word dictionary), Connections (with optional Gemini AI puzzles & hints), 2048, Minesweeper, Snake, and Brick Breaker (with AI-generated levels and 8 vector power-ups).
+
+### Clere Android Kiosk APK & DIY MDM *(Self-Hosted)*
+- **Native Android Kiosk App (`android-client/`)**: Hardware-accelerated full-screen WebView kiosk with persistent outbound WebSocket telemetry and RPC (`backend/app/tablet_hub.py`) — no cloud dependency or third-party kiosk license required.
+- **One-Scan QR Auto-Enrollment & Zero-Touch MDM**: Scan a QR code from **Devices & Settings → Devices & Profiles** to auto-create and pair a new tablet in one step, or provision Device Owner MDM via Zero-Touch QR / ADB.
+- **Live Telemetry & Remote Controls**: Real-time battery/temperature, Wi-Fi signal, RAM/storage, live screenshots, Wake/Sleep/Blackout, native **Auto Brightness** + manual brightness slider, and front-camera **Motion Wake** (camera activates only while the screen is asleep).
+- **Per-Tablet Quiet Hours**: Follow the global **Schedule & Quiet Hours** window or set a custom per-tablet overnight schedule (`Dim`, `Blackout`, or `Screen Off`) with automatic brightness restoration.
+- **Device Owner MDM & Fleet Management**: Lock Task Mode with searchable allowed-app checklists, PIN-protected on-device Admin Control panel, silent **Push OTA APK** self-updates, remote **third-party APK installer**, and safeguarded **Emergency Remote Wipe**.
 
 ---
 
@@ -69,7 +77,7 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 | Device / Family | Mode | Resolution | Status |
 | :--- | :--- | :--- | :--- |
 | **Kindle Paperwhite 1 (EY21)** | E-Ink (Push `/dev/fb0`) | `758 × 1024` | **Verified** |
-| **Lenovo Tab P11 Plus** (Fully Kiosk / Chrome) | Tablet Kiosk | `2000 × 1200` | **Verified** |
+| **Lenovo Tab P11 Plus** (Clere Android Kiosk APK) | Tablet Kiosk + DIY MDM | `2000 × 1200` | **Verified** |
 | **Kindle PW2 / PW3 / PW4 / Oasis** (i.MX6/7) | E-Ink (`mxcfb`) | `1072 × 1448` / `1264 × 1680` | *Untested (Community)* |
 | **Kindle PW5 (11th Gen+) / Scribe** (MediaTek) | E-Ink (`hwtcon`) | `1236 × 1648` / `1860 × 2480` | *Untested (Community)* |
 | **Kobo Clara / Libra / Sage / Elipsa** | E-Ink (Linux `mxcfb`/`hwtcon`) | `1072 × 1448` – `1404 × 1872` | *Untested (Community)* |
@@ -89,7 +97,7 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 │  frontend/index.html      │                               │  • config_store & schemas   │
 ├───────────────────────────┤                               │  • 19 async data fetchers   │
 │  Tablet Kiosk (/kiosk/)   │ ◄── Live HA WS / Hue SSE ───► │  • html_builder + Chromium  │
-│  frontend/kiosk.html      │                               │  • push_hub (dirty-rect)    │
+│  Clere Android APK + MDM  │ ◄── Outbound WS / RPC ──────► │  • tablet_hub & push_hub    │
 └───────────────────────────┘                               └──────────────┬──────────────┘
                                                                            │ Plain HTTP / zlib
                                                                            ▼
@@ -132,6 +140,18 @@ docker compose up -d --build
 3. Run the deployment script (supports interactive prompts if `deploy.env` is absent):
    ```bash
    ./scripts/deploy.sh --skip-kindle
+   ```
+
+### Building & Installing the Clere Android Kiosk APK *(Verified)*
+1. Build and sign `android-client/dist/clere-kiosk.apk` using Docker (auto-generates a local gitignored signing keystore on first run):
+   ```bash
+   ./scripts/build_android_client.sh
+   ```
+2. Deploy or upload the APK to Clere (`./scripts/deploy.sh --skip-kindle` syncs it automatically, or upload it in **Devices & Settings → Clere App**).
+3. Install `clere-kiosk.apk` on your Android tablet, open it, and scan the **Quick-Enroll Android Tablet** QR code in **Devices & Settings → Devices & Profiles** to auto-create and pair the tablet.
+4. *(Optional — Device Owner MDM)* On a freshly reset tablet or one with no accounts signed in, enable full Lock Task Mode, silent OTA updates, remote APK installs, reboot, and emergency wipe via ADB:
+   ```bash
+   adb shell dpm set-device-owner com.clere.kiosk/.ClereDeviceAdminReceiver
    ```
 
 ### Installing the Kindle Paperwhite 1 Client *(Verified)*

@@ -28,3 +28,12 @@ media/
 
 # Built Kindle ARM binary (rebuilt via scripts/build_kindle_client.sh)
 kindle-client/bin/
+
+
+# Android Kiosk client build outputs & signing keystores (rebuilt via scripts/build_android_client.sh)
+*.jks
+*.keystore
+android-client/local.properties
+android-client/.gradle/
+android-client/app/build/
+android-client/dist/

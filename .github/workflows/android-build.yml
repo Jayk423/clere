@@ -1,0 +1,83 @@
+name: Build Clere Android Kiosk APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android-client/**"
+      - ".github/workflows/android-build.yml"
+    tags:
+      - "v*.*.*"
+  pull_request:
+    paths:
+      - "android-client/**"
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.CLERE_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.CLERE_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CLERE_ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.CLERE_ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android-client/keystore.jks
+          else
+            keytool -genkeypair -v \
+              -keystore android-client/keystore.jks \
+              -storepass "${KEYSTORE_PASS:-clerekiosk}" \
+              -alias "${KEY_ALIAS:-clere}" \
+              -keypass "${KEY_PASS:-clerekiosk}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Clere Kiosk, OU=CI, O=Clere, L=Local, S=Local, C=US"
+          fi
+
+      - name: Build Release APK
+        working-directory: android-client
+        env:
+          CLERE_KEYSTORE_PATH: ${{ github.workspace }}/android-client/keystore.jks
+          CLERE_KEYSTORE_PASSWORD: ${{ secrets.CLERE_ANDROID_KEYSTORE_PASSWORD || 'clerekiosk' }}
+          CLERE_KEY_ALIAS: ${{ secrets.CLERE_ANDROID_KEY_ALIAS || 'clere' }}
+          CLERE_KEY_PASSWORD: ${{ secrets.CLERE_ANDROID_KEY_PASSWORD || 'clerekiosk' }}
+        run: |
+          VER_NAME="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            VER_NAME="1.0.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          gradle --no-daemon assembleRelease \
+            -PclereVersionName="$VER_NAME" \
+            -PclereVersionCode="${GITHUB_RUN_NUMBER}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/clere-kiosk.apk
+          APK_SHA=$(sha256sum dist/clere-kiosk.apk | awk '{print $1}')
+          CERT_SIG=$(keytool -exportcert -keystore keystore.jks -storepass "$CLERE_KEYSTORE_PASSWORD" -alias "$CLERE_KEY_ALIAS" 2>/dev/null | openssl dgst -sha256 -binary | openssl base64 | tr '+/' '-_' | tr -d '=\n')
+          printf '{\n  "version_name": "%s",\n  "version_code": %s,\n  "apk_sha256": "%s",\n  "cert_signature_checksum": "%s"\n}\n' \
+            "$VER_NAME" "${GITHUB_RUN_NUMBER}" "$APK_SHA" "$CERT_SIG" > dist/clere-kiosk.apk.meta.json
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clere-kiosk-apk
+          path: |
+            android-client/dist/clere-kiosk.apk
+            android-client/dist/clere-kiosk.apk.meta.json

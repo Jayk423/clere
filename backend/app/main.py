@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -80,8 +80,24 @@ from .kindle_control import (
 )
 from .media_store import MediaStore, VideoStore
 from .renderer import shutdown_warm_chromium, sync_meta_from_config
-from .schemas import DashboardConfig, RenderStatus
+from .schemas import AndroidKioskConfig, DashboardConfig, DeviceProfile, RenderStatus
 from .scheduler import RenderScheduler, effective_frontlight
+from .tablet_hub import (
+    ANDROID_ADMIN_RECEIVER,
+    build_enrollment_qr_payload,
+    build_pairing_qr_payload,
+    build_tablet_policy,
+    build_zero_touch_qr_payload,
+    enrollment_tokens,
+    generate_agent_token,
+    get_apk_info,
+    get_apk_storage_dir,
+    render_qr_svg,
+    resolve_apk_path,
+    slugify_device_id,
+    tablet_hub,
+    verify_agent_token,
+)
 
 store = ConfigStore()
 media_store = MediaStore()
@@ -173,6 +189,10 @@ async def optional_studio_auth(request: Request, call_next):
         "/meta.json",
     )
     if path.startswith(open_prefixes) or (
+        (path == "/api/tablet/apk" or path.startswith("/api/tablet/app-apk/")) and request.method == "GET"
+    ) or (
+        path == "/api/tablet/enroll" and request.method == "POST"
+    ) or (
         path.startswith("/api/devices/")
         and (path.endswith("/meta.json") or path.endswith("/render.png"))
     ):
@@ -386,8 +406,29 @@ async def get_config():
 async def put_config(config: DashboardConfig):
     if not config.pages:
         raise HTTPException(status_code=400, detail="At least one page is required.")
+    # Auto-provision agent_token whenever Android Kiosk is enabled on a tablet
+    for dev in config.devices:
+        if dev.kind == "tablet" and dev.android_kiosk.enabled and not dev.android_kiosk.agent_token.strip():
+            dev.android_kiosk.agent_token = generate_agent_token()
     prev = store.load()
     saved = store.save(config)
+    # Push declarative policy updates to connected Android tablets when their settings change
+    prev_by_id = {d.id: d for d in prev.devices}
+    for dev in saved.devices:
+        if dev.kind != "tablet" or not dev.android_kiosk.enabled or not tablet_hub.is_connected(dev.id):
+            continue
+        old_dev = prev_by_id.get(dev.id)
+        if (
+            old_dev is None
+            or old_dev.android_kiosk != dev.android_kiosk
+            or old_dev.url_slug != dev.url_slug
+            or old_dev.idle_return_seconds != dev.idle_return_seconds
+            or old_dev.name != dev.name
+        ):
+            try:
+                await tablet_hub.sync_policy(dev.id, build_tablet_policy(dev, saved))
+            except Exception:
+                pass
     if prev.battery_save != saved.battery_save:
         await scheduler.reevaluate_battery_save_from_config(saved)
     meta_fields_changed = (
@@ -989,6 +1030,7 @@ async def kiosk_render(
         viewport_width=eff_vw,
         viewport_height=eff_vh,
         dpr=dpr,
+        device_id=device,
     )
     return HTMLResponse(
         content=doc,
@@ -1020,6 +1062,7 @@ async def kiosk_widget_updates(
         viewport_width=eff_vw,
         viewport_height=eff_vh,
         dpr=dpr,
+        device_id=device,
     )
     return JSONResponse(
         content=payload,
@@ -1900,6 +1943,423 @@ async def device_action(body: DeviceActionRequest):
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+
+
+class TabletActionRequest(BaseModel):
+    action: str
+    params: Dict[str, Any] = Field(default_factory=dict)
+
+
+class KioskTabletActionRequest(BaseModel):
+    device_id: str = ""
+    action: str
+    package: str = ""
+
+
+class TabletEnrollRequest(BaseModel):
+    enroll_token: str
+    device_name: str = ""
+    device_model: str = ""
+    screen_width: int = Field(default=1920, ge=320, le=4096)
+    screen_height: int = Field(default=1200, ge=320, le=4096)
+    orientation: str = "landscape_cw"
+    is_device_owner: bool = False
+
+
+@app.post("/api/tablet/enrollment-qr")
+async def create_tablet_enrollment_qr(
+    request: Request,
+    server_url: str = Query(default=""),
+    ttl_seconds: int = Query(default=900, ge=60, le=3600),
+):
+    import json as _json
+
+    base_url = server_url.strip().rstrip("/") or str(request.base_url).rstrip("/")
+    tok_info = enrollment_tokens.create(ttl_seconds=ttl_seconds, max_uses=5)
+    payload = build_enrollment_qr_payload(base_url, tok_info["token"])
+    qr_svg = render_qr_svg(_json.dumps(payload, separators=(",", ":")), scale=4)
+    return {
+        "server_url": base_url,
+        "expires_in_seconds": tok_info["expires_in_seconds"],
+        "expires_at": tok_info["expires_at"],
+        "payload": payload,
+        "qr_svg": qr_svg,
+    }
+
+
+@app.post("/api/tablet/enroll")
+async def enroll_android_tablet(body: TabletEnrollRequest, request: Request):
+    if not enrollment_tokens.consume(body.enroll_token):
+        raise HTTPException(status_code=401, detail="Invalid or expired enrollment token.")
+
+    config = store.load()
+    raw_label = (body.device_name or body.device_model or "Android Tablet").strip()
+    # Deduplicate repeated manufacturer prefix like "LENOVO Lenovo TB-J616F"
+    parts = raw_label.split()
+    if len(parts) >= 2 and parts[0].lower() == parts[1].lower():
+        raw_label = " ".join(parts[1:])
+
+    existing_ids = {d.id for d in config.devices}
+    dev_id = slugify_device_id(raw_label, existing_ids)
+    w = max(320, min(4096, int(body.screen_width)))
+    h = max(320, min(4096, int(body.screen_height)))
+    orient = body.orientation if body.orientation in ("portrait", "landscape_cw", "landscape_ccw") else (
+        "portrait" if h > w else "landscape_cw"
+    )
+    tok = generate_agent_token()
+
+    new_dev = DeviceProfile(
+        id=dev_id,
+        name=raw_label[:48] or "Android Tablet",
+        kind="tablet",
+        hardware_id="generic_tablet",
+        width=max(w, h) if orient != "portrait" else min(w, h),
+        height=min(w, h) if orient != "portrait" else max(w, h),
+        orientation=orient,
+        theme=config.tablet_display.theme,
+        page_transition="instant",
+        enabled=True,
+        android_kiosk=AndroidKioskConfig(enabled=True, agent_token=tok),
+    )
+    config.devices.append(new_dev)
+    store.save(config)
+
+    kiosk_path = f"/kiosk/?device={new_dev.id}"
+    return {
+        "device_id": new_dev.id,
+        "device_name": new_dev.name,
+        "token": tok,
+        "kiosk_path": kiosk_path,
+    }
+
+
+def _find_tablet_device(config: DashboardConfig, device_id: str):
+    dev = next((d for d in config.devices if d.id == device_id and d.kind == "tablet"), None)
+    if dev is None:
+        raise HTTPException(status_code=404, detail=f"Tablet device '{device_id}' not found.")
+    return dev
+
+
+@app.websocket("/api/tablet/ws")
+async def tablet_agent_ws(
+    websocket: WebSocket,
+    device: str = Query(...),
+    token: str = Query(default=""),
+):
+    auth_hdr = websocket.headers.get("authorization", "")
+    provided_token = token.strip()
+    if not provided_token and auth_hdr.lower().startswith("bearer "):
+        provided_token = auth_hdr.split(" ", 1)[1].strip()
+
+    config = store.load()
+    dev = next((d for d in config.devices if d.id == device and d.kind == "tablet"), None)
+    if (
+        dev is None
+        or not dev.android_kiosk.enabled
+        or not verify_agent_token(dev.android_kiosk.agent_token, provided_token)
+    ):
+        await websocket.close(code=4401, reason="Unauthorized tablet agent")
+        return
+
+    await websocket.accept()
+    session = await tablet_hub.register(dev.id, websocket)
+    try:
+        # Push server hello + current declarative policy right after connect
+        await websocket.send_json({
+            "type": "welcome",
+            "protocol_version": 1,
+            "device_id": dev.id,
+            "policy": build_tablet_policy(dev, config),
+        })
+        while True:
+            msg = await websocket.receive_json()
+            if isinstance(msg, dict):
+                await tablet_hub.handle_message(session, msg)
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        import logging as _logging
+        _logging.getLogger("clere.tablet_hub").warning("Tablet WS error for %s: %s", dev.id, exc)
+    finally:
+        await tablet_hub.unregister(dev.id, session)
+
+
+@app.get("/api/tablet/{device_id}/status")
+async def tablet_status(device_id: str):
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    st = tablet_hub.get_status(dev.id)
+    st["enabled"] = bool(dev.android_kiosk.enabled)
+    st["has_token"] = bool(dev.android_kiosk.agent_token.strip())
+    st["apk"] = get_apk_info()
+    return st
+
+
+@app.get("/api/tablet/{device_id}/apps")
+async def tablet_installed_apps(device_id: str, refresh: bool = Query(default=False)):
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    apps = await tablet_hub.list_apps(dev.id, refresh=refresh)
+    return {"device_id": dev.id, "connected": tablet_hub.is_connected(dev.id), "apps": apps}
+
+
+@app.post("/api/tablet/{device_id}/action")
+async def tablet_action(device_id: str, body: TabletActionRequest):
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    params = dict(body.params or {})
+    if body.action in ("wipe", "system.wipe"):
+        if str(params.get("confirm") or "").strip() != "WIPE":
+            raise HTTPException(status_code=400, detail="Remote wipe requires explicit confirm='WIPE'.")
+    if body.action in ("ota_update", "system.ota") and not params.get("apk_url"):
+        apk_info = get_apk_info()
+        if not apk_info.get("available"):
+            raise HTTPException(status_code=400, detail="No clere-kiosk.apk available on server for OTA update.")
+        params["apk_sha256"] = apk_info["apk_sha256"]
+        params["version_code"] = apk_info["version_code"]
+        params["apk_path"] = "/api/tablet/apk"
+    try:
+        res = await tablet_hub.run_action(dev.id, body.action, params)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return {"result": res, "status": tablet_hub.get_status(dev.id)}
+
+
+@app.get("/api/tablet/{device_id}/screenshot")
+async def tablet_screenshot(device_id: str):
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    try:
+        png = await tablet_hub.get_screenshot(dev.id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.post("/api/tablet/{device_id}/rotate-token")
+async def tablet_rotate_token(device_id: str):
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    dev.android_kiosk.enabled = True
+    dev.android_kiosk.agent_token = generate_agent_token()
+    store.save(config)
+    return {"device_id": dev.id, "agent_token": dev.android_kiosk.agent_token}
+
+
+@app.get("/api/tablet/{device_id}/provisioning")
+async def tablet_provisioning(
+    device_id: str,
+    request: Request,
+    server_url: str = Query(default=""),
+    wifi_ssid: str = Query(default=""),
+    wifi_password: str = Query(default=""),
+    wifi_security: str = Query(default="WPA"),
+):
+    import json as _json
+
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    changed = False
+    if not dev.android_kiosk.agent_token.strip():
+        dev.android_kiosk.agent_token = generate_agent_token()
+        changed = True
+    if not dev.android_kiosk.enabled:
+        dev.android_kiosk.enabled = True
+        changed = True
+    if changed:
+        store.save(config)
+
+    base_url = server_url.strip().rstrip("/") or str(request.base_url).rstrip("/")
+    apk_info = get_apk_info()
+    pair_payload = build_pairing_qr_payload(base_url, dev)
+    pair_json = _json.dumps(pair_payload, separators=(",", ":"))
+    zt_payload = build_zero_touch_qr_payload(
+        base_url,
+        dev,
+        apk_info=apk_info,
+        wifi_ssid=wifi_ssid,
+        wifi_password=wifi_password,
+        wifi_security=wifi_security,
+    )
+    zt_json = _json.dumps(zt_payload, separators=(",", ":"))
+    return {
+        "device_id": dev.id,
+        "server_url": base_url,
+        "apk": apk_info,
+        "adb_device_owner_cmd": f"adb shell dpm set-device-owner {ANDROID_ADMIN_RECEIVER}",
+        "pairing": {
+            "payload": pair_payload,
+            "qr_svg": render_qr_svg(pair_json, scale=4),
+        },
+        "zero_touch": {
+            "payload": zt_payload,
+            "qr_svg": render_qr_svg(zt_json, scale=3),
+            "ready": bool(apk_info.get("available") and apk_info.get("cert_signature_checksum")),
+        },
+    }
+
+
+@app.get("/api/tablet/apk/info")
+async def tablet_apk_info():
+    return get_apk_info()
+
+
+@app.get("/api/tablet/apk")
+async def download_tablet_apk():
+    apk_path = resolve_apk_path()
+    if apk_path is None:
+        raise HTTPException(
+            status_code=404,
+            detail="clere-kiosk.apk not built or uploaded yet. Run scripts/build_android_client.sh or upload via Studio.",
+        )
+    return FileResponse(
+        apk_path,
+        media_type="application/vnd.android.package-archive",
+        filename="clere-kiosk.apk",
+    )
+
+
+@app.post("/api/tablet/apk")
+async def upload_tablet_apk(
+    file: UploadFile = File(...),
+    version_name: str = Form(default="1.0.0"),
+    version_code: int = Form(default=1),
+    cert_signature_checksum: str = Form(default=""),
+):
+    import json as _json
+
+    data = await file.read()
+    if len(data) < 1024 or not data[:2] == b"PK":
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid Android APK archive.")
+    if len(data) > 64 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="APK exceeds 64 MB limit.")
+    out_dir = get_apk_storage_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    apk_path = out_dir / "clere-kiosk.apk"
+    apk_path.write_bytes(data)
+    meta = {
+        "version_name": version_name.strip() or "1.0.0",
+        "version_code": int(version_code or 1),
+        "cert_signature_checksum": cert_signature_checksum.strip(),
+    }
+    apk_path.with_suffix(".apk.meta.json").write_text(_json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return get_apk_info()
+
+
+@app.get("/api/tablet/app-apk/{apk_id}")
+async def download_third_party_apk(apk_id: str):
+    import re as _re
+
+    clean_id = (apk_id or "").strip()
+    if not _re.match(r"^[a-zA-Z0-9_-]{8,64}$", clean_id):
+        raise HTTPException(status_code=400, detail="Invalid APK ID.")
+    apk_path = get_apk_storage_dir() / "apps" / f"{clean_id}.apk"
+    if not apk_path.is_file():
+        raise HTTPException(status_code=404, detail="Uploaded app APK not found.")
+    return FileResponse(
+        apk_path,
+        media_type="application/vnd.android.package-archive",
+        filename=f"{clean_id}.apk",
+    )
+
+
+@app.post("/api/tablet/{device_id}/install-apk")
+async def install_third_party_apk_on_tablet(
+    device_id: str,
+    file: UploadFile = File(...),
+):
+    import hashlib as _hashlib
+
+    config = store.load()
+    dev = _find_tablet_device(config, device_id)
+    if not tablet_hub.is_connected(dev.id):
+        raise HTTPException(status_code=502, detail=f"Tablet '{dev.id}' is not connected.")
+
+    data = await file.read()
+    if len(data) < 1024 or not data[:2] == b"PK":
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid Android APK archive.")
+    if len(data) > 250 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="APK exceeds 250 MB limit.")
+
+    apps_dir = get_apk_storage_dir() / "apps"
+    apps_dir.mkdir(parents=True, exist_ok=True)
+    # Keep only the 5 most recent staged app APKs to avoid filling disk
+    old_apks = sorted(apps_dir.glob("*.apk"), key=lambda p: p.stat().st_mtime)
+    for old in old_apks[:-4]:
+        old.unlink(missing_ok=True)
+
+    apk_id = secrets.token_urlsafe(12)
+    apk_path = apps_dir / f"{apk_id}.apk"
+    apk_path.write_bytes(data)
+    sha256_hex = _hashlib.sha256(data).hexdigest()
+
+    try:
+        res = await tablet_hub.run_action(
+            dev.id,
+            "app.install",
+            {
+                "apk_path": f"/api/tablet/app-apk/{apk_id}",
+                "apk_sha256": sha256_hex,
+                "filename": file.filename or "app.apk",
+            },
+            timeout=60.0,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    return {
+        "ok": True,
+        "apk_id": apk_id,
+        "filename": file.filename or "app.apk",
+        "size_bytes": len(data),
+        "apk_sha256": sha256_hex,
+        "result": res,
+    }
+
+
+@app.post("/api/kiosk/tablet-action")
+async def kiosk_tablet_action(body: KioskTabletActionRequest):
+    """Safe kiosk-scoped action proxy for kiosk_launcher buttons when window.clereAndroid is absent."""
+    config = store.load()
+    dev = (
+        next((d for d in config.devices if d.id == body.device_id and d.kind == "tablet"), None)
+        if body.device_id
+        else next((d for d in config.devices if d.kind == "tablet" and d.android_kiosk.enabled), None)
+    )
+    if dev is None or not dev.android_kiosk.enabled or not tablet_hub.is_connected(dev.id):
+        raise HTTPException(status_code=404, detail="Android Kiosk agent not connected for this tablet.")
+
+    act = (body.action or "").strip().lower()
+    if act == "launch_app":
+        pkg = (body.package or "").strip()
+        if not pkg:
+            raise HTTPException(status_code=400, detail="Missing Android package name.")
+        # Restrict to packages configured in a kiosk_launcher widget or allowed_packages
+        allowed = set(dev.android_kiosk.allowed_packages)
+        for p in config.tablet_pages:
+            for w in p.widgets:
+                if w.type == "kiosk_launcher":
+                    for it in (w.settings.get("items") or []):
+                        if isinstance(it, dict) and it.get("package"):
+                            allowed.add(str(it["package"]).strip())
+        if pkg not in allowed:
+            raise HTTPException(status_code=403, detail=f"Package '{pkg}' is not configured in any launcher or allowlist.")
+        res = await tablet_hub.run_action(dev.id, "app.launch", {"package": pkg})
+        return {"ok": True, "result": res}
+    if act in ("screen_off", "screen.off"):
+        res = await tablet_hub.run_action(dev.id, "screen.off", {})
+        return {"ok": True, "result": res}
+    if act in ("blackout", "blackout_on", "display.blackout"):
+        res = await tablet_hub.run_action(dev.id, "display.blackout", {"enabled": True})
+        return {"ok": True, "result": res}
+    if act in ("reload", "browser.reload"):
+        res = await tablet_hub.run_action(dev.id, "browser.reload", {})
+        return {"ok": True, "result": res}
+    raise HTTPException(status_code=400, detail=f"Unsupported kiosk tablet action: '{act}'.")
 
 
 def _resolve_frontend_dir() -> Optional[Path]:

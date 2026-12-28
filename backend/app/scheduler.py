@@ -45,6 +45,7 @@ from .kindle_control import (
     wifi_signal_to_bars,
 )
 from .push_hub import PushHub
+from .tablet_hub import tablet_hub
 from .renderer import (
     get_page_thumb_data_uri,
     get_page_thumb_path,
@@ -63,16 +64,26 @@ from .schemas import (
 logger = logging.getLogger("clere.scheduler")
 
 
+def _hour_in_window(hour: int, start_hour: int, end_hour: int) -> bool:
+    if start_hour < end_hour:
+        return start_hour <= hour < end_hour
+    if start_hour > end_hour:
+        return hour >= start_hour or hour < end_hour
+    return False
+
+
 def is_in_quiet_hours(config: DashboardConfig, now_local: datetime) -> bool:
     qh = config.schedule.quiet_hours
     if not qh.enabled:
         return False
-    hour = now_local.hour
-    if qh.start_hour < qh.end_hour:
-        return qh.start_hour <= hour < qh.end_hour
-    if qh.start_hour > qh.end_hour:
-        return hour >= qh.start_hour or hour < qh.end_hour
-    return False
+    return _hour_in_window(now_local.hour, qh.start_hour, qh.end_hour)
+
+
+def is_tablet_in_quiet_hours(config: DashboardConfig, device: DeviceProfile, now_local: datetime) -> bool:
+    ak = device.android_kiosk
+    if ak.quiet_use_custom_hours:
+        return _hour_in_window(now_local.hour, ak.quiet_start_hour, ak.quiet_end_hour)
+    return is_in_quiet_hours(config, now_local)
 
 
 def evaluate_battery_save_stage(
@@ -193,6 +204,7 @@ class RenderScheduler:
         self._battery_save_manual: bool = False
         self._last_battery_check_ts: float = 0.0
         self._last_battery_percent: Optional[int] = None
+        self._tablet_quiet_state: dict[str, bool] = {}
         self._last_charging: bool = False
         self.status = RenderStatus()
         self.push_hub = PushHub()
@@ -2193,6 +2205,59 @@ class RenderScheduler:
         self._last_status_bar_snap[page.id] = snap
         return prev is not None and snap != prev
 
+    async def sync_tablet_quiet_hours(self, config: DashboardConfig, now_local: datetime) -> None:
+        """Apply per-tablet quiet-hours dimming/sleep/blackout transitions via TabletHub."""
+        for dev in config.devices:
+            if dev.kind != "tablet" or not dev.enabled or not dev.android_kiosk.enabled:
+                continue
+            qmode = dev.android_kiosk.quiet_mode
+            if qmode == "off":
+                self._tablet_quiet_state.pop(dev.id, None)
+                continue
+            if not tablet_hub.is_connected(dev.id):
+                continue
+            in_quiet = is_tablet_in_quiet_hours(config, dev, now_local)
+            prev_quiet = self._tablet_quiet_state.get(dev.id)
+            if prev_quiet is in_quiet:
+                continue
+            try:
+                if in_quiet:
+                    if qmode == "dim":
+                        await tablet_hub.run_action(
+                            dev.id,
+                            "display.brightness",
+                            {"value": dev.android_kiosk.quiet_brightness},
+                        )
+                    elif qmode == "screen_off":
+                        await tablet_hub.run_action(dev.id, "screen.off", {})
+                    elif qmode == "blackout":
+                        await tablet_hub.run_action(
+                            dev.id,
+                            "display.brightness",
+                            {"value": dev.android_kiosk.quiet_brightness},
+                        )
+                        await tablet_hub.run_action(dev.id, "display.blackout", {"enabled": True})
+                else:
+                    if qmode == "blackout":
+                        await tablet_hub.run_action(dev.id, "display.blackout", {"enabled": False})
+                    if dev.android_kiosk.auto_brightness:
+                        await tablet_hub.run_action(
+                            dev.id,
+                            "display.auto_brightness",
+                            {"enabled": True},
+                        )
+                    else:
+                        await tablet_hub.run_action(
+                            dev.id,
+                            "display.brightness",
+                            {"value": dev.android_kiosk.day_brightness},
+                        )
+                    await tablet_hub.run_action(dev.id, "screen.on", {})
+                self._tablet_quiet_state[dev.id] = in_quiet
+                logger.info("Tablet '%s' quiet hours -> %s (mode=%s)", dev.id, in_quiet, qmode)
+            except Exception as exc:
+                logger.warning("Tablet '%s' quiet hours transition failed: %s", dev.id, exc)
+
     async def _loop(self) -> None:
         # Small startup delay so uvicorn is accepting connections before first screenshot
         await asyncio.sleep(3.0)
@@ -2205,6 +2270,8 @@ class RenderScheduler:
                 interval = self._effective_interval_seconds(config, now_local)
                 now_mono = asyncio.get_running_loop().time()
                 cur_hm = (now_local.hour, now_local.minute)
+
+                await self.sync_tablet_quiet_hours(config, now_local)
 
                 # Auto-dismiss idle Kindle overlays (Page Switcher, Settings, Modals) after 150s
                 if (

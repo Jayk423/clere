@@ -1539,13 +1539,26 @@
         $("#dev-fl-val").textContent = String(st.fl_intensity);
       }
       $("#dev-autostart").checked = !!st.autostart_enabled;
+      for (const id of ["#btn-dev-start", "#btn-dev-stop", "#btn-dev-clean", "#btn-dev-reboot", "#btn-dev-fl", "#btn-dev-push-page", "#btn-dev-standby-toggle"]) {
+        const el = $(id);
+        if (el) el.disabled = false;
+      }
     } else {
       topDot.className = "dev-dot offline";
-      topLabel.textContent = "Kindle · Offline";
+      const hasKindleIp = Boolean(config?.display?.kindle_ip && String(config.display.kindle_ip).trim());
+      topLabel.textContent = hasKindleIp ? "Kindle · Offline" : "Kindle · Not set";
       dot.className = "dev-dot offline";
-      txt.textContent = (st && st.error) ? `Offline (${st.error})` : "Kindle Offline";
-      syncBadge.textContent = "Offline";
+      txt.textContent = !hasKindleIp
+        ? "Not configured — set Kindle IP in Logs & Network"
+        : (st && st.error)
+          ? `Offline (${st.error})`
+          : "Kindle Offline";
+      syncBadge.textContent = hasKindleIp ? "Offline" : "Not Set";
       syncBadge.className = "sync-badge";
+      for (const id of ["#btn-dev-start", "#btn-dev-stop", "#btn-dev-clean", "#btn-dev-reboot", "#btn-dev-fl", "#btn-dev-push-page", "#btn-dev-standby-toggle"]) {
+        const el = $(id);
+        if (el) el.disabled = true;
+      }
       const sideDot = $("#dev-side-dot");
       const sideState = $("#dev-side-state");
       const sideBatt = $("#dev-side-batt");
@@ -1571,12 +1584,21 @@
 
   async function loadDeviceLogs() {
     const pre = $("#dev-log-output");
+    const ep = $("#kindle-http-endpoint");
+    if (ep && window.location.hostname) {
+      ep.textContent = `http://${window.location.hostname}:8086/clere.png`;
+    }
+    const kip = String(config?.display?.kindle_ip || "").trim();
+    if (!kip) {
+      if (pre) pre.textContent = "No Kindle IP configured yet. Enter your Kindle's LAN IP above and click Reconnect to view live logs.";
+      return;
+    }
     pre.textContent = "Loading…";
     try {
       const data = await apiFetch("/device/logs?lines=40");
       pre.textContent = data.logs || "(Empty log)";
     } catch (err) {
-      pre.textContent = `Failed to load logs: ${err.message}`;
+      pre.textContent = `Could not fetch logs from ${kip}: ${err.message}`;
     }
   }
 
@@ -5911,23 +5933,66 @@
       if (!Array.isArray(s.items)) s.items = [];
       const lay = s.layout || "grid";
       const cols = s.columns || 2;
-      const icons = ["home", "sofa", "bed", "light", "thermostat", "checklist", "grid", "tv", "music", "lock", "camera", "wrench", "link"];
+      const icons = ["clere", "ha", "home", "sofa", "bed", "light", "thermostat", "checklist", "grid", "tv", "music", "lock", "camera", "wrench", "link"];
       const accents = ["sky", "indigo", "violet", "rose", "coral", "amber", "emerald", "teal", "cyan", "slate"];
+      const curDev = activeDeviceProfile();
+      const activeTabId = (curDev && curDev.kind === "tablet")
+        ? curDev.id
+        : ((config?.devices || []).find((d) => d.kind === "tablet" && d.android_kiosk?.enabled)?.id || "default-tablet");
+      const discoveredApps = (tabletInstalledAppsCache && tabletInstalledAppsCache.get(activeTabId)) || [];
+      if (!discoveredApps.length && !tabletInstalledAppsCache.has(activeTabId)) {
+        tabletInstalledAppsCache.set(activeTabId, []);
+        fetchTabletInstalledApps(activeTabId, false).then((apps) => {
+          if (apps.length) renderInspector();
+        });
+      }
+      const mergedApps = discoveredApps;
       const itemsHtml = s.items.map((it, idx) => {
         const curHex = resolveKioskHex(it.accent || "sky") || "#38bdf8";
+        const tType = it.target_type || "url";
+        const curPkg = it.package || "";
+        const curAct = it.tablet_action || "screen_off";
+        const appOpts = mergedApps.map((a) => `<option value="${escapeAttr(a.package)}" ${curPkg === a.package ? "selected" : ""}>${escapeHtml(a.label)}</option>`).join("");
+        const customOpt = (curPkg && !mergedApps.some((a) => a.package === curPkg))
+          ? `<option value="${escapeAttr(curPkg)}" selected>${escapeHtml(it.label || curPkg)}</option>`
+          : "";
         return `
-        <div class="kl-item-card" data-kl-idx="${idx}">
+        <div class="kl-item-card" data-kl-idx="${idx}" draggable="true">
+          <div class="kl-card-head">
+            <span class="kl-drag-handle" title="Drag to reorder">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.2"/><circle cx="10.5" cy="3.5" r="1.2"/><circle cx="5.5" cy="8" r="1.2"/><circle cx="10.5" cy="8" r="1.2"/><circle cx="5.5" cy="12.5" r="1.2"/><circle cx="10.5" cy="12.5" r="1.2"/></svg>
+              <span>#${idx + 1}</span>
+            </span>
+            <button type="button" class="btn btn-danger btn-sm kl-btn-rm" style="padding:2px 8px;font-size:11px;">Remove</button>
+          </div>
           <div class="kl-item-row">
             <input type="text" class="kl-in-lbl" value="${escapeAttr(it.label || "")}" placeholder="Label">
             <input type="text" class="kl-in-sub" value="${escapeAttr(it.subtitle || "")}" placeholder="Subtitle (optional)">
           </div>
-          <input type="text" class="kl-in-url" value="${escapeAttr(it.url || "")}" placeholder="https://... or http://homeassistant.local:8123/...">
+          <select class="kl-in-type">
+            <option value="url" ${tType === "url" ? "selected" : ""}>Target: Web URL</option>
+            <option value="android_app" ${tType === "android_app" ? "selected" : ""}>Target: Android App (Clere Kiosk)</option>
+            <option value="tablet_action" ${tType === "tablet_action" ? "selected" : ""}>Target: Tablet Action</option>
+          </select>
+          ${tType === "android_app" ? `
+            <select class="kl-in-pkg-pick">
+              <option value="">${discoveredApps.length ? "— Choose an installed app —" : "— Click Load Tablet Apps to discover —"}</option>
+              ${appOpts}${customOpt}
+            </select>
+          ` : tType === "tablet_action" ? `
+            <select class="kl-in-act">
+              <option value="screen_off" ${curAct === "screen_off" ? "selected" : ""}>Screen Off</option>
+              <option value="blackout" ${curAct === "blackout" ? "selected" : ""}>Blackout Overlay (Tap to Wake)</option>
+              <option value="reload" ${curAct === "reload" ? "selected" : ""}>Reload Dashboard</option>
+            </select>
+          ` : `
+            <input type="text" class="kl-in-url" value="${escapeAttr(it.url || "")}" placeholder="https://... or http://homeassistant.local:8123/...">
+          `}
           <div class="kl-item-row" style="grid-template-columns:1fr 1fr auto;align-items:center;">
-            <select class="kl-in-ico">${icons.map((ic) => `<option value="${ic}" ${(it.icon || "home") === ic ? "selected" : ""}>Icon: ${ic}</option>`).join("")}</select>
+            <select class="kl-in-ico">${tType === "android_app" ? `<option value="app_icon" ${(it.icon || "app_icon") === "app_icon" ? "selected" : ""}>Icon: App Icon</option>` : ""}${icons.map((ic) => `<option value="${ic}" ${(it.icon || (tType === "android_app" ? "app_icon" : "home")) === ic ? "selected" : ""}>Icon: ${ic}</option>`).join("")}</select>
             <select class="kl-in-acc">${accents.map((ac) => `<option value="${ac}" ${(it.accent || "sky") === ac ? "selected" : ""}>Color: ${ac}</option>`).join("")}<option value="${curHex}" ${!accents.includes(it.accent || "sky") ? "selected" : ""}>Custom (${curHex})</option></select>
             <input type="color" class="color-picker-chip kl-in-hex" value="${curHex}" title="Custom button color">
           </div>
-          <button type="button" class="btn btn-danger btn-sm kl-btn-rm">Remove Button</button>
         </div>
       `;
       }).join("");
@@ -5945,23 +6010,37 @@
         <div style="font-size:11px;font-weight:700;margin:8px 0 4px;">Quick Presets</div>
         <div class="kl-presets">
           <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="ha_home">+ HA Controls</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="ha_lr">+ Living Room</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="prep">+ Prep List</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="calendar">+ Calendar</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="apps">+ Apps Hub</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="apps">+ Clere Studio</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-kl-preset="screen_off">+ Sleep Screen</button>
         </div>
-        <div style="font-size:11px;font-weight:700;margin:10px 0 4px;">Buttons (${s.items.length})</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px;">
+          <span style="font-size:11px;font-weight:700;">Buttons (${s.items.length})</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="sp-kl-fetch-apps">${discoveredApps.length ? `Refresh Tablet Apps (${discoveredApps.length})` : "Load Tablet Apps"}</button>
+        </div>
         <div id="sp-kl-list">${itemsHtml}</div>
         <button type="button" class="btn btn-secondary btn-sm" id="sp-kl-add">+ Add Custom Button</button>
       `;
       $("#sp-kl-lay").addEventListener("change", (e) => { s.layout = e.target.value; markDirty(true, true); });
       $("#sp-kl-cols").addEventListener("change", (e) => { s.columns = clampInt(e.target.value, 1, 6); markDirty(true, true); });
+      $("#sp-kl-fetch-apps").addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        btn.textContent = "Loading…";
+        try {
+          const apps = await fetchTabletInstalledApps(activeTabId, true);
+          showToast(
+            apps.length
+              ? `Loaded ${apps.length} installed apps — pick one under Target: Android App`
+              : "No tablet apps found yet — ensure Clere App is connected"
+          );
+        } finally {
+          renderInspector();
+        }
+      });
       const PRESETS = {
-        ha_home: { label: "Home Controls", subtitle: "Lights, Climate & Rooms", url: "http://homeassistant.local:8123/", icon: "home", accent: "sky" },
-        ha_lr: { label: "Living Room", subtitle: "Lights & Media", url: "http://homeassistant.local:8123/lovelace/0", icon: "sofa", accent: "amber" },
-        prep: { label: "Weather Radar", subtitle: "Live Forecast Map", url: "https://www.windy.com/", icon: "sun", accent: "emerald" },
-        calendar: { label: "Calendar", subtitle: "Family Schedule", url: "https://calendar.google.com/", icon: "calendar", accent: "rose" },
-        apps: { label: "Clere", subtitle: "Layout Designer", url: "./", icon: "grid", accent: "violet" },
+        ha_home: { label: "Home Controls", subtitle: "Lights, Climate & Rooms", target_type: "url", url: "http://homeassistant.local:8123/", icon: "ha", accent: "sky" },
+        apps: { label: "Clere Studio", subtitle: "Layout Designer", target_type: "url", url: "./", icon: "clere", accent: "violet" },
+        screen_off: { label: "Sleep Screen", subtitle: "Turn off display", target_type: "tablet_action", tablet_action: "screen_off", url: "#", icon: "bed", accent: "slate" },
       };
       container.querySelectorAll("[data-kl-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -5973,17 +6052,86 @@
         });
       });
       $("#sp-kl-add").addEventListener("click", () => {
-        s.items.push({ label: "New Shortcut", subtitle: "", url: "http://homeassistant.local:8123/", icon: "link", accent: "sky" });
+        s.items.push({ label: "New Shortcut", subtitle: "", target_type: "url", url: "http://homeassistant.local:8123/", icon: "link", accent: "sky" });
         renderInspector();
         markDirty(true, true);
       });
+      let draggedKlIdx = null;
       container.querySelectorAll(".kl-item-card").forEach((card) => {
         const idx = parseInt(card.dataset.klIdx, 10);
         const it = s.items[idx];
         if (!it) return;
+        card.addEventListener("dragstart", (ev) => {
+          if (ev.target.closest && ev.target.closest("input, select, button")) {
+            ev.preventDefault();
+            return;
+          }
+          draggedKlIdx = idx;
+          card.classList.add("dragging");
+          if (ev.dataTransfer) {
+            ev.dataTransfer.effectAllowed = "move";
+            ev.dataTransfer.setData("text/plain", String(idx));
+          }
+        });
+        card.addEventListener("dragend", () => {
+          draggedKlIdx = null;
+          container.querySelectorAll(".kl-item-card").forEach((el) => el.classList.remove("dragging", "drop-before", "drop-after"));
+        });
+        card.addEventListener("dragover", (ev) => {
+          if (draggedKlIdx === null || draggedKlIdx === idx) return;
+          ev.preventDefault();
+          const rect = card.getBoundingClientRect();
+          const after = ev.clientY > rect.top + rect.height / 2;
+          card.classList.toggle("drop-before", !after);
+          card.classList.toggle("drop-after", after);
+        });
+        card.addEventListener("dragleave", () => {
+          card.classList.remove("drop-before", "drop-after");
+        });
+        card.addEventListener("drop", (ev) => {
+          if (draggedKlIdx === null || draggedKlIdx === idx) return;
+          ev.preventDefault();
+          const rect = card.getBoundingClientRect();
+          const after = ev.clientY > rect.top + rect.height / 2;
+          const [moved] = s.items.splice(draggedKlIdx, 1);
+          let insertAt = idx > draggedKlIdx ? idx - 1 : idx;
+          if (after) insertAt += 1;
+          s.items.splice(insertAt, 0, moved);
+          draggedKlIdx = null;
+          renderInspector();
+          markDirty(true, true);
+        });
         card.querySelector(".kl-in-lbl").addEventListener("input", (e) => { it.label = e.target.value; markDirty(true, false); });
         card.querySelector(".kl-in-sub").addEventListener("input", (e) => { it.subtitle = e.target.value; markDirty(true, false); });
-        card.querySelector(".kl-in-url").addEventListener("input", (e) => { it.url = e.target.value; markDirty(true, false); });
+        card.querySelector(".kl-in-type").addEventListener("change", (e) => {
+          it.target_type = e.target.value;
+          if (it.target_type === "tablet_action" && !it.tablet_action) it.tablet_action = "screen_off";
+          if (it.target_type === "android_app") it.icon = "app_icon";
+          renderInspector();
+          markDirty(true, true);
+        });
+        const urlIn = card.querySelector(".kl-in-url");
+        if (urlIn) urlIn.addEventListener("input", (e) => { it.url = e.target.value; markDirty(true, false); });
+        const pkgPick = card.querySelector(".kl-in-pkg-pick");
+        if (pkgPick) {
+          pkgPick.addEventListener("change", (e) => {
+            if (!e.target.value) return;
+            it.package = e.target.value;
+            it.url = "#";
+            const found = mergedApps.find((a) => a.package === it.package);
+            if (found) {
+              if (!it.label || it.label === "New Shortcut") it.label = found.label;
+              if (found.icon_data_uri) {
+                it.icon_data_uri = found.icon_data_uri;
+                it.icon = "app_icon";
+              }
+            }
+            renderInspector();
+            markDirty(true, true);
+          });
+        }
+        const actIn = card.querySelector(".kl-in-act");
+        if (actIn) actIn.addEventListener("change", (e) => { it.tablet_action = e.target.value; markDirty(true, true); });
         card.querySelector(".kl-in-ico").addEventListener("change", (e) => { it.icon = e.target.value; markDirty(true, true); });
         card.querySelector(".kl-in-acc").addEventListener("change", (e) => {
           it.accent = e.target.value;
@@ -6800,27 +6948,31 @@
                <button type="button" class="btn btn-primary btn-sm" data-use-det-vp="${escapeAttr(d.id)}">Use detected size</button>
              </div>`
           : "";
-        return `<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:7px;">
+        return `<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:0;">
               <input type="text" class="dev-name-input" data-rename-dev="${escapeAttr(d.id)}" value="${escapeAttr(d.name)}" aria-label="Device name" title="Click to rename device" placeholder="Device name">
               ${badgeHtml}
               <span class="muted" style="font-size:12px;">${isGeneric ? "" : `${escapeHtml(kindLbl)} · `}${effD.w}×${effD.h}</span>
             </div>
-            ${canDel ? `<button type="button" class="btn btn-danger btn-sm" data-del-dev="${escapeAttr(d.id)}">Remove</button>` : ""}
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${d.kind === "eink" ? `<span style="display:inline-flex;align-items:center;gap:4px;"><a class="btn btn-secondary btn-sm ak-btn-link" href="./api/devices/${encodeURIComponent(d.id)}/client-bundle.zip" download>Setup Zip</a>${helpTipHtml("Downloads a pre-configured client bundle with this device's ID and server URL (config.env + scripts). Unzip onto your E-Ink reader (e.g. /mnt/us/dashboard on Kindle or /mnt/onboard/.adds/clere on Kobo) and run the start script.", "Setup Zip")}</span>` : ""}
+              ${canDel ? `<button type="button" class="btn btn-danger btn-sm" data-del-dev="${escapeAttr(d.id)}">Remove</button>` : ""}
+            </div>
           </div>
           ${detHtml}
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap;">
             <span class="muted">Custom URL:</span>
             <span style="display:inline-flex;align-items:center;gap:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">
               <span class="muted">/</span>
-              <input type="text" data-slug-dev="${escapeAttr(d.id)}" value="${escapeAttr(slug)}" placeholder="${d.kind === "tablet" ? "tab-one" : "office-eink"}" aria-label="Custom URL path" title="Optional custom URL slug (lowercase letters, numbers, hyphens)" style="width:130px;padding:3px 7px;font-size:12px;font-family:inherit;">
+              <input type="text" data-slug-dev="${escapeAttr(d.id)}" value="${escapeAttr(slug)}" placeholder="${d.kind === "tablet" ? "tab-one" : "office-eink"}" aria-label="Custom URL path" title="Optional custom URL slug (lowercase letters, numbers, hyphens)" style="width:140px;padding:3px 7px;font-size:12px;font-family:inherit;">
               <span class="muted">/</span>
             </span>
-            <code style="font-size:11.5px;user-select:all;word-break:break-all;flex:1;min-width:160px;">${escapeHtml(endpoint)}</code>
+          </div>
+          <div class="dev-endpoint-row">
+            <code>${escapeHtml(endpoint)}</code>
             <button type="button" class="btn btn-secondary btn-sm" data-copy-url="${escapeAttr(endpoint)}" title="Copy URL to clipboard">Copy</button>
             <a class="btn btn-secondary btn-sm" href="${escapeAttr(endpoint)}" target="_blank" rel="noopener" title="Open device URL">Open</a>
-            ${d.kind === "eink" ? `<span style="display:inline-flex;align-items:center;gap:4px;"><a class="btn btn-secondary btn-sm" href="./api/devices/${encodeURIComponent(d.id)}/client-bundle.zip" download>Setup Zip</a>${helpTipHtml("Downloads a pre-configured client bundle with this device's ID and server URL (config.env + scripts). Unzip onto your E-Ink reader (e.g. /mnt/us/dashboard on Kindle or /mnt/onboard/.adds/clere on Kobo) and run the start script.", "Setup Zip")}</span>` : ""}
           </div>
         </div>`;
       })
@@ -7289,12 +7441,11 @@
   function selectDeviceTab(tabId) {
     const dev = modalDeviceProfile();
     const isTab = dev ? dev.kind === "tablet" : activeDevice === "tablet";
-    const mapped = (isTab && tabId === "schedule") ? "tablet" : tabId;
     const valid = isTab
-      ? ["devices", "tablet", "location", "ha", "hue", "ai", "backup"]
+      ? ["devices", "tablet", "android", "schedule", "location", "ha", "hue", "ai", "backup"]
       : ["devices", "status", "schedule", "location", "ha", "hue", "ai", "backup", "display", "standby", "touch", "logs"];
     const fallback = isTab ? "tablet" : "status";
-    const target = valid.includes(mapped) ? mapped : fallback;
+    const target = valid.includes(tabId) ? tabId : fallback;
     document.querySelectorAll(".dev-nav-btn").forEach((btn) => {
       const active = btn.dataset.devTab === target;
       btn.classList.toggle("active", active);
@@ -7314,8 +7465,790 @@
       refreshBackupPane();
     } else if (target === "tablet" && isTab) {
       updateTabletSettingsSummary();
+    } else if (target === "android" && isTab) {
+      refreshAndroidKioskPane();
     }
   }
+
+  // ── Android Kiosk & DIY MDM Pane ──────────────────────────────────
+  const tabletInstalledAppsCache = new Map();
+
+  function ensureAndroidKioskObj(dev) {
+    if (!dev) return null;
+    if (!dev.android_kiosk) {
+      dev.android_kiosk = {
+        enabled: false,
+        agent_token: "",
+        kiosk_pin: "0000",
+        lock_task_enabled: true,
+        allowed_packages: [],
+        quiet_mode: "off",
+        quiet_use_custom_hours: false,
+        quiet_start_hour: 23,
+        quiet_end_hour: 6,
+        quiet_brightness: 15,
+        day_brightness: 180,
+        auto_brightness: false,
+        motion_wake_enabled: false,
+        motion_sensitivity: "medium",
+        motion_wake_in_quiet_hours: false,
+        motion_timeout_seconds: 120,
+      };
+    }
+    return dev.android_kiosk;
+  }
+
+  async function fetchTabletInstalledApps(deviceId, refresh = false) {
+    if (!deviceId) return [];
+    try {
+      const data = await apiFetch(`/tablet/${encodeURIComponent(deviceId)}/apps${refresh ? "?refresh=1" : ""}`);
+      const apps = Array.isArray(data.apps) ? data.apps : [];
+      tabletInstalledAppsCache.set(deviceId, apps);
+      return apps;
+    } catch {
+      return tabletInstalledAppsCache.get(deviceId) || [];
+    }
+  }
+
+  function formatAkBrightness(v) {
+    const n = clampInt(v, 0, 255);
+    return `${Math.round((n / 255) * 100)}% (${n}/255)`;
+  }
+
+  function cleanDeviceModelName(raw) {
+    const parts = String(raw || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2 && parts[0].toLowerCase() === parts[1].toLowerCase()) {
+      parts.shift();
+    }
+    return parts.join(" ");
+  }
+
+  function syncAkAutoBrUi(autoOn, online) {
+    const isAuto = Boolean(autoOn);
+    if ($("#set-ak-auto-br")) $("#set-ak-auto-br").checked = isAuto;
+    if ($("#ak-br-slider")) $("#ak-br-slider").disabled = !online || isAuto;
+    if ($("#btn-ak-set-br")) $("#btn-ak-set-br").disabled = !online || isAuto;
+    if ($("#set-ak-dbr")) $("#set-ak-dbr").disabled = isAuto;
+  }
+
+  function syncAkQuietUi(ak) {
+    const obj = typeof ak === "string" ? { quiet_mode: ak } : (ak || {});
+    const m = obj.quiet_mode || "off";
+    const custom = Boolean(obj.quiet_use_custom_hours);
+    const labels = { off: "Off", dim: "Dim", blackout: "Blackout", screen_off: "Screen Off" };
+    const qh = config?.schedule?.quiet_hours;
+    const fmtH = (h) => `${String(clampInt(h, 0, 23)).padStart(2, "0")}:00`;
+    let winStr = "";
+    if (custom) {
+      winStr = ` · ${fmtH(obj.quiet_start_hour ?? 23)}–${fmtH(obj.quiet_end_hour ?? 6)}`;
+    } else if (qh && qh.enabled) {
+      winStr = ` · ${fmtH(qh.start_hour)}–${fmtH(qh.end_hour)} (Global)`;
+    } else {
+      winStr = " · Global Off";
+    }
+    if ($("#ak-quiet-pill")) $("#ak-quiet-pill").textContent = `${labels[m] || m}${m !== "off" ? winStr : ""}`;
+    if ($("#ak-quiet-br-grid")) $("#ak-quiet-br-grid").classList.toggle("hidden", m === "off");
+    if ($("#ak-qh-global-box")) $("#ak-qh-global-box").classList.toggle("hidden", custom);
+    if ($("#ak-qh-custom-grid")) $("#ak-qh-custom-grid").classList.toggle("hidden", !custom);
+    if ($("#ak-qh-global-summary")) {
+      $("#ak-qh-global-summary").textContent = qh && qh.enabled
+        ? `Global schedule: ${fmtH(qh.start_hour)}–${fmtH(qh.end_hour)}`
+        : "Global schedule: Disabled";
+    }
+    document.querySelectorAll('input[name="ak-qsched"]').forEach((r) => {
+      r.checked = r.value === (custom ? "custom" : "global");
+    });
+    document.querySelectorAll('input[name="ak-qmode"]').forEach((r) => {
+      r.checked = r.value === m;
+    });
+  }
+
+  function syncAkMotionUi(ak) {
+    const on = Boolean(ak.motion_wake_enabled);
+    const sens = ak.motion_sensitivity || "medium";
+    const tSec = ak.motion_timeout_seconds ?? 120;
+    const sensLabel = sens.charAt(0).toUpperCase() + sens.slice(1);
+    if ($("#ak-motion-pill")) {
+      $("#ak-motion-pill").textContent = on ? `${sensLabel}${tSec > 0 ? ` · ${tSec}s` : ""}` : "Off";
+    }
+    if ($("#ak-motion-opts")) $("#ak-motion-opts").classList.toggle("hidden", !on);
+    document.querySelectorAll('input[name="ak-msens"]').forEach((r) => {
+      r.checked = r.value === sens;
+    });
+  }
+
+  function renderAndroidAllowedApps(dev, apps) {
+    const box = $("#ak-allowed-apps");
+    const cnt = $("#ak-apps-count");
+    if (cnt) cnt.textContent = String(apps.length);
+    if ($("#ak-apps-pill")) $("#ak-apps-pill").textContent = `${apps.length} ${apps.length === 1 ? "app" : "apps"}`;
+    if (!box) return;
+    if (!apps.length) {
+      box.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;">Connect tablet to discover installed apps.</div>';
+      return;
+    }
+    const ak = ensureAndroidKioskObj(dev);
+    const selected = new Set(ak.allowed_packages || []);
+    const q = ($("#ak-apps-search")?.value || "").trim().toLowerCase();
+    const filtered = q
+      ? apps.filter((a) => a.label.toLowerCase().includes(q) || a.package.toLowerCase().includes(q))
+      : apps;
+    if (!filtered.length) {
+      box.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;">No apps match that filter.</div>';
+      return;
+    }
+    box.innerHTML = filtered
+      .map(
+        (a) => `
+        <label class="ak-app-row">
+          <input type="checkbox" class="ak-allow-chk" value="${escapeAttr(a.package)}" ${selected.has(a.package) ? "checked" : ""}>
+          ${a.icon_data_uri ? `<img src="${escapeAttr(a.icon_data_uri)}" alt="" style="width:20px;height:20px;border-radius:5px;flex:0 0 auto;object-fit:cover;">` : ""}
+          <span class="ak-app-name">${escapeHtml(a.label)}</span>
+          <span class="ak-app-pkg" title="${escapeAttr(a.package)}">${escapeHtml(a.package)}</span>
+        </label>`
+      )
+      .join("");
+    box.querySelectorAll(".ak-allow-chk").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const cur = new Set(ak.allowed_packages || []);
+        if (chk.checked) cur.add(chk.value);
+        else cur.delete(chk.value);
+        ak.allowed_packages = Array.from(cur);
+        saveConfig(true);
+      });
+    });
+  }
+
+  async function refreshAndroidKioskPane() {
+    const dev = modalDeviceProfile();
+    if (!dev || dev.kind !== "tablet") return;
+    const ak = ensureAndroidKioskObj(dev);
+
+    if ($("#set-ak-enabled")) $("#set-ak-enabled").checked = Boolean(ak.enabled);
+    if ($("#set-ak-qstart")) $("#set-ak-qstart").value = String(ak.quiet_start_hour ?? 23);
+    if ($("#set-ak-qend")) $("#set-ak-qend").value = String(ak.quiet_end_hour ?? 6);
+    syncAkQuietUi(ak);
+    if ($("#set-ak-qbr")) $("#set-ak-qbr").value = String(ak.quiet_brightness ?? 15);
+    if ($("#set-ak-dbr")) $("#set-ak-dbr").value = String(ak.day_brightness ?? 180);
+    syncAkAutoBrUi(Boolean(ak.auto_brightness), false);
+    if ($("#set-ak-motion-enabled")) $("#set-ak-motion-enabled").checked = Boolean(ak.motion_wake_enabled);
+    if ($("#set-ak-mtimeout")) $("#set-ak-mtimeout").value = String(ak.motion_timeout_seconds ?? 120);
+    if ($("#set-ak-mquiet")) $("#set-ak-mquiet").checked = Boolean(ak.motion_wake_in_quiet_hours);
+    syncAkMotionUi(ak);
+    if ($("#set-ak-pin")) $("#set-ak-pin").value = ak.kiosk_pin || "0000";
+    if ($("#set-ak-locktask")) $("#set-ak-locktask").checked = ak.lock_task_enabled !== false;
+
+    try {
+      const st = await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/status`);
+      const online = Boolean(st.reachable);
+      if ($("#ak-dot")) {
+        $("#ak-dot").classList.toggle("online", online);
+        $("#ak-dot").classList.toggle("offline", !online);
+      }
+      if ($("#ak-status-text")) {
+        $("#ak-status-text").textContent = !st.enabled
+          ? "Agent disabled — toggle Enabled above to pair"
+          : online
+            ? "Connected via WebSocket"
+            : "Waiting for tablet connection…";
+      }
+      if ($("#ak-mode-badge")) {
+        $("#ak-mode-badge").textContent = !online
+          ? "Offline"
+          : st.is_device_owner
+            ? "Device Owner MDM"
+            : "Standard Mode";
+      }
+      // Collapse Pairing section automatically once paired & online (unless user opened QR panel)
+      const pairDetails = $("#ak-sec-pairing");
+      if (pairDetails && !pairDetails._userToggled) {
+        pairDetails.open = !online;
+      }
+      if ($("#ak-tel-batt")) {
+        $("#ak-tel-batt").textContent =
+          st.battery_percent != null
+            ? `${st.battery_percent}%${st.charging ? " ⚡" : ""}${st.battery_temp_c != null ? ` · ${st.battery_temp_c}°C` : ""}`
+            : "—";
+      }
+      if ($("#ak-tel-wifi")) {
+        $("#ak-tel-wifi").textContent = st.wifi_ssid
+          ? `${st.wifi_ssid}${st.wifi_signal_dbm != null ? ` (${st.wifi_signal_dbm} dBm)` : ""}`
+          : st.wifi_signal_dbm != null
+            ? `${st.wifi_signal_dbm} dBm`
+            : "—";
+      }
+      if ($("#ak-tel-screen")) {
+        const sc = st.screen_on == null ? "—" : st.screen_on ? "On" : "Off";
+        const br = st.screen_brightness != null ? `${Math.round((st.screen_brightness / 255) * 100)}%` : "—";
+        const isAuto = Boolean(st.auto_brightness);
+        $("#ak-tel-screen").textContent = `${sc} · ${br}${isAuto ? " (Auto)" : ""}`;
+        if (st.screen_brightness != null && $("#ak-br-slider")) {
+          $("#ak-br-slider").value = String(st.screen_brightness);
+          if ($("#ak-br-val")) {
+            $("#ak-br-val").textContent = isAuto
+              ? `Auto · ${formatAkBrightness(st.screen_brightness)}`
+              : formatAkBrightness(st.screen_brightness);
+          }
+        }
+      }
+      if ($("#ak-tel-mem")) {
+        const ram = st.ram_free_mb != null ? `${(st.ram_free_mb / 1024).toFixed(1)} GB RAM` : "—";
+        const sto = st.storage_free_mb != null ? `${Math.round(st.storage_free_mb / 1024)} GB free` : "—";
+        $("#ak-tel-mem").textContent = `${ram} · ${sto}`;
+      }
+      if ($("#ak-tel-model")) {
+        const cleanModel = cleanDeviceModelName(st.device_model);
+        $("#ak-tel-model").textContent = cleanModel
+          ? `${cleanModel}${st.android_version ? ` · Android ${st.android_version}` : ""}`
+          : "—";
+      }
+      if ($("#ak-tel-ver")) {
+        $("#ak-tel-ver").textContent = st.app_version ? `v${st.app_version}` : "—";
+      }
+
+      const caps = new Set(Array.isArray(st.capabilities) ? st.capabilities : []);
+      if ($("#ak-caps-row")) {
+        $("#ak-caps-row").innerHTML = caps.size
+          ? `<strong>Active capabilities:</strong> ${Array.from(caps).map((c) => escapeHtml(c.replace(/_/g, " "))).join(" · ")}`
+          : "";
+      }
+      if ($("#ak-mdm-hint")) {
+        $("#ak-mdm-hint").textContent = st.is_device_owner ? "" : "(needs Device Owner)";
+      }
+      if ($("#ak-locktask-note")) {
+        $("#ak-locktask-note").textContent = st.is_device_owner
+          ? "Device Owner active — Clere & checked apps are pinned."
+          : "Saved for later; activates once Device Owner MDM is enabled via USB or Zero-Touch QR.";
+      }
+      document.querySelectorAll('[data-dev-pane="android"] [data-ak-act], [data-dev-pane="android"] #btn-ak-shot, [data-dev-pane="android"] #btn-ak-set-br, [data-dev-pane="android"] #btn-ak-wipe').forEach((btn) => {
+        const reqCap = btn.getAttribute("data-ak-cap");
+        btn.disabled = !online || (reqCap && !caps.has(reqCap));
+      });
+      const autoActive = online ? Boolean(st.auto_brightness ?? ak.auto_brightness) : Boolean(ak.auto_brightness);
+      syncAkAutoBrUi(autoActive, online);
+      if ($("#ak-apk-meta")) {
+        const apk = st.apk || {};
+        $("#ak-apk-meta").textContent = apk.available
+          ? `Server APK ready: v${apk.version_name} (${(apk.size_bytes / (1024 * 1024)).toFixed(1)} MB) · SHA-256 ${String(apk.apk_sha256 || "").slice(0, 12)}…`
+          : "No clere-kiosk.apk on server yet. Run ./scripts/build_android_client.sh or upload an APK below.";
+      }
+    } catch (err) {
+      if ($("#ak-status-text")) $("#ak-status-text").textContent = `Status error: ${err.message}`;
+    }
+
+    const apps = await fetchTabletInstalledApps(dev.id, false);
+    renderAndroidAllowedApps(dev, apps);
+  }
+
+  function wireAndroidKioskControls() {
+    const bindField = (id, evName, fn) => {
+      const el = $(id);
+      if (!el || el._akWired) return;
+      el._akWired = true;
+      el.addEventListener(evName, () => {
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        fn(ak, el);
+        saveConfig(true);
+      });
+    };
+    bindField("#set-ak-enabled", "change", (ak, el) => { ak.enabled = el.checked; });
+    bindField("#set-ak-qbr", "change", (ak, el) => { ak.quiet_brightness = clampInt(el.value, 0, 255); });
+    bindField("#set-ak-dbr", "change", (ak, el) => { ak.day_brightness = clampInt(el.value, 1, 255); });
+    bindField("#set-ak-motion-enabled", "change", (ak, el) => {
+      ak.motion_wake_enabled = el.checked;
+      syncAkMotionUi(ak);
+    });
+    bindField("#set-ak-mtimeout", "change", (ak, el) => {
+      ak.motion_timeout_seconds = clampInt(el.value, 0, 3600);
+      syncAkMotionUi(ak);
+    });
+    bindField("#set-ak-mquiet", "change", (ak, el) => { ak.motion_wake_in_quiet_hours = el.checked; });
+    bindField("#set-ak-pin", "change", (ak, el) => {
+      const digits = el.value.replace(/\D+/g, "");
+      if (digits.length >= 4 && digits.length <= 8) ak.kiosk_pin = digits;
+    });
+    bindField("#set-ak-locktask", "change", (ak, el) => { ak.lock_task_enabled = el.checked; });
+
+    // Per-tablet Quiet Hours schedule (Follow Global vs Custom)
+    bindField("#set-ak-qstart", "change", (ak, el) => {
+      ak.quiet_start_hour = clampInt(el.value, 0, 23);
+      syncAkQuietUi(ak);
+    });
+    bindField("#set-ak-qend", "change", (ak, el) => {
+      ak.quiet_end_hour = clampInt(el.value, 0, 23);
+      syncAkQuietUi(ak);
+    });
+    document.querySelectorAll('input[name="ak-qsched"]').forEach((radio) => {
+      if (radio._akWired) return;
+      radio._akWired = true;
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.quiet_use_custom_hours = radio.value === "custom";
+        syncAkQuietUi(ak);
+        saveConfig(true);
+      });
+    });
+    const editGlobalQhBtn = $("#btn-ak-edit-global-qh");
+    if (editGlobalQhBtn && !editGlobalQhBtn._akWired) {
+      editGlobalQhBtn._akWired = true;
+      editGlobalQhBtn.addEventListener("click", () => selectDeviceTab("schedule"));
+    }
+
+    document.querySelectorAll('input[name="ak-msens"]').forEach((radio) => {
+      if (radio._akWired) return;
+      radio._akWired = true;
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.motion_sensitivity = radio.value;
+        syncAkMotionUi(ak);
+        saveConfig(true);
+      });
+    });
+
+    document.querySelectorAll('input[name="ak-qmode"]').forEach((radio) => {
+      if (radio._akWired) return;
+      radio._akWired = true;
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.quiet_mode = radio.value;
+        syncAkQuietUi(ak);
+        saveConfig(true);
+      });
+    });
+
+    const pairDetails = $("#ak-sec-pairing");
+    if (pairDetails && !pairDetails._akWired) {
+      pairDetails._akWired = true;
+      pairDetails.addEventListener("toggle", () => { pairDetails._userToggled = true; });
+    }
+
+    const pinToggle = $("#btn-ak-toggle-pin");
+    if (pinToggle && !pinToggle._akWired) {
+      pinToggle._akWired = true;
+      pinToggle.addEventListener("click", () => {
+        const inp = $("#set-ak-pin");
+        if (!inp) return;
+        const showing = inp.type === "text";
+        inp.type = showing ? "password" : "text";
+        pinToggle.textContent = showing ? "Show" : "Hide";
+        pinToggle.setAttribute("aria-pressed", showing ? "false" : "true");
+        pinToggle.setAttribute("aria-label", showing ? "Show PIN" : "Hide PIN");
+      });
+    }
+
+    const copyAdb = $("#btn-ak-copy-adb");
+    if (copyAdb && !copyAdb._akWired) {
+      copyAdb._akWired = true;
+      copyAdb.addEventListener("click", async () => {
+        const txt = $("#ak-adb-cmd")?.textContent?.trim() || "";
+        if (!txt) return;
+        try {
+          await navigator.clipboard.writeText(txt);
+          showToast("ADB command copied");
+        } catch {
+          showToast("Select and copy the command manually");
+        }
+      });
+    }
+
+    const wipeBtn = $("#btn-ak-wipe");
+    if (wipeBtn && !wipeBtn._akWired) {
+      wipeBtn._akWired = true;
+      wipeBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const typed = window.prompt(
+          `EMERGENCY FACTORY WIPE\n\nThis will permanently erase ALL data on "${dev.name}" and reset it to factory defaults.\n\nType WIPE to confirm:`
+        );
+        if (typed === null) return;
+        if (typed.trim() !== "WIPE") {
+          showToast("Factory wipe cancelled (confirmation did not match WIPE)");
+          return;
+        }
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: "system.wipe", params: { confirm: "WIPE" } }),
+          });
+          showToast(`Emergency factory wipe sent to ${dev.name}`);
+          setTimeout(() => refreshAndroidKioskPane(), 1000);
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+
+    const apkFileIn = $("#ak-apk-file");
+    if (apkFileIn && !apkFileIn._akWired) {
+      apkFileIn._akWired = true;
+      apkFileIn.addEventListener("change", () => {
+        const f = apkFileIn.files?.[0];
+        if ($("#ak-apk-filename")) $("#ak-apk-filename").textContent = f ? f.name : "No file selected";
+        if ($("#btn-ak-upload-apk")) $("#btn-ak-upload-apk").disabled = !f;
+      });
+    }
+
+    const appApkIn = $("#ak-app-apk-file");
+    const appApkBtn = $("#btn-ak-install-app-apk");
+    if (appApkIn && !appApkIn._akWired) {
+      appApkIn._akWired = true;
+      appApkIn.addEventListener("change", () => {
+        const f = appApkIn.files?.[0];
+        if ($("#ak-app-apk-filename")) $("#ak-app-apk-filename").textContent = f ? f.name : "Install any Android app silently (MDM)";
+        if (appApkBtn) appApkBtn.disabled = !f;
+      });
+    }
+    if (appApkBtn && !appApkBtn._akWired) {
+      appApkBtn._akWired = true;
+      appApkBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        const f = $("#ak-app-apk-file")?.files?.[0];
+        if (!dev || !f) {
+          showToast("Select an app .apk file first");
+          return;
+        }
+        appApkBtn.disabled = true;
+        const origText = appApkBtn.textContent;
+        appApkBtn.textContent = "Installing…";
+        const fd = new FormData();
+        fd.append("file", f);
+        try {
+          const resp = await fetch(`./api/tablet/${encodeURIComponent(dev.id)}/install-apk`, { method: "POST", body: fd });
+          if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || "Install failed");
+          showToast(`Silently installing ${f.name} on tablet…`);
+          if ($("#ak-app-apk-file")) $("#ak-app-apk-file").value = "";
+          if ($("#ak-app-apk-filename")) $("#ak-app-apk-filename").textContent = "Install any Android app silently (MDM)";
+          setTimeout(async () => {
+            const apps = await fetchTabletInstalledApps(dev.id, true);
+            renderAndroidAllowedApps(dev, apps);
+          }, 5000);
+        } catch (err) {
+          showToast(err.message);
+          appApkBtn.disabled = false;
+        } finally {
+          appApkBtn.textContent = origText;
+        }
+      });
+    }
+
+    const brSlider = $("#ak-br-slider");
+    if (brSlider && !brSlider._akWired) {
+      brSlider._akWired = true;
+      brSlider.addEventListener("input", () => {
+        if ($("#ak-br-val")) $("#ak-br-val").textContent = formatAkBrightness(brSlider.value);
+      });
+    }
+    const autoBrChk = $("#set-ak-auto-br");
+    if (autoBrChk && !autoBrChk._akWired) {
+      autoBrChk._akWired = true;
+      autoBrChk.addEventListener("change", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        const enabled = autoBrChk.checked;
+        ak.auto_brightness = enabled;
+        syncAkAutoBrUi(enabled, true);
+        saveConfig(true);
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: "display.auto_brightness", params: { enabled } }),
+          });
+          showToast(enabled ? "Auto brightness enabled" : "Manual brightness enabled");
+          setTimeout(() => refreshAndroidKioskPane(), 350);
+        } catch (err) {
+          // Offline tablet: saved to policy and will apply on next reconnect
+          showToast(enabled ? "Auto brightness saved (applies on reconnect)" : "Manual brightness saved");
+        }
+      });
+    }
+    const brBtn = $("#btn-ak-set-br");
+    if (brBtn && !brBtn._akWired) {
+      brBtn._akWired = true;
+      brBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.auto_brightness = false;
+        saveConfig(true);
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: "display.brightness", params: { value: Number($("#ak-br-slider").value || 180) } }),
+          });
+          showToast("Brightness updated");
+          refreshAndroidKioskPane();
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const refBtn = $("#btn-ak-refresh");
+    if (refBtn && !refBtn._akWired) {
+      refBtn._akWired = true;
+      refBtn.addEventListener("click", () => refreshAndroidKioskPane());
+    }
+    document.querySelectorAll('[data-dev-pane="android"] [data-ak-act]').forEach((btn) => {
+      if (btn._akWired) return;
+      btn._akWired = true;
+      btn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const act = btn.getAttribute("data-ak-act");
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: act, params: {} }),
+          });
+          showToast(`Sent ${act}`);
+          setTimeout(() => refreshAndroidKioskPane(), 500);
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+    const shotBtn = $("#btn-ak-shot");
+    if (shotBtn && !shotBtn._akWired) {
+      shotBtn._akWired = true;
+      shotBtn.addEventListener("click", () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const wrap = $("#ak-shot-wrap");
+        const img = $("#ak-shot-img");
+        if (!wrap || !img) return;
+        wrap.classList.remove("hidden");
+        img.src = `./api/tablet/${encodeURIComponent(dev.id)}/screenshot?t=${Date.now()}`;
+      });
+    }
+    const appsBtn = $("#btn-ak-refresh-apps");
+    if (appsBtn && !appsBtn._akWired) {
+      appsBtn._akWired = true;
+      appsBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const apps = await fetchTabletInstalledApps(dev.id, true);
+        renderAndroidAllowedApps(dev, apps);
+        showToast(`Discovered ${apps.length} installed apps`);
+      });
+    }
+    const appsSearch = $("#ak-apps-search");
+    if (appsSearch && !appsSearch._akWired) {
+      appsSearch._akWired = true;
+      appsSearch.addEventListener("input", () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const cached = tabletInstalledAppsCache.get(dev.id) || [];
+        renderAndroidAllowedApps(dev, cached);
+      });
+    }
+
+    async function loadAndRenderProvisioningQrs(showTab = "pair") {
+      const dev = modalDeviceProfile();
+      if (!dev) return;
+      const baseServerUrl = new URL(".", window.location.href).href.replace(/\/+$/, "");
+      const qs = new URLSearchParams({
+        server_url: baseServerUrl,
+        wifi_ssid: ($("#ak-zt-ssid")?.value || "").trim(),
+        wifi_password: $("#ak-zt-pass")?.value || "",
+      });
+      const data = await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/provisioning?${qs.toString()}`);
+      if ($("#ak-pair-svg")) $("#ak-pair-svg").innerHTML = data.pairing.qr_svg;
+      if ($("#ak-zt-svg")) $("#ak-zt-svg").innerHTML = data.zero_touch.qr_svg;
+      if ($("#ak-zt-note")) {
+        $("#ak-zt-note").textContent = data.zero_touch.ready
+          ? "Ready for factory-reset Zero-Touch scan."
+          : "Build or upload a signed clere-kiosk.apk first to embed the signature checksum.";
+      }
+      if ($("#ak-adb-cmd") && data.adb_device_owner_cmd) {
+        $("#ak-adb-cmd").textContent = data.adb_device_owner_cmd;
+      }
+      $("#ak-qr-panel")?.classList.remove("hidden");
+      if (showTab === "zt") {
+        $("#ak-qr-card-zt")?.classList.remove("hidden");
+        $("#ak-qr-card-pair")?.classList.add("hidden");
+        $("#btn-ak-qr-tab-zt")?.classList.add("btn-primary");
+        $("#btn-ak-qr-tab-zt")?.classList.remove("btn-secondary");
+        $("#btn-ak-qr-tab-pair")?.classList.add("btn-secondary");
+        $("#btn-ak-qr-tab-pair")?.classList.remove("btn-primary");
+      } else {
+        $("#ak-qr-card-pair")?.classList.remove("hidden");
+        $("#ak-qr-card-zt")?.classList.add("hidden");
+        $("#btn-ak-qr-tab-pair")?.classList.add("btn-primary");
+        $("#btn-ak-qr-tab-pair")?.classList.remove("btn-secondary");
+        $("#btn-ak-qr-tab-zt")?.classList.add("btn-secondary");
+        $("#btn-ak-qr-tab-zt")?.classList.remove("btn-primary");
+      }
+      config = await apiFetch("/config");
+      refreshAndroidKioskPane();
+    }
+
+    const qrBtn = $("#btn-ak-gen-qr");
+    if (qrBtn && !qrBtn._akWired) {
+      qrBtn._akWired = true;
+      qrBtn.addEventListener("click", async () => {
+        const panel = $("#ak-qr-panel");
+        const isOpen = panel && !panel.classList.contains("hidden");
+        if (isOpen) {
+          panel.classList.add("hidden");
+          qrBtn.textContent = "Show Pairing QR";
+          qrBtn.setAttribute("aria-expanded", "false");
+          return;
+        }
+        try {
+          await loadAndRenderProvisioningQrs("pair");
+          qrBtn.textContent = "Hide Pairing QR";
+          qrBtn.setAttribute("aria-expanded", "true");
+          panel?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const ztRegenBtn = $("#btn-ak-zt-regen");
+    if (ztRegenBtn && !ztRegenBtn._akWired) {
+      ztRegenBtn._akWired = true;
+      ztRegenBtn.addEventListener("click", async () => {
+        try {
+          await loadAndRenderProvisioningQrs("zt");
+          showToast("Zero-Touch QR updated with Wi-Fi settings");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const qrTabPair = $("#btn-ak-qr-tab-pair");
+    const qrTabZt = $("#btn-ak-qr-tab-zt");
+    if (qrTabPair && qrTabZt && !qrTabPair._akWired) {
+      qrTabPair._akWired = true;
+      qrTabPair.addEventListener("click", () => {
+        $("#ak-qr-card-pair")?.classList.remove("hidden");
+        $("#ak-qr-card-zt")?.classList.add("hidden");
+        qrTabPair.classList.add("btn-primary");
+        qrTabPair.classList.remove("btn-secondary");
+        qrTabZt.classList.add("btn-secondary");
+        qrTabZt.classList.remove("btn-primary");
+      });
+      qrTabZt.addEventListener("click", () => {
+        $("#ak-qr-card-zt")?.classList.remove("hidden");
+        $("#ak-qr-card-pair")?.classList.add("hidden");
+        qrTabZt.classList.add("btn-primary");
+        qrTabZt.classList.remove("btn-secondary");
+        qrTabPair.classList.add("btn-secondary");
+        qrTabPair.classList.remove("btn-primary");
+      });
+    }
+    const rotBtn = $("#btn-ak-rotate-tok");
+    if (rotBtn && !rotBtn._akWired) {
+      rotBtn._akWired = true;
+      rotBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/rotate-token`, { method: "POST" });
+          await loadAndRenderProvisioningQrs("pair");
+          showToast("Agent token rotated — scan the updated Pairing QR on tablet");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const upBtn = $("#btn-ak-upload-apk");
+    if (upBtn && !upBtn._akWired) {
+      upBtn._akWired = true;
+      upBtn.addEventListener("click", async () => {
+        const f = $("#ak-apk-file")?.files?.[0];
+        if (!f) {
+          showToast("Select a .apk file first");
+          return;
+        }
+        const fd = new FormData();
+        fd.append("file", f);
+        try {
+          const resp = await fetch("./api/tablet/apk", { method: "POST", body: fd });
+          if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || "Upload failed");
+          showToast("APK uploaded to Clere server");
+          refreshAndroidKioskPane();
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+
+    // One-Scan Auto-Enrollment QR in Devices & Profiles tab
+    const enrollBtn = $("#btn-dev-enroll-qr");
+    if (enrollBtn && !enrollBtn._akWired) {
+      enrollBtn._akWired = true;
+      enrollBtn.addEventListener("click", async () => {
+        const card = $("#dev-enroll-qr-card");
+        const isOpen = card && !card.classList.contains("hidden");
+        if (isOpen) {
+          card.classList.add("hidden");
+          enrollBtn.textContent = "Show Enrollment QR";
+          enrollBtn.setAttribute("aria-expanded", "false");
+          return;
+        }
+        try {
+          const baseServerUrl = new URL(".", window.location.href).href.replace(/\/+$/, "");
+          const data = await apiFetch(`/tablet/enrollment-qr?server_url=${encodeURIComponent(baseServerUrl)}`, { method: "POST" });
+          if ($("#dev-enroll-qr-svg")) $("#dev-enroll-qr-svg").innerHTML = data.qr_svg;
+          if ($("#dev-enroll-qr-meta")) {
+            const mins = Math.round((data.expires_in_seconds || 900) / 60);
+            $("#dev-enroll-qr-meta").textContent = `Valid for ${mins} minutes · open Clere App on the tablet and tap Scan Pairing QR Code.`;
+          }
+          card?.classList.remove("hidden");
+          enrollBtn.textContent = "Hide Enrollment QR";
+          enrollBtn.setAttribute("aria-expanded", "true");
+          card?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const enrollRefresh = $("#btn-dev-enroll-refresh");
+    if (enrollRefresh && !enrollRefresh._akWired) {
+      enrollRefresh._akWired = true;
+      enrollRefresh.addEventListener("click", async () => {
+        try {
+          config = await apiFetch("/config");
+          renderDevicesPane();
+          populateDevicePickers();
+          showToast("Device list refreshed");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    }
+    const copyTabUrl = $("#btn-tab-copy-url");
+    if (copyTabUrl && !copyTabUrl._akWired) {
+      copyTabUrl._akWired = true;
+      copyTabUrl.addEventListener("click", async () => {
+        const txt = $("#tab-kiosk-url")?.textContent?.trim() || "";
+        if (!txt) return;
+        try { await navigator.clipboard.writeText(txt); showToast("Kiosk URL copied"); } catch {}
+      });
+    }
+    const copyKindleUrl = $("#btn-kindle-copy-url");
+    if (copyKindleUrl && !copyKindleUrl._akWired) {
+      copyKindleUrl._akWired = true;
+      copyKindleUrl.addEventListener("click", async () => {
+        const txt = $("#kindle-http-endpoint")?.textContent?.trim() || "";
+        if (!txt) return;
+        try { await navigator.clipboard.writeText(txt); showToast("Kindle endpoint copied"); } catch {}
+      });
+    }
+  }
+  wireAndroidKioskControls();
 
   // ── Backup & Restore ──────────────────────────────────────────────
   let pendingBackupFile = null;

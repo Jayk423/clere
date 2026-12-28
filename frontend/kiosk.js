@@ -136,12 +136,93 @@
     });
   }
 
+  function showKioskToast(msg) {
+    let el = document.getElementById("clere-kiosk-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "clere-kiosk-toast";
+      el.style.cssText =
+        "position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:9999;padding:10px 16px;border-radius:999px;background:rgba(15,23,42,0.92);color:#f8fafc;font:600 13px/1.2 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.35);pointer-events:none;transition:opacity .2s;";
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.opacity = "1";
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.opacity = "0"; }, 2600);
+  }
+
   function wireFrameLinks(frame) {
     try {
       const doc = frame.contentDocument;
       if (!doc) return;
       doc.querySelectorAll("a[data-kl-url]").forEach((a) => {
-        a.setAttribute("target", "_top");
+        const klType = (a.getAttribute("data-kl-type") || "url").toLowerCase();
+        if (klType === "url") {
+          a.setAttribute("target", "_top");
+          return;
+        }
+        a.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          const pkg = a.getAttribute("data-kl-package") || "";
+          const act = a.getAttribute("data-kl-action") || "";
+          const fallbackUrl = a.getAttribute("data-kl-url") || "";
+          const bridge = window.clereAndroid;
+
+          if (klType === "android_app") {
+            if (bridge && typeof bridge.launchApp === "function" && pkg) {
+              const ok = bridge.launchApp(pkg);
+              if (!ok) showKioskToast(`App not installed: ${pkg}`);
+              return;
+            }
+            if (pkg) {
+              fetch(`${API_BASE}/tablet-action`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ device_id: DEVICE_ID || "", action: "launch_app", package: pkg }),
+              })
+                .then((r) => {
+                  if (r.ok) return;
+                  if (fallbackUrl && fallbackUrl !== "#") {
+                    window.top.location.href = fallbackUrl;
+                  } else {
+                    showKioskToast("Requires Clere Android Kiosk app");
+                  }
+                })
+                .catch(() => {
+                  if (fallbackUrl && fallbackUrl !== "#") {
+                    window.top.location.href = fallbackUrl;
+                  } else {
+                    showKioskToast("Requires Clere Android Kiosk app");
+                  }
+                });
+              return;
+            }
+          }
+
+          if (klType === "tablet_action") {
+            if (act === "reload") {
+              if (bridge && typeof bridge.runAction === "function") {
+                bridge.runAction("reload");
+              } else {
+                window.location.reload();
+              }
+              return;
+            }
+            if (bridge && typeof bridge.runAction === "function" && act) {
+              bridge.runAction(act);
+              return;
+            }
+            fetch(`${API_BASE}/tablet-action`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ device_id: DEVICE_ID || "", action: act }),
+            })
+              .then((r) => {
+                if (!r.ok) showKioskToast("Requires Clere Android Kiosk app");
+              })
+              .catch(() => showKioskToast("Requires Clere Android Kiosk app"));
+          }
+        });
       });
     } catch {
       // ignore cross-origin restrictions
