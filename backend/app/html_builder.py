@@ -3948,7 +3948,7 @@ async def build_dashboard_html(
             is_dark = False
         elif t_theme in ("dark", "ambient_dark", "mcm_dark"):
             is_dark = True
-        elif t_theme == "mcm_auto":
+        elif t_theme in ("auto", "ambient_auto", "mcm_auto"):
             is_sys_theme = True
             is_dark = now.hour < 7 or now.hour >= 19
         else:
@@ -4252,7 +4252,7 @@ async def build_dashboard_html(
             is_dark = False
         elif t_theme in ("dark", "ambient_dark", "mcm_dark"):
             is_dark = True
-        elif t_theme == "mcm_auto":
+        elif t_theme in ("auto", "ambient_auto", "mcm_auto"):
             is_sys_theme = True
             is_dark = now.hour < 7 or now.hour >= 19
         else:

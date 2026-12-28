@@ -1539,13 +1539,26 @@
         $("#dev-fl-val").textContent = String(st.fl_intensity);
       }
       $("#dev-autostart").checked = !!st.autostart_enabled;
+      for (const id of ["#btn-dev-start", "#btn-dev-stop", "#btn-dev-clean", "#btn-dev-reboot", "#btn-dev-fl", "#btn-dev-push-page", "#btn-dev-standby-toggle"]) {
+        const el = $(id);
+        if (el) el.disabled = false;
+      }
     } else {
       topDot.className = "dev-dot offline";
-      topLabel.textContent = "Kindle · Offline";
+      const hasKindleIp = Boolean(config?.display?.kindle_ip && String(config.display.kindle_ip).trim());
+      topLabel.textContent = hasKindleIp ? "Kindle · Offline" : "Kindle · Not set";
       dot.className = "dev-dot offline";
-      txt.textContent = (st && st.error) ? `Offline (${st.error})` : "Kindle Offline";
-      syncBadge.textContent = "Offline";
+      txt.textContent = !hasKindleIp
+        ? "Not configured — set Kindle IP in Logs & Network"
+        : (st && st.error)
+          ? `Offline (${st.error})`
+          : "Kindle Offline";
+      syncBadge.textContent = hasKindleIp ? "Offline" : "Not Set";
       syncBadge.className = "sync-badge";
+      for (const id of ["#btn-dev-start", "#btn-dev-stop", "#btn-dev-clean", "#btn-dev-reboot", "#btn-dev-fl", "#btn-dev-push-page", "#btn-dev-standby-toggle"]) {
+        const el = $(id);
+        if (el) el.disabled = true;
+      }
       const sideDot = $("#dev-side-dot");
       const sideState = $("#dev-side-state");
       const sideBatt = $("#dev-side-batt");
@@ -1571,12 +1584,21 @@
 
   async function loadDeviceLogs() {
     const pre = $("#dev-log-output");
+    const ep = $("#kindle-http-endpoint");
+    if (ep && window.location.hostname) {
+      ep.textContent = `http://${window.location.hostname}:8086/clere.png`;
+    }
+    const kip = String(config?.display?.kindle_ip || "").trim();
+    if (!kip) {
+      if (pre) pre.textContent = "No Kindle IP configured yet. Enter your Kindle's LAN IP above and click Reconnect to view live logs.";
+      return;
+    }
     pre.textContent = "Loading…";
     try {
       const data = await apiFetch("/device/logs?lines=40");
       pre.textContent = data.logs || "(Empty log)";
     } catch (err) {
-      pre.textContent = `Failed to load logs: ${err.message}`;
+      pre.textContent = `Could not fetch logs from ${kip}: ${err.message}`;
     }
   }
 
@@ -6866,27 +6888,31 @@
                <button type="button" class="btn btn-primary btn-sm" data-use-det-vp="${escapeAttr(d.id)}">Use detected size</button>
              </div>`
           : "";
-        return `<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:7px;">
+        return `<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:0;">
               <input type="text" class="dev-name-input" data-rename-dev="${escapeAttr(d.id)}" value="${escapeAttr(d.name)}" aria-label="Device name" title="Click to rename device" placeholder="Device name">
               ${badgeHtml}
               <span class="muted" style="font-size:12px;">${isGeneric ? "" : `${escapeHtml(kindLbl)} · `}${effD.w}×${effD.h}</span>
             </div>
-            ${canDel ? `<button type="button" class="btn btn-danger btn-sm" data-del-dev="${escapeAttr(d.id)}">Remove</button>` : ""}
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${d.kind === "eink" ? `<span style="display:inline-flex;align-items:center;gap:4px;"><a class="btn btn-secondary btn-sm ak-btn-link" href="./api/devices/${encodeURIComponent(d.id)}/client-bundle.zip" download>Setup Zip</a>${helpTipHtml("Downloads a pre-configured client bundle with this device's ID and server URL (config.env + scripts). Unzip onto your E-Ink reader (e.g. /mnt/us/dashboard on Kindle or /mnt/onboard/.adds/clere on Kobo) and run the start script.", "Setup Zip")}</span>` : ""}
+              ${canDel ? `<button type="button" class="btn btn-danger btn-sm" data-del-dev="${escapeAttr(d.id)}">Remove</button>` : ""}
+            </div>
           </div>
           ${detHtml}
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap;">
             <span class="muted">Custom URL:</span>
             <span style="display:inline-flex;align-items:center;gap:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;">
               <span class="muted">/</span>
-              <input type="text" data-slug-dev="${escapeAttr(d.id)}" value="${escapeAttr(slug)}" placeholder="${d.kind === "tablet" ? "tab-one" : "office-eink"}" aria-label="Custom URL path" title="Optional custom URL slug (lowercase letters, numbers, hyphens)" style="width:130px;padding:3px 7px;font-size:12px;font-family:inherit;">
+              <input type="text" data-slug-dev="${escapeAttr(d.id)}" value="${escapeAttr(slug)}" placeholder="${d.kind === "tablet" ? "tab-one" : "office-eink"}" aria-label="Custom URL path" title="Optional custom URL slug (lowercase letters, numbers, hyphens)" style="width:140px;padding:3px 7px;font-size:12px;font-family:inherit;">
               <span class="muted">/</span>
             </span>
-            <code style="font-size:11.5px;user-select:all;word-break:break-all;flex:1;min-width:160px;">${escapeHtml(endpoint)}</code>
+          </div>
+          <div class="dev-endpoint-row">
+            <code>${escapeHtml(endpoint)}</code>
             <button type="button" class="btn btn-secondary btn-sm" data-copy-url="${escapeAttr(endpoint)}" title="Copy URL to clipboard">Copy</button>
             <a class="btn btn-secondary btn-sm" href="${escapeAttr(endpoint)}" target="_blank" rel="noopener" title="Open device URL">Open</a>
-            ${d.kind === "eink" ? `<span style="display:inline-flex;align-items:center;gap:4px;"><a class="btn btn-secondary btn-sm" href="./api/devices/${encodeURIComponent(d.id)}/client-bundle.zip" download>Setup Zip</a>${helpTipHtml("Downloads a pre-configured client bundle with this device's ID and server URL (config.env + scripts). Unzip onto your E-Ink reader (e.g. /mnt/us/dashboard on Kindle or /mnt/onboard/.adds/clere on Kobo) and run the start script.", "Setup Zip")}</span>` : ""}
           </div>
         </div>`;
       })
@@ -7600,10 +7626,11 @@
           ? "Device Owner active — Clere & checked apps are pinned."
           : "Saved for later; activates once Device Owner MDM is enabled via USB or Zero-Touch QR.";
       }
-      document.querySelectorAll('[data-dev-pane="android"] [data-ak-cap]').forEach((btn) => {
+      document.querySelectorAll('[data-dev-pane="android"] [data-ak-act], [data-dev-pane="android"] #btn-ak-shot, [data-dev-pane="android"] #btn-ak-set-br').forEach((btn) => {
         const reqCap = btn.getAttribute("data-ak-cap");
         btn.disabled = !online || (reqCap && !caps.has(reqCap));
       });
+      if ($("#ak-br-slider")) $("#ak-br-slider").disabled = !online;
       if ($("#ak-apk-meta")) {
         const apk = st.apk || {};
         $("#ak-apk-meta").textContent = apk.available
@@ -7997,6 +8024,24 @@
         } catch (err) {
           showToast(err.message);
         }
+      });
+    }
+    const copyTabUrl = $("#btn-tab-copy-url");
+    if (copyTabUrl && !copyTabUrl._akWired) {
+      copyTabUrl._akWired = true;
+      copyTabUrl.addEventListener("click", async () => {
+        const txt = $("#tab-kiosk-url")?.textContent?.trim() || "";
+        if (!txt) return;
+        try { await navigator.clipboard.writeText(txt); showToast("Kiosk URL copied"); } catch {}
+      });
+    }
+    const copyKindleUrl = $("#btn-kindle-copy-url");
+    if (copyKindleUrl && !copyKindleUrl._akWired) {
+      copyKindleUrl._akWired = true;
+      copyKindleUrl.addEventListener("click", async () => {
+        const txt = $("#kindle-http-endpoint")?.textContent?.trim() || "";
+        if (!txt) return;
+        try { await navigator.clipboard.writeText(txt); showToast("Kindle endpoint copied"); } catch {}
       });
     }
   }
