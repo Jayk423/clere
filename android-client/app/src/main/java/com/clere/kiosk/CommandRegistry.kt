@@ -63,6 +63,11 @@ class CommandRegistry(
             controller.reboot()
             JSONObject().put("rebooting", true)
         }
+        register("system.wipe") { params ->
+            val confirm = params.optString("confirm", "").trim()
+            controller.factoryWipe(confirm)
+            JSONObject().put("wiping", true)
+        }
         register("system.ota") { params ->
             val rawUrl = params.optString("apk_url", "").trim()
             val apkPath = params.optString("apk_path", "/api/tablet/apk").trim()

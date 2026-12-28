@@ -2108,6 +2108,9 @@ async def tablet_action(device_id: str, body: TabletActionRequest):
     config = store.load()
     dev = _find_tablet_device(config, device_id)
     params = dict(body.params or {})
+    if body.action in ("wipe", "system.wipe"):
+        if str(params.get("confirm") or "").strip() != "WIPE":
+            raise HTTPException(status_code=400, detail="Remote wipe requires explicit confirm='WIPE'.")
     if body.action in ("ota_update", "system.ota") and not params.get("apk_url"):
         apk_info = get_apk_info()
         if not apk_info.get("available"):

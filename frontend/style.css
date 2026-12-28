@@ -3544,3 +3544,14 @@ dialog.ha-picker-dialog[open] {
 .dev-endpoint-row { display:flex; align-items:center; gap:6px; padding:6px 9px; border-radius:8px; border:1px solid var(--border); background:var(--bg-elev, rgba(15,23,42,0.32)); }
 .dev-endpoint-row code { flex:1; min-width:0; font-size:11.5px; white-space:nowrap; overflow-x:auto; user-select:all; }
 .dev-endpoint-row a.btn { text-decoration:none; }
+
+/* Launcher Drag-and-Drop & MDM Danger Zone */
+.kl-item-card { position:relative; transition:opacity .15s, border-color .15s; }
+.kl-item-card.dragging { opacity:0.45; }
+.kl-item-card.drop-before { box-shadow:0 -2px 0 0 var(--accent, #38bdf8); }
+.kl-item-card.drop-after { box-shadow:0 2px 0 0 var(--accent, #38bdf8); }
+.kl-card-head { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px; }
+.kl-drag-handle { display:inline-flex; align-items:center; gap:5px; cursor:grab; color:var(--muted); font-size:11px; font-weight:600; user-select:none; }
+.kl-drag-handle:active { cursor:grabbing; }
+.kl-drag-handle svg { width:14px; height:14px; }
+.ak-danger-zone { margin-top:14px; padding:12px; border-radius:10px; border:1px solid rgba(244,63,94,0.35); background:rgba(244,63,94,0.06); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }

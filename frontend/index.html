@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=71">
+  <link rel="stylesheet" href="./style.css?v=72">
 </head>
 <body>
   <header class="topbar">
@@ -776,6 +776,13 @@
                 <label for="ak-app-apk-file" class="btn btn-secondary btn-sm ak-file-trigger">Choose App .apk</label>
                 <span id="ak-app-apk-filename" class="muted ak-file-name">Install any Android app silently (MDM)</span>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-ak-install-app-apk" data-ak-cap="ota_install" disabled>Install on Tablet</button>
+              </div>
+              <div class="ak-danger-zone">
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;color:#fb7185;">Emergency Remote Wipe</div>
+                  <div class="muted" style="font-size:11.5px;">Immediately factory-resets this tablet and erases all data (Device Owner MDM only).</div>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-ak-wipe" data-ak-cap="wipe" disabled>Factory Wipe</button>
               </div>
             </div>
           </details>
@@ -1750,6 +1757,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=170" defer></script>
+  <script src="./app.js?v=171" defer></script>
 </body>
 </html>

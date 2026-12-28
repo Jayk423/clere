@@ -59,6 +59,7 @@ KNOWN_COMMANDS = frozenset({
     "device.screenshot",
     "system.reboot",
     "system.ota",
+    "system.wipe",
     "policy.sync",
 })
 
@@ -173,7 +174,7 @@ def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Op
 
     is_do = bool(raw.get("is_device_owner", m.get("is_device_owner", False)))
     caps = list(raw.get("capabilities") or m.get("capabilities") or [])
-    do_caps = ("device_owner", "lock_task", "home_launcher", "hard_screen_off", "reboot", "ota_install")
+    do_caps = ("device_owner", "lock_task", "home_launcher", "hard_screen_off", "reboot", "ota_install", "wipe")
     if is_do:
         for c in do_caps:
             if c not in caps:

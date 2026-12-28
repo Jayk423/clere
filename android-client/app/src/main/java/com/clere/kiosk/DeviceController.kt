@@ -67,6 +67,7 @@ class DeviceController(private val context: Context) {
                     "hard_screen_off",
                     "reboot",
                     "ota_install",
+                    "wipe",
                 )
             )
         }
@@ -259,6 +260,16 @@ class DeviceController(private val context: Context) {
             throw IllegalStateException("Reboot requires Device Owner mode.")
         }
         dpm.reboot(adminComponent)
+    }
+
+    fun factoryWipe(confirm: String) {
+        if (!isDeviceOwner()) {
+            throw IllegalStateException("Emergency factory wipe requires Device Owner mode.")
+        }
+        if (confirm != "WIPE") {
+            throw IllegalArgumentException("Factory wipe requires confirm='WIPE'.")
+        }
+        dpm.wipeData(0)
     }
 
     fun reconcileDeviceOwnerPolicies(activity: Activity? = null) {

@@ -5957,7 +5957,14 @@
           ? `<option value="${escapeAttr(curPkg)}" selected>${escapeHtml(it.label || curPkg)}</option>`
           : "";
         return `
-        <div class="kl-item-card" data-kl-idx="${idx}">
+        <div class="kl-item-card" data-kl-idx="${idx}" draggable="true">
+          <div class="kl-card-head">
+            <span class="kl-drag-handle" title="Drag to reorder">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.2"/><circle cx="10.5" cy="3.5" r="1.2"/><circle cx="5.5" cy="8" r="1.2"/><circle cx="10.5" cy="8" r="1.2"/><circle cx="5.5" cy="12.5" r="1.2"/><circle cx="10.5" cy="12.5" r="1.2"/></svg>
+              <span>#${idx + 1}</span>
+            </span>
+            <button type="button" class="btn btn-danger btn-sm kl-btn-rm" style="padding:2px 8px;font-size:11px;">Remove</button>
+          </div>
           <div class="kl-item-row">
             <input type="text" class="kl-in-lbl" value="${escapeAttr(it.label || "")}" placeholder="Label">
             <input type="text" class="kl-in-sub" value="${escapeAttr(it.subtitle || "")}" placeholder="Subtitle (optional)">
@@ -5986,7 +5993,6 @@
             <select class="kl-in-acc">${accents.map((ac) => `<option value="${ac}" ${(it.accent || "sky") === ac ? "selected" : ""}>Color: ${ac}</option>`).join("")}<option value="${curHex}" ${!accents.includes(it.accent || "sky") ? "selected" : ""}>Custom (${curHex})</option></select>
             <input type="color" class="color-picker-chip kl-in-hex" value="${curHex}" title="Custom button color">
           </div>
-          <button type="button" class="btn btn-danger btn-sm kl-btn-rm">Remove Button</button>
         </div>
       `;
       }).join("");
@@ -6050,10 +6056,51 @@
         renderInspector();
         markDirty(true, true);
       });
+      let draggedKlIdx = null;
       container.querySelectorAll(".kl-item-card").forEach((card) => {
         const idx = parseInt(card.dataset.klIdx, 10);
         const it = s.items[idx];
         if (!it) return;
+        card.addEventListener("dragstart", (ev) => {
+          if (ev.target.closest && ev.target.closest("input, select, button")) {
+            ev.preventDefault();
+            return;
+          }
+          draggedKlIdx = idx;
+          card.classList.add("dragging");
+          if (ev.dataTransfer) {
+            ev.dataTransfer.effectAllowed = "move";
+            ev.dataTransfer.setData("text/plain", String(idx));
+          }
+        });
+        card.addEventListener("dragend", () => {
+          draggedKlIdx = null;
+          container.querySelectorAll(".kl-item-card").forEach((el) => el.classList.remove("dragging", "drop-before", "drop-after"));
+        });
+        card.addEventListener("dragover", (ev) => {
+          if (draggedKlIdx === null || draggedKlIdx === idx) return;
+          ev.preventDefault();
+          const rect = card.getBoundingClientRect();
+          const after = ev.clientY > rect.top + rect.height / 2;
+          card.classList.toggle("drop-before", !after);
+          card.classList.toggle("drop-after", after);
+        });
+        card.addEventListener("dragleave", () => {
+          card.classList.remove("drop-before", "drop-after");
+        });
+        card.addEventListener("drop", (ev) => {
+          if (draggedKlIdx === null || draggedKlIdx === idx) return;
+          ev.preventDefault();
+          const rect = card.getBoundingClientRect();
+          const after = ev.clientY > rect.top + rect.height / 2;
+          const [moved] = s.items.splice(draggedKlIdx, 1);
+          let insertAt = idx > draggedKlIdx ? idx - 1 : idx;
+          if (after) insertAt += 1;
+          s.items.splice(insertAt, 0, moved);
+          draggedKlIdx = null;
+          renderInspector();
+          markDirty(true, true);
+        });
         card.querySelector(".kl-in-lbl").addEventListener("input", (e) => { it.label = e.target.value; markDirty(true, false); });
         card.querySelector(".kl-in-sub").addEventListener("input", (e) => { it.subtitle = e.target.value; markDirty(true, false); });
         card.querySelector(".kl-in-type").addEventListener("change", (e) => {
@@ -7640,7 +7687,7 @@
           ? "Device Owner active — Clere & checked apps are pinned."
           : "Saved for later; activates once Device Owner MDM is enabled via USB or Zero-Touch QR.";
       }
-      document.querySelectorAll('[data-dev-pane="android"] [data-ak-act], [data-dev-pane="android"] #btn-ak-shot, [data-dev-pane="android"] #btn-ak-set-br').forEach((btn) => {
+      document.querySelectorAll('[data-dev-pane="android"] [data-ak-act], [data-dev-pane="android"] #btn-ak-shot, [data-dev-pane="android"] #btn-ak-set-br, [data-dev-pane="android"] #btn-ak-wipe').forEach((btn) => {
         const reqCap = btn.getAttribute("data-ak-cap");
         btn.disabled = !online || (reqCap && !caps.has(reqCap));
       });
@@ -7766,6 +7813,33 @@
           showToast("ADB command copied");
         } catch {
           showToast("Select and copy the command manually");
+        }
+      });
+    }
+
+    const wipeBtn = $("#btn-ak-wipe");
+    if (wipeBtn && !wipeBtn._akWired) {
+      wipeBtn._akWired = true;
+      wipeBtn.addEventListener("click", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev) return;
+        const typed = window.prompt(
+          `EMERGENCY FACTORY WIPE\n\nThis will permanently erase ALL data on "${dev.name}" and reset it to factory defaults.\n\nType WIPE to confirm:`
+        );
+        if (typed === null) return;
+        if (typed.trim() !== "WIPE") {
+          showToast("Factory wipe cancelled (confirmation did not match WIPE)");
+          return;
+        }
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: "system.wipe", params: { confirm: "WIPE" } }),
+          });
+          showToast(`Emergency factory wipe sent to ${dev.name}`);
+          setTimeout(() => refreshAndroidKioskPane(), 1000);
+        } catch (err) {
+          showToast(err.message);
         }
       });
     }

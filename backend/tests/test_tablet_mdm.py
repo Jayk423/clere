@@ -399,3 +399,18 @@ def test_tablet_auto_enrollment_qr_and_registration(tmp_path: Path, monkeypatch)
         welcome = ws.receive_json()
         assert welcome["type"] == "welcome"
         assert welcome["device_id"] == "lenovo-tab-m11"
+
+
+def test_remote_wipe_requires_explicit_confirmation(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    main_store.path = tmp_path / "config.json"
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    main_store.save(cfg)
+
+    client = TestClient(app)
+    r1 = client.post(f"/api/tablet/{tab.id}/action", json={"action": "system.wipe", "params": {}})
+    assert r1.status_code == 400
+    r2 = client.post(f"/api/tablet/{tab.id}/action", json={"action": "system.wipe", "params": {"confirm": "nope"}})
+    assert r2.status_code == 400
