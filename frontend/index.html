@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=58">
+  <link rel="stylesheet" href="./style.css?v=59">
 </head>
 <body>
   <header class="topbar">
@@ -283,6 +283,10 @@
           <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="ai">
             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg>
             <span>AI</span>
+          </button>
+          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="backup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Backup &amp; Restore</span>
           </button>
 
           <div class="dev-nav-group-label" style="margin-top:10px;">Device Settings</div>
@@ -775,6 +779,117 @@
           <fieldset>
             <legend>AI Health &amp; Error Diagnostics</legend>
             <div id="ai-diag-box" class="ai-diag-box muted">Loading AI status…</div>
+          </fieldset>
+        </section>
+
+        <!-- Pane: Backup & Restore -->
+        <section class="dev-pane hidden" data-dev-pane="backup" role="tabpanel">
+          <div class="dev-pane-head">
+            <h2>Backup &amp; Restore</h2>
+            <p class="muted">Export portable backups of your configuration and media, restore onto any Clere instance, or roll back to a recent local snapshot.</p>
+          </div>
+
+          <fieldset>
+            <legend>Create Backup</legend>
+            <div id="backup-inventory-bar" class="backup-inventory-bar muted">Loading instance inventory…</div>
+            <div class="form-grid" style="margin-top:8px;">
+              <label>
+                Format
+                <select id="backup-export-fmt">
+                  <option value="zip">Full Portable Bundle (.zip)</option>
+                  <option value="json">Config Only (.json)</option>
+                </select>
+              </label>
+            </div>
+            <div id="backup-media-opts" class="backup-opts-stack">
+              <label class="checkbox-row">
+                <input type="checkbox" id="backup-inc-photos" checked>
+                <span id="backup-inc-photos-lbl">Include uploaded photos</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="backup-inc-videos" checked>
+                <span id="backup-inc-videos-lbl">Include ambient video wallpapers</span>
+              </label>
+            </div>
+            <div class="backup-opts-stack" style="margin-top:6px;">
+              <label class="checkbox-row">
+                <input type="checkbox" id="backup-scrub-secrets">
+                <span>Scrub secrets &amp; API keys (for sharing layouts safely)</span>
+              </label>
+              <label class="checkbox-row" id="backup-enc-toggle-row">
+                <input type="checkbox" id="backup-encrypt-toggle">
+                <span>Encrypt backup with a passphrase</span>
+              </label>
+            </div>
+            <div id="backup-enc-fields" class="form-grid hidden" style="margin-top:6px;">
+              <label>
+                Passphrase
+                <input type="password" id="backup-enc-pass" placeholder="Enter passphrase" autocomplete="new-password">
+              </label>
+              <label>
+                Confirm Passphrase
+                <input type="password" id="backup-enc-pass2" placeholder="Re-enter passphrase" autocomplete="new-password">
+              </label>
+            </div>
+            <div class="geo-row" style="justify-content:space-between;align-items:center;margin-top:10px;">
+              <span id="backup-export-status" class="muted" style="font-size:12px;"></span>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-backup-export">Download Backup</button>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Restore from Backup</legend>
+            <div class="backup-upload-row">
+              <input type="file" id="inp-backup-file" accept=".zip,.json,application/zip,application/json" hidden>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-backup-choose">Choose Backup File (.zip or .json)</button>
+              <span id="backup-file-name" class="muted" style="font-size:12px;">No file selected</span>
+            </div>
+
+            <div id="backup-unlock-box" class="backup-card hidden">
+              <p style="margin:0 0 8px;font-size:12.5px;"><strong>Encrypted Backup</strong> — Enter the passphrase to inspect and restore this archive.</p>
+              <div class="geo-row" style="gap:8px;align-items:center;">
+                <input type="password" id="backup-restore-pass" placeholder="Backup passphrase" autocomplete="off" style="flex:1;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-backup-unlock">Unlock &amp; Preview</button>
+              </div>
+              <div id="backup-unlock-err" class="backup-err hidden"></div>
+            </div>
+
+            <div id="backup-preview-box" class="backup-card hidden">
+              <div id="backup-preview-summary" class="backup-summary-grid"></div>
+              <div id="backup-preview-notices" class="backup-notices"></div>
+              <div class="backup-opts-stack" style="margin-top:8px;">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="backup-res-config" checked>
+                  <span>Restore Configuration (devices, pages, widgets, settings)</span>
+                </label>
+                <label class="checkbox-row hidden" id="backup-res-photos-row">
+                  <input type="checkbox" id="backup-res-photos" checked>
+                  <span id="backup-res-photos-lbl">Restore Photos</span>
+                </label>
+                <label class="checkbox-row hidden" id="backup-res-videos-row">
+                  <input type="checkbox" id="backup-res-videos" checked>
+                  <span id="backup-res-videos-lbl">Restore Video Wallpapers</span>
+                </label>
+                <label class="checkbox-row hidden" id="backup-res-replace-row">
+                  <input type="checkbox" id="backup-res-replace">
+                  <span>Clean replace existing media (delete local files not in this backup)</span>
+                </label>
+              </div>
+              <div class="geo-row" style="justify-content:flex-end;gap:8px;margin-top:10px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-backup-cancel">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-backup-apply">Restore Selected</button>
+              </div>
+            </div>
+
+            <div id="backup-restore-result" class="backup-notices hidden" style="margin-top:10px;"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Recent Local Snapshots</legend>
+            <p class="muted" style="margin:0 0 8px;font-size:12px;">Clere automatically saves a safety snapshot before every config change and restore.</p>
+            <div id="backup-snapshots-list" class="backup-snapshots-list">
+              <span class="muted" style="font-size:12px;">Loading snapshots…</span>
+            </div>
           </fieldset>
         </section>
 
@@ -1297,6 +1412,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=148" defer></script>
+  <script src="./app.js?v=149" defer></script>
 </body>
 </html>

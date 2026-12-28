@@ -55,8 +55,13 @@ class ConfigStore:
             backup_dir.mkdir(parents=True, exist_ok=True)
             ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             shutil.copy2(self.path, backup_dir / f"config-{ts}.json")
-            backups = sorted(backup_dir.glob("config-*.json"))
-            for old in backups[:-15]:
+            auto_backups = sorted(
+                p for p in backup_dir.glob("config-*.json") if "pre-restore" not in p.name
+            )
+            for old in auto_backups[:-15]:
+                old.unlink(missing_ok=True)
+            pre_backups = sorted(backup_dir.glob("config-pre-restore-*.json"))
+            for old in pre_backups[:-10]:
                 old.unlink(missing_ok=True)
 
         tmp_path = self.path.with_suffix(".json.tmp")

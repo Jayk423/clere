@@ -11,4 +11,5 @@ python-multipart>=0.0.12
 websockets>=13.0
 segno>=1.6.1
 google-genai>=3.8.0
+cryptography>=43.0.0
 pytest>=8.3.0

@@ -75,8 +75,12 @@ def widget_rect_pct(widget: WidgetConfig) -> tuple[float, float, float, float]:
     return xp, yp, wp, hp
 
 
-def invalidate_widget_cache(widget_types: set[str]) -> None:
-    """Drop cached fetcher entries for specific widget types (e.g., stocks or weather)."""
+def invalidate_widget_cache(widget_types: Optional[set[str]] = None) -> None:
+    """Drop cached fetcher entries for specific widget types, or all entries when widget_types is None."""
+    if widget_types is None:
+        clear_webrtc_cache()
+        _DATA_CACHE.clear()
+        return
     if "ha_camera" in widget_types:
         clear_webrtc_cache()
     for k in list(_DATA_CACHE.keys()):
