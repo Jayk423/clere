@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -16,11 +19,13 @@ import android.os.Environment
 import android.os.PowerManager
 import android.os.StatFs
 import android.provider.Settings
+import android.util.Base64
 import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -136,22 +141,46 @@ class DeviceController(private val context: Context) {
         }
     }
 
+    private fun drawableToPngDataUri(drawable: Drawable?, sizePx: Int = 72): String {
+        if (drawable == null) return ""
+        return try {
+            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+            val baos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 90, baos)
+            bmp.recycle()
+            val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+            "data:image/png;base64,$b64"
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     fun listLaunchableApps(): JSONArray {
         val pm = appCtx.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolved = pm.queryIntentActivities(intent, 0)
         val seen = HashSet<String>()
-        val items = mutableListOf<Pair<String, String>>()
+        val items = mutableListOf<Triple<String, String, String>>()
         for (ri in resolved) {
             val pkg = ri.activityInfo?.packageName ?: continue
             if (pkg == appCtx.packageName || !seen.add(pkg)) continue
             val label = ri.loadLabel(pm)?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: pkg
-            items.add(label to pkg)
+            val iconUri = try {
+                drawableToPngDataUri(ri.loadIcon(pm), 72)
+            } catch (_: Exception) {
+                ""
+            }
+            items.add(Triple(label, pkg, iconUri))
         }
         items.sortBy { it.first.lowercase() }
         val out = JSONArray()
-        for ((label, pkg) in items) {
-            out.put(JSONObject().put("package", pkg).put("label", label))
+        for ((label, pkg, iconUri) in items) {
+            val obj = JSONObject().put("package", pkg).put("label", label)
+            if (iconUri.isNotBlank()) obj.put("icon_data_uri", iconUri)
+            out.put(obj)
         }
         return out
     }

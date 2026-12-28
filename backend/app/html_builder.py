@@ -2614,11 +2614,23 @@ def _render_widget_body(
             url = str(item.get("url") or "#").strip()
             pkg = str(item.get("package") or "").strip()
             t_action = str(item.get("tablet_action") or "").strip()
-            icon = str(item.get("icon") or "home").strip()
+            icon = str(item.get("icon") or ("app_icon" if target_type == "android_app" else "home")).strip()
             accent_raw = str(item.get("accent") or "sky").strip().lower()
             accent_hex = _resolve_kiosk_hex(accent_raw) or "#38bdf8"
             accent_rgb = _hex_to_rgb_csv(accent_hex)
-            ico_svg = _kiosk_launcher_svg(icon)
+            app_icon_uri = ""
+            if target_type == "android_app" and icon == "app_icon":
+                raw_uri = str(item.get("icon_data_uri") or "").strip()
+                if not raw_uri and pkg:
+                    raw_uri = tablet_hub.get_app_icon(pkg)
+                if raw_uri.startswith("data:image/png;base64,"):
+                    app_icon_uri = raw_uri
+            ico_inner = (
+                f'<img class="kl-app-img" src="{_esc(app_icon_uri)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:10px;display:block;">'
+                if app_icon_uri
+                else _kiosk_launcher_svg("grid" if icon == "app_icon" else icon)
+            )
+            ico_style = ' style="padding:0;overflow:hidden;background:transparent;border:none;"' if app_icon_uri else ""
             sub_html = f'<span class="kl-sub">{_esc(sub)}</span>' if sub else ""
             href_val = url if (target_type == "url" or (url and url != "#")) else "#"
             data_attrs = (
@@ -2629,7 +2641,7 @@ def _render_widget_body(
             )
             btns.append(
                 f'<a class="kl-btn" href="{_esc(href_val)}"{data_attrs} style="--kl-acc:{accent_hex};--kl-acc-rgb:{accent_rgb};">'
-                f'  <span class="kl-ico">{ico_svg}</span>'
+                f'  <span class="kl-ico"{ico_style}>{ico_inner}</span>'
                 f'  <span class="kl-text"><span class="kl-lbl">{_esc(lbl)}</span>{sub_html}</span>'
                 f'  <span class="kl-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>'
                 f'</a>'

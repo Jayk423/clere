@@ -339,9 +339,27 @@ class AndroidAgentHub:
             if not pkg or pkg in seen:
                 continue
             seen.add(pkg)
-            cleaned.append({"package": pkg, "label": lbl})
+            entry: Dict[str, str] = {"package": pkg, "label": lbl}
+            icon_uri = str(item.get("icon_data_uri") or "").strip()
+            if icon_uri.startswith("data:image/png;base64,") and len(icon_uri) <= 48000:
+                entry["icon_data_uri"] = icon_uri
+            cleaned.append(entry)
         cleaned.sort(key=lambda a: (a["label"].lower(), a["package"].lower()))
         return cleaned
+
+    def get_app_icon(self, package: str, *, device_id: Optional[str] = None) -> str:
+        pkg = (package or "").strip()
+        if not pkg:
+            return ""
+        if device_id and device_id in self._apps:
+            for a in self._apps[device_id]:
+                if a.get("package") == pkg and a.get("icon_data_uri"):
+                    return str(a["icon_data_uri"])
+        for apps in self._apps.values():
+            for a in apps:
+                if a.get("package") == pkg and a.get("icon_data_uri"):
+                    return str(a["icon_data_uri"])
+        return ""
 
     def get_status(self, device_id: str) -> Dict[str, Any]:
         sess = self._sessions.get(device_id)

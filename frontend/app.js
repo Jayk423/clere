@@ -5992,7 +5992,7 @@
             <input type="text" class="kl-in-url" value="${escapeAttr(it.url || "")}" placeholder="https://... or http://homeassistant.local:8123/...">
           `}
           <div class="kl-item-row" style="grid-template-columns:1fr 1fr auto;align-items:center;">
-            <select class="kl-in-ico">${icons.map((ic) => `<option value="${ic}" ${(it.icon || "home") === ic ? "selected" : ""}>Icon: ${ic}</option>`).join("")}</select>
+            <select class="kl-in-ico">${tType === "android_app" ? `<option value="app_icon" ${(it.icon || "app_icon") === "app_icon" ? "selected" : ""}>Icon: App Icon</option>` : ""}${icons.map((ic) => `<option value="${ic}" ${(it.icon || (tType === "android_app" ? "app_icon" : "home")) === ic ? "selected" : ""}>Icon: ${ic}</option>`).join("")}</select>
             <select class="kl-in-acc">${accents.map((ac) => `<option value="${ac}" ${(it.accent || "sky") === ac ? "selected" : ""}>Color: ${ac}</option>`).join("")}<option value="${curHex}" ${!accents.includes(it.accent || "sky") ? "selected" : ""}>Custom (${curHex})</option></select>
             <input type="color" class="color-picker-chip kl-in-hex" value="${curHex}" title="Custom button color">
           </div>
@@ -6073,6 +6073,7 @@
         card.querySelector(".kl-in-type").addEventListener("change", (e) => {
           it.target_type = e.target.value;
           if (it.target_type === "tablet_action" && !it.tablet_action) it.tablet_action = "screen_off";
+          if (it.target_type === "android_app") it.icon = "app_icon";
           renderInspector();
           markDirty(true, true);
         });
@@ -6085,7 +6086,13 @@
             it.package = e.target.value;
             it.url = "#";
             const found = mergedApps.find((a) => a.package === it.package);
-            if (found && (!it.label || it.label === "New Shortcut")) it.label = found.label;
+            if (found) {
+              if (!it.label || it.label === "New Shortcut") it.label = found.label;
+              if (found.icon_data_uri) {
+                it.icon_data_uri = found.icon_data_uri;
+                it.icon = "app_icon";
+              }
+            }
             renderInspector();
             markDirty(true, true);
           });
@@ -7531,6 +7538,7 @@
         (a) => `
         <label class="ak-app-row">
           <input type="checkbox" class="ak-allow-chk" value="${escapeAttr(a.package)}" ${selected.has(a.package) ? "checked" : ""}>
+          ${a.icon_data_uri ? `<img src="${escapeAttr(a.icon_data_uri)}" alt="" style="width:20px;height:20px;border-radius:5px;flex:0 0 auto;object-fit:cover;">` : ""}
           <span class="ak-app-name">${escapeHtml(a.label)}</span>
           <span class="ak-app-pkg" title="${escapeAttr(a.package)}">${escapeHtml(a.package)}</span>
         </label>`
