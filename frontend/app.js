@@ -7488,6 +7488,7 @@
         quiet_end_hour: 6,
         quiet_brightness: 15,
         day_brightness: 180,
+        auto_brightness: false,
         motion_wake_enabled: false,
         motion_sensitivity: "medium",
         motion_wake_in_quiet_hours: false,
@@ -7520,6 +7521,14 @@
       parts.shift();
     }
     return parts.join(" ");
+  }
+
+  function syncAkAutoBrUi(autoOn, online) {
+    const isAuto = Boolean(autoOn);
+    if ($("#set-ak-auto-br")) $("#set-ak-auto-br").checked = isAuto;
+    if ($("#ak-br-slider")) $("#ak-br-slider").disabled = !online || isAuto;
+    if ($("#btn-ak-set-br")) $("#btn-ak-set-br").disabled = !online || isAuto;
+    if ($("#set-ak-dbr")) $("#set-ak-dbr").disabled = isAuto;
   }
 
   function syncAkQuietUi(ak) {
@@ -7621,6 +7630,7 @@
     syncAkQuietUi(ak);
     if ($("#set-ak-qbr")) $("#set-ak-qbr").value = String(ak.quiet_brightness ?? 15);
     if ($("#set-ak-dbr")) $("#set-ak-dbr").value = String(ak.day_brightness ?? 180);
+    syncAkAutoBrUi(Boolean(ak.auto_brightness), false);
     if ($("#set-ak-motion-enabled")) $("#set-ak-motion-enabled").checked = Boolean(ak.motion_wake_enabled);
     if ($("#set-ak-mtimeout")) $("#set-ak-mtimeout").value = String(ak.motion_timeout_seconds ?? 120);
     if ($("#set-ak-mquiet")) $("#set-ak-mquiet").checked = Boolean(ak.motion_wake_in_quiet_hours);
@@ -7670,10 +7680,15 @@
       if ($("#ak-tel-screen")) {
         const sc = st.screen_on == null ? "—" : st.screen_on ? "On" : "Off";
         const br = st.screen_brightness != null ? `${Math.round((st.screen_brightness / 255) * 100)}%` : "—";
-        $("#ak-tel-screen").textContent = `${sc} · ${br}`;
+        const isAuto = Boolean(st.auto_brightness);
+        $("#ak-tel-screen").textContent = `${sc} · ${br}${isAuto ? " (Auto)" : ""}`;
         if (st.screen_brightness != null && $("#ak-br-slider")) {
           $("#ak-br-slider").value = String(st.screen_brightness);
-          if ($("#ak-br-val")) $("#ak-br-val").textContent = formatAkBrightness(st.screen_brightness);
+          if ($("#ak-br-val")) {
+            $("#ak-br-val").textContent = isAuto
+              ? `Auto · ${formatAkBrightness(st.screen_brightness)}`
+              : formatAkBrightness(st.screen_brightness);
+          }
         }
       }
       if ($("#ak-tel-mem")) {
@@ -7709,7 +7724,8 @@
         const reqCap = btn.getAttribute("data-ak-cap");
         btn.disabled = !online || (reqCap && !caps.has(reqCap));
       });
-      if ($("#ak-br-slider")) $("#ak-br-slider").disabled = !online;
+      const autoActive = online ? Boolean(st.auto_brightness ?? ak.auto_brightness) : Boolean(ak.auto_brightness);
+      syncAkAutoBrUi(autoActive, online);
       if ($("#ak-apk-meta")) {
         const apk = st.apk || {};
         $("#ak-apk-meta").textContent = apk.available
@@ -7933,12 +7949,39 @@
         if ($("#ak-br-val")) $("#ak-br-val").textContent = formatAkBrightness(brSlider.value);
       });
     }
+    const autoBrChk = $("#set-ak-auto-br");
+    if (autoBrChk && !autoBrChk._akWired) {
+      autoBrChk._akWired = true;
+      autoBrChk.addEventListener("change", async () => {
+        const dev = modalDeviceProfile();
+        if (!dev || dev.kind !== "tablet") return;
+        const ak = ensureAndroidKioskObj(dev);
+        const enabled = autoBrChk.checked;
+        ak.auto_brightness = enabled;
+        syncAkAutoBrUi(enabled, true);
+        saveConfig(true);
+        try {
+          await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: "display.auto_brightness", params: { enabled } }),
+          });
+          showToast(enabled ? "Auto brightness enabled" : "Manual brightness enabled");
+          setTimeout(() => refreshAndroidKioskPane(), 350);
+        } catch (err) {
+          // Offline tablet: saved to policy and will apply on next reconnect
+          showToast(enabled ? "Auto brightness saved (applies on reconnect)" : "Manual brightness saved");
+        }
+      });
+    }
     const brBtn = $("#btn-ak-set-br");
     if (brBtn && !brBtn._akWired) {
       brBtn._akWired = true;
       brBtn.addEventListener("click", async () => {
         const dev = modalDeviceProfile();
         if (!dev) return;
+        const ak = ensureAndroidKioskObj(dev);
+        ak.auto_brightness = false;
+        saveConfig(true);
         try {
           await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
             method: "POST",

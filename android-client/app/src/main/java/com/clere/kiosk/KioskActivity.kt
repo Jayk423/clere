@@ -450,6 +450,14 @@ class KioskActivity : AppCompatActivity() {
         }
     }
 
+    fun clearWindowBrightnessOverride() {
+        runOnUiThread {
+            val lp = window.attributes
+            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = lp
+        }
+    }
+
     fun setBlackout(enabled: Boolean) {
         prefs.blackoutActive = enabled
         runOnUiThread {

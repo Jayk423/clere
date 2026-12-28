@@ -31,6 +31,7 @@ COMMAND_ALIASES: Dict[str, str] = {
     "screen_off": "screen.off",
     "brightness": "display.brightness",
     "set_brightness": "display.brightness",
+    "auto_brightness": "display.auto_brightness",
     "blackout": "display.blackout",
     "blackout_on": "display.blackout",
     "blackout_off": "display.blackout",
@@ -50,6 +51,7 @@ KNOWN_COMMANDS = frozenset({
     "screen.on",
     "screen.off",
     "display.brightness",
+    "display.auto_brightness",
     "display.blackout",
     "app.launch",
     "app.list",
@@ -134,6 +136,7 @@ def build_tablet_policy(device: DeviceProfile, config: DashboardConfig) -> Dict[
         "quiet_end_hour": int(ak.quiet_end_hour),
         "quiet_brightness": int(ak.quiet_brightness),
         "day_brightness": int(ak.day_brightness),
+        "auto_brightness": bool(ak.auto_brightness),
         "motion_wake_enabled": bool(ak.motion_wake_enabled),
         "motion_sensitivity": ak.motion_sensitivity,
         "motion_wake_in_quiet_hours": bool(ak.motion_wake_in_quiet_hours),
@@ -205,6 +208,7 @@ def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Op
         "wifi_bars": wifi_signal_to_bars(rssi),
         "screen_on": raw.get("screen_on"),
         "screen_brightness": br,
+        "auto_brightness": bool(raw.get("auto_brightness", False)),
         "fl_intensity": fl_intensity,
         "blackout_active": bool(raw.get("blackout_active", False)),
         "ram_free_mb": _int_or_none(raw.get("ram_free_mb")),
@@ -437,11 +441,14 @@ class AndroidAgentHub:
             try:
                 br = max(0, min(255, int(norm_params["value"])))
                 self._telemetry[device_id]["screen_brightness"] = br
+                self._telemetry[device_id]["auto_brightness"] = False
                 self._telemetry[device_id]["fl_intensity"] = (
                     max(1, min(24, int(round((br / 255.0) * 24.0)))) if br > 0 else 0
                 )
             except (TypeError, ValueError):
                 pass
+        elif canonical == "display.auto_brightness" and device_id in self._telemetry:
+            self._telemetry[device_id]["auto_brightness"] = bool(norm_params.get("enabled", True))
         elif canonical == "app.list" and isinstance(res.get("result"), list):
             self._apps[device_id] = self._sanitize_apps(res["result"])
 

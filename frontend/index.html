@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=73">
+  <link rel="stylesheet" href="./style.css?v=74">
 </head>
 <body>
   <header class="topbar">
@@ -575,7 +575,13 @@
             <div class="ak-slider-block">
               <div class="ak-slider-head">
                 <label for="ak-br-slider">Screen Brightness</label>
-                <span class="ak-slider-val" id="ak-br-val">71% (180/255)</span>
+                <div class="ak-br-head-right">
+                  <label class="ak-auto-br-toggle">
+                    <input type="checkbox" id="set-ak-auto-br">
+                    <span>Auto</span>
+                  </label>
+                  <span class="ak-slider-val" id="ak-br-val">71% (180/255)</span>
+                </div>
               </div>
               <div class="ak-slider-row">
                 <input type="range" id="ak-br-slider" min="0" max="255" value="180">
@@ -1762,6 +1768,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=172" defer></script>
+  <script src="./app.js?v=173" defer></script>
 </body>
 </html>

@@ -383,6 +383,7 @@ class AndroidKioskConfig(BaseModel):
     quiet_end_hour: int = Field(ge=0, le=23, default=6)
     quiet_brightness: int = Field(ge=0, le=255, default=15)
     day_brightness: int = Field(ge=1, le=255, default=180)
+    auto_brightness: bool = False
     motion_wake_enabled: bool = False
     motion_sensitivity: MotionSensitivity = "medium"
     motion_wake_in_quiet_hours: bool = False

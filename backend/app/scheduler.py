@@ -2240,11 +2240,18 @@ class RenderScheduler:
                 else:
                     if qmode == "blackout":
                         await tablet_hub.run_action(dev.id, "display.blackout", {"enabled": False})
-                    await tablet_hub.run_action(
-                        dev.id,
-                        "display.brightness",
-                        {"value": dev.android_kiosk.day_brightness},
-                    )
+                    if dev.android_kiosk.auto_brightness:
+                        await tablet_hub.run_action(
+                            dev.id,
+                            "display.auto_brightness",
+                            {"enabled": True},
+                        )
+                    else:
+                        await tablet_hub.run_action(
+                            dev.id,
+                            "display.brightness",
+                            {"value": dev.android_kiosk.day_brightness},
+                        )
                     await tablet_hub.run_action(dev.id, "screen.on", {})
                 self._tablet_quiet_state[dev.id] = in_quiet
                 logger.info("Tablet '%s' quiet hours -> %s (mode=%s)", dev.id, in_quiet, qmode)

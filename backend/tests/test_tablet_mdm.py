@@ -447,3 +447,21 @@ def test_tablet_per_device_quiet_hours_and_global_fallback():
     tab.android_kiosk.quiet_end_hour = 15
     assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 14, 0)) is True
     assert is_tablet_in_quiet_hours(cfg, tab, datetime(2026, 1, 1, 16, 0)) is False
+
+
+def test_auto_brightness_policy_and_telemetry():
+    from app.tablet_hub import build_tablet_policy, normalize_command, normalize_telemetry
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.auto_brightness = True
+    pol = build_tablet_policy(tab, cfg)
+    assert pol["auto_brightness"] is True
+
+    cmd, params = normalize_command("auto_brightness", {"enabled": True})
+    assert cmd == "display.auto_brightness"
+    assert params == {"enabled": True}
+
+    tel = normalize_telemetry({"screen_brightness": 140, "auto_brightness": True}, connected=True)
+    assert tel["auto_brightness"] is True
+    assert tel["screen_brightness"] == 140

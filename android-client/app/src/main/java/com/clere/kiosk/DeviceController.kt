@@ -133,6 +133,7 @@ class DeviceController(private val context: Context) {
             if (rssi != null) put("wifi_signal_dbm", rssi)
             put("screen_on", screenOn)
             if (brightness != null) put("screen_brightness", brightness)
+            put("auto_brightness", isAutoBrightnessEnabled())
             put("blackout_active", prefs.blackoutActive)
             put("ram_free_mb", memInfo.availMem / (1024L * 1024L))
             put("ram_total_mb", memInfo.totalMem / (1024L * 1024L))
@@ -186,8 +187,38 @@ class DeviceController(private val context: Context) {
         return out
     }
 
+    fun isAutoBrightnessEnabled(): Boolean = try {
+        Settings.System.getInt(
+            appCtx.contentResolver,
+            Settings.System.SCREEN_BRIGHTNESS_MODE,
+            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+        ) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+    } catch (_: Exception) {
+        prefs.autoBrightness
+    }
+
+    fun setAutoBrightness(enabled: Boolean) {
+        prefs.autoBrightness = enabled
+        if (Settings.System.canWrite(appCtx) || isDeviceOwner()) {
+            try {
+                Settings.System.putInt(
+                    appCtx.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    if (enabled) Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                    else Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+            } catch (exc: Exception) {
+                Log.w(TAG, "System auto-brightness mode write failed", exc)
+            }
+        }
+        if (enabled) {
+            KioskActivity.currentInstance?.clearWindowBrightnessOverride()
+        }
+    }
+
     fun setBrightness(value: Int) {
         val clamped = value.coerceIn(0, 255)
+        prefs.autoBrightness = false
         if (Settings.System.canWrite(appCtx) || isDeviceOwner()) {
             try {
                 Settings.System.putInt(
@@ -307,6 +338,11 @@ class DeviceController(private val context: Context) {
                     )
                 } catch (_: Exception) {
                 }
+            }
+
+            // Apply desired auto-brightness mode on policy sync when not blacked out
+            if (!prefs.blackoutActive && prefs.autoBrightness && !isAutoBrightnessEnabled()) {
+                setAutoBrightness(true)
             }
 
             if (activity != null) {

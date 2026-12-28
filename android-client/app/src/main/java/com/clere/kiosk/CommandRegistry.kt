@@ -27,7 +27,12 @@ class CommandRegistry(
         register("display.brightness") { params ->
             val v = params.optInt("value", 180).coerceIn(0, 255)
             controller.setBrightness(v)
-            JSONObject().put("screen_brightness", v)
+            JSONObject().put("screen_brightness", v).put("auto_brightness", false)
+        }
+        register("display.auto_brightness") { params ->
+            val enabled = params.optBoolean("enabled", true)
+            controller.setAutoBrightness(enabled)
+            JSONObject().put("auto_brightness", controller.isAutoBrightnessEnabled())
         }
         register("display.blackout") { params ->
             val enabled = params.optBoolean("enabled", true)

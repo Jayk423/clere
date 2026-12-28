@@ -41,6 +41,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("blackout_active", false)
         set(value) = sp.edit().putBoolean("blackout_active", value).apply()
 
+    var autoBrightness: Boolean
+        get() = sp.getBoolean("auto_brightness", false)
+        set(value) = sp.edit().putBoolean("auto_brightness", value).apply()
+
     var dayBrightness: Int
         get() = sp.getInt("day_brightness", 180)
         set(value) = sp.edit().putInt("day_brightness", value.coerceIn(1, 255)).apply()
@@ -102,6 +106,9 @@ class Prefs(context: Context) {
         val pkgs = policy.optJSONArray("allowed_packages")
         if (pkgs != null) {
             allowedPackages = List(pkgs.length()) { pkgs.optString(it, "") }.filter { it.isNotBlank() }
+        }
+        if (policy.has("auto_brightness")) {
+            autoBrightness = policy.optBoolean("auto_brightness", false)
         }
         if (policy.has("day_brightness")) {
             dayBrightness = policy.optInt("day_brightness", 180)
