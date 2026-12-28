@@ -239,7 +239,7 @@ async def _fetch_one(client: httpx.AsyncClient, symbol: str) -> Dict[str, Any]:
 
 
 async def fetch_stocks(settings: Dict[str, Any]) -> Dict[str, Any]:
-    raw_syms = settings.get("symbols") or ["SPY", "AAPL", "MSFT", "BTC-USD"]
+    raw_syms = settings.get("symbols") or settings.get("symbol") or ["SPY", "AAPL", "MSFT", "BTC-USD"]
     if isinstance(raw_syms, str):
         symbols = [s.strip().upper() for s in raw_syms.replace("\n", ",").split(",") if s.strip()]
     else:

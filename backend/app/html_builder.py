@@ -8,7 +8,7 @@ import json
 import math
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
@@ -110,9 +110,12 @@ def page_has_live_market(page: PageConfig, now_dt: Optional[datetime] = None) ->
     for w in page.widgets:
         if w.type != "stocks":
             continue
-        raw = str(w.settings.get("symbol") or w.settings.get("symbols") or "").strip()
-        sym = raw.split(",")[0].strip() if raw else ""
-        if sym and is_ticker_live(sym, now_dt):
+        raw_syms = w.settings.get("symbols") or w.settings.get("symbol") or ""
+        if isinstance(raw_syms, list):
+            symbols = [str(s).strip() for s in raw_syms if str(s).strip()]
+        else:
+            symbols = [s.strip() for s in str(raw_syms).replace("\n", ",").split(",") if s.strip()]
+        if any(is_ticker_live(sym, now_dt) for sym in symbols):
             return True
     return False
 
@@ -609,7 +612,14 @@ async def _fetch_widget_data(
         default=str,
     )
     now_mono = time.monotonic()
-    eff_ttl = 60.0 if widget.type in ("home_assistant", "philips_hue", "stocks") else _CACHE_TTL_SECONDS
+    if widget.type == "stocks":
+        eff_ttl = 55.0
+    elif widget.type in ("home_assistant", "philips_hue"):
+        eff_ttl = 60.0
+    elif widget.type == "ha_camera":
+        eff_ttl = max(15.0, float(eff_settings.get("refresh_seconds", 120) or 120) - 2.0)
+    else:
+        eff_ttl = _CACHE_TTL_SECONDS
     if not bypass_cache and cache_key in _DATA_CACHE:
         ts, cached_val = _DATA_CACHE[cache_key]
         if (now_mono - ts) < eff_ttl:
@@ -662,7 +672,12 @@ async def _fetch_widget_data(
     else:
         res = {}
 
-    if not res.get("error"):
+    should_cache = not res.get("error")
+    if should_cache and widget.type == "stocks":
+        quotes = res.get("quotes") or []
+        if quotes and all(q.get("error") for q in quotes):
+            should_cache = False
+    if should_cache:
         _DATA_CACHE[cache_key] = (now_mono, res)
     return res
 
@@ -8771,7 +8786,7 @@ async def build_dashboard_html(
   }}
 </style>
 </head>
-<body class="{body_theme_cls}">
+<body class="{body_theme_cls}"{f' data-page-id="{_esc(page.id)}" data-refresh-seconds="{int(config.tablet_display.refresh_seconds or 60)}"' if is_tablet else ""}>
 {"<script>(function(){var mq=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');if(!mq)return;function a(e){var d=!!(e&&typeof e.matches==='boolean'?e.matches:mq.matches);document.body.classList.toggle('theme-dark',d);document.body.classList.toggle('theme-light',!d);}a(mq);if(mq.addEventListener)mq.addEventListener('change',a);else if(mq.addListener)mq.addListener(a);})();</script>" if is_sys_theme else ""}
   <main class="canvas">
     {page_bg_html}
@@ -8794,6 +8809,214 @@ async def build_dashboard_html(
         html_doc = re.sub(r"(\d+(?:\.\d+)?)cqh\b", r"calc(\1 * var(--card-ch, 4px))", html_doc)
         html_doc = re.sub(r"(\d+(?:\.\d+)?)cqmin\b", r"calc(\1 * var(--card-cmin, 4px))", html_doc)
     return html_doc
+
+
+_TABLET_SKIP_LIVE_REFRESH_TYPES = {
+    "home_assistant",
+    "philips_hue",
+    "kiosk_games",
+    "kiosk_launcher",
+    "qrcode",
+}
+
+
+def _widget_needs_tablet_live_refresh(widget: WidgetConfig) -> bool:
+    if widget.type in _TABLET_SKIP_LIVE_REFRESH_TYPES:
+        return False
+    if widget.type == "clock":
+        return str(widget.settings.get("style", "header") or "header").lower() == "ai_literary"
+    return True
+
+
+def _translate_tablet_cq_units(markup: str) -> str:
+    markup = re.sub(r"(\d+(?:\.\d+)?)cqw\b", r"calc(\1 * var(--card-cw, 7px))", markup)
+    markup = re.sub(r"(\d+(?:\.\d+)?)cqh\b", r"calc(\1 * var(--card-ch, 4px))", markup)
+    markup = re.sub(r"(\d+(?:\.\d+)?)cqmin\b", r"calc(\1 * var(--card-cmin, 4px))", markup)
+    return markup
+
+
+async def build_tablet_widget_updates(
+    config: DashboardConfig,
+    page: PageConfig,
+    *,
+    offline_mock: bool = False,
+    bypass_cache: bool = False,
+    viewport_width: Optional[int] = None,
+    viewport_height: Optional[int] = None,
+    dpr: float = 1.0,
+) -> Dict[str, Any]:
+    """Render fresh inner HTML for live data widgets on a tablet page without reloading the iframe."""
+    tz = ZoneInfo(config.schedule.timezone or "America/New_York")
+    now = datetime.now(tz)
+
+    ui_scale = 1.0
+    ref_w = max(320, int(config.tablet_display.width))
+    ref_h = max(320, int(config.tablet_display.height))
+    if viewport_width and viewport_height:
+        width = max(320, min(3840, int(viewport_width)))
+        height = max(320, min(2160, int(viewport_height)))
+        ui_scale = max(0.42, min(1.5, min(width / float(ref_w), height / float(ref_h))))
+    else:
+        width = ref_w
+        height = ref_h
+
+    pad = max(6, int(round(config.tablet_display.padding_px * ui_scale)))
+    gap = max(6, int(round(config.tablet_display.gap_px * ui_scale)))
+    sb_h_px = max(24, int(round(46 * ui_scale)))
+    has_page_sb = bool(getattr(page, "status_bar", None) and page.status_bar.enabled)
+    has_widget_sb = any(w.type == "status_bar" for w in page.widgets)
+    has_sb_top = (has_page_sb and not has_widget_sb and page.status_bar.position != "bottom") or any(
+        w.type == "status_bar" and str(w.settings.get("position", "top") or "top").lower() != "bottom"
+        for w in page.widgets
+    )
+    has_sb_bot = (has_page_sb and not has_widget_sb and page.status_bar.position == "bottom") or any(
+        w.type == "status_bar" and str(w.settings.get("position", "top") or "top").lower() == "bottom"
+        for w in page.widgets
+    )
+    sb_reserve = sb_h_px + (gap / 2.0)
+    pad_top = max(float(pad), sb_reserve) if has_sb_top else float(pad)
+    pad_bottom = max(float(pad), sb_reserve) if has_sb_bot else float(pad)
+    inner_w = max(100, width - 2 * pad)
+    inner_h = max(100, int(round(height - pad_top - pad_bottom)))
+
+    src_pages = config.tablet_pages or config.pages
+    enabled_pages = [p for p in src_pages if p.enabled] or src_pages
+    cur_p_idx = next((i for i, p in enumerate(enabled_pages) if p.id == page.id), 0)
+    page_ctx = {
+        "has_clock": any(w.type == "clock" for w in page.widgets),
+        "challenge_revealed": {},
+        "page_idx": cur_p_idx,
+        "page_total": len(enabled_pages),
+        "is_tablet": True,
+        "ui_scale": ui_scale,
+        "fl_intensity": None,
+        "battery_save_stage": "off",
+        "hc_clear_tl": 0,
+        "hc_clear_tr": 0,
+        "hc_clear_bl": 0,
+        "hc_clear_br": 0,
+    }
+
+    target_widgets = [w for w in page.widgets if _widget_needs_tablet_live_refresh(w)]
+    tasks = []
+    for w in target_widgets:
+        if w.type in ("photo", "ha_camera", "battery", "status_bar"):
+            w_copy = w.model_copy(deep=True)
+            if w.type in ("photo", "ha_camera"):
+                w_copy.settings["_color"] = True
+            else:
+                w_copy.settings["_tablet_mode"] = True
+            target_w = w_copy
+        else:
+            target_w = w
+        tasks.append(
+            _fetch_widget_data(
+                target_w,
+                config.schedule.timezone,
+                offline_mock=offline_mock,
+                bypass_cache=bypass_cache,
+                global_location=config.location,
+                global_ha=config.home_assistant,
+                kindle_ip=config.display.kindle_ip,
+                config=config,
+            )
+        )
+
+    page_sb_task = (
+        fetch_tablet_kiosk_telemetry(config.home_assistant, force_refresh=bypass_cache)
+        if (has_page_sb and not has_widget_sb and not offline_mock)
+        else None
+    )
+    if page_sb_task is not None:
+        tasks.append(page_sb_task)
+
+    all_res = await asyncio.gather(*tasks) if tasks else []
+    results = all_res[: len(target_widgets)]
+    page_sb_data = (
+        all_res[-1]
+        if page_sb_task is not None
+        else {"reachable": True, "battery_percent": 84, "charging": False, "wifi_signal_dbm": -58, "fl_intensity": config.display.kindle_fl_intensity}
+    )
+
+    widgets_out: Dict[str, Dict[str, Any]] = {}
+    for widget, data in zip(target_widgets, results):
+        xp, yp, wp, hp = widget_rect_pct(widget)
+        card_w = max(40, int((wp / 100.0) * inner_w - gap))
+        card_h = max(30, int((hp / 100.0) * inner_h - gap))
+        compact = bool(widget.settings.get("compact")) or (
+            wp <= 44.0 and hp <= 22.0 and widget.type != "clock"
+        )
+        is_auto = bool(widget.auto_scale) and abs(float(widget.font_scale) - 1.0) <= 0.01
+        ref_cw = int(round(card_w / ui_scale))
+        ref_ch = int(round(card_h / ui_scale))
+        eff_scale = compute_effective_scale(widget, ref_cw, ref_ch)
+        if widget.type == "todos" and is_auto and data.get("items"):
+            eff_scale = _compute_todo_auto_scale(
+                data["items"],
+                ref_cw,
+                ref_ch,
+                has_title=bool(widget.title.strip()),
+                bordered=widget.show_border,
+                compact=compact,
+                fallback_scale=eff_scale,
+            )
+        rendered = _render_widget_body(
+            widget,
+            data,
+            now,
+            page.name,
+            compact=compact,
+            card_w=ref_cw,
+            card_h=ref_ch,
+            scroll_offset=0,
+            eff_scale=eff_scale,
+            ha_pulses=None,
+            page_ctx=page_ctx,
+        )
+        if isinstance(rendered, tuple):
+            body_html, scroll_pill = rendered
+        else:
+            body_html, scroll_pill = rendered, ""
+        widgets_out[widget.id] = {
+            "type": widget.type,
+            "html": _translate_tablet_cq_units(body_html),
+            "scroll_pill": scroll_pill,
+        }
+
+    if has_page_sb and not has_widget_sb:
+        sb = page.status_bar
+        synth_w = WidgetConfig(
+            id="__page_status_bar__",
+            type="status_bar",
+            title="",
+            show_border=False,
+            backdrop=sb.backdrop,
+            settings=sb.model_dump(mode="json"),
+        )
+        sb_body = _render_widget_body(
+            synth_w,
+            page_sb_data,
+            now,
+            page.name,
+            compact=False,
+            card_w=width,
+            card_h=sb_h_px,
+            eff_scale=1.0,
+            page_ctx=page_ctx,
+        )
+        if isinstance(sb_body, tuple):
+            sb_body = sb_body[0]
+        widgets_out["__page_status_bar__"] = {
+            "type": "status_bar",
+            "html": _translate_tablet_cq_units(sb_body),
+            "scroll_pill": "",
+        }
+
+    return {
+        "page_id": page.id,
+        "updated_at": now.isoformat(),
+        "widgets": widgets_out,
+    }
 
 
 _TABLET_LIVE_SCRIPT = """<script>
@@ -9475,12 +9698,13 @@ _TABLET_LIVE_SCRIPT = """<script>
     });
   }
 
-  // 3. Ambient video wallpaper controller (active-slide-only playback + reduced-motion respect)
+  // 3. Shared active-slide state + ambient video wallpaper controller + live data widget poller
+  var _slideActive = (window.self === window.top || window.location.search.indexOf('live=1') === -1);
   var _bgVid = document.querySelector('.page-bg-video');
+  var _syncBgVideo = null;
   if (_bgVid) {
     var _reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var _slideActive = (window.self === window.top || window.location.search.indexOf('live=1') === -1);
-    function _syncBgVideo() {
+    _syncBgVideo = function() {
       if (_reducedMotion || document.hidden || !_slideActive) {
         try { _bgVid.pause(); } catch (e) {}
       } else {
@@ -9489,21 +9713,111 @@ _TABLET_LIVE_SCRIPT = """<script>
           if (p && p.catch) p.catch(function() {});
         } catch (e) {}
       }
-    }
+    };
     _bgVid.addEventListener('ended', function() {
       if (!_reducedMotion && _slideActive && !document.hidden) {
         try { _bgVid.currentTime = 0; var p = _bgVid.play(); if (p && p.catch) p.catch(function() {}); } catch (e) {}
       }
     });
-    window.addEventListener('message', function(ev) {
-      if (ev.data && ev.data.type === 'kiosk-active') {
-        _slideActive = Boolean(ev.data.active);
-        _syncBgVideo();
-      }
-    });
     document.addEventListener('visibilitychange', _syncBgVideo);
     _syncBgVideo();
   }
+
+  // 3b. In-place live widget data poller (stocks, weather, calendar, feeds, cameras, status bar, etc.)
+  var _onSlideActivated = null;
+  if (window.self === window.top || window.location.search.indexOf('live=1') !== -1) {
+    (function startLiveWidgetPoll() {
+      var pageId = document.body && document.body.getAttribute('data-page-id');
+      if (!pageId) return;
+      var skipTypes = { home_assistant: 1, philips_hue: 1, kiosk_games: 1, kiosk_launcher: 1, qrcode: 1 };
+      var cards = document.querySelectorAll('.card[data-widget-id]');
+      var hasRefreshable = false;
+      for (var i = 0; i < cards.length; i++) {
+        var wid = cards[i].getAttribute('data-widget-id') || '';
+        var wt = cards[i].getAttribute('data-widget-type') || '';
+        if (wid === '__page_status_bar__') { hasRefreshable = true; break; }
+        if (skipTypes[wt]) continue;
+        if (wt === 'clock' && !cards[i].querySelector('.clock-literary')) continue;
+        hasRefreshable = true;
+        break;
+      }
+      if (!hasRefreshable) return;
+
+      var refSec = parseInt((document.body && document.body.getAttribute('data-refresh-seconds')) || '60', 10);
+      if (!refSec || isNaN(refSec)) refSec = 60;
+      var pollMs = Math.max(15000, Math.min(3600000, refSec * 1000));
+      var lastPollAt = Date.now();
+      var inFlight = false;
+
+      function pollWidgets() {
+        if (inFlight || document.hidden || !_slideActive) return;
+        inFlight = true;
+        lastPollAt = Date.now();
+        var qs = new URLSearchParams(window.location.search || '');
+        var vw = qs.get('vw') || String(Math.max(320, Math.round(window.innerWidth || 1000)));
+        var vh = qs.get('vh') || String(Math.max(320, Math.round(window.innerHeight || 600)));
+        var dpr = qs.get('dpr') || String(Math.min(3, Math.max(1, Number(window.devicePixelRatio) || 1)));
+        var url = '/dashboards/api/kiosk/widgets/' + encodeURIComponent(pageId)
+          + '?vw=' + encodeURIComponent(vw)
+          + '&vh=' + encodeURIComponent(vh)
+          + '&dpr=' + encodeURIComponent(dpr)
+          + '&t=' + Date.now();
+        fetch(url, { cache: 'no-store' })
+          .then(function(r) { return r.ok ? r.json() : null; })
+          .then(function(d) {
+            if (!d || !d.widgets) return;
+            var clockNeedsSync = false;
+            var allCards = document.querySelectorAll('.card[data-widget-id]');
+            for (var c = 0; c < allCards.length; c++) {
+              var card = allCards[c];
+              var id = card.getAttribute('data-widget-id');
+              if (!id || !Object.prototype.hasOwnProperty.call(d.widgets, id)) continue;
+              var entry = d.widgets[id];
+              if (!entry || typeof entry.html !== 'string') continue;
+              var bodyEl = card.querySelector('.card-body');
+              if (!bodyEl) continue;
+              if (card._lastLiveHtml === entry.html) continue;
+              card._lastLiveHtml = entry.html;
+              bodyEl.innerHTML = entry.html;
+              var pillEl = card.querySelector('.scroll-pill');
+              if (pillEl && typeof entry.scroll_pill === 'string') {
+                pillEl.textContent = entry.scroll_pill;
+              }
+              if (window.__clereFitCard && card.dataset.autoScale === '1') {
+                window.__clereFitCard(card);
+              }
+              if (entry.type === 'status_bar' || card.querySelector('.sb-clock, .clock-time, .cd-time')) {
+                clockNeedsSync = true;
+              }
+            }
+            if (clockNeedsSync) {
+              _lastMin = -1;
+              tickClocks();
+            }
+          })
+          .catch(function() {})
+          .finally(function() { inFlight = false; });
+      }
+
+      setInterval(pollWidgets, pollMs);
+      _onSlideActivated = function() {
+        if ((Date.now() - lastPollAt) >= pollMs) pollWidgets();
+      };
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && _slideActive && (Date.now() - lastPollAt) >= pollMs) {
+          pollWidgets();
+        }
+      });
+    })();
+  }
+
+  window.addEventListener('message', function(ev) {
+    if (ev.data && ev.data.type === 'kiosk-active') {
+      _slideActive = Boolean(ev.data.active);
+      if (_syncBgVideo) _syncBgVideo();
+      if (_slideActive && _onSlideActivated) _onSlideActivated();
+    }
+  });
 
   // 4. Hydrate Games widget local stats (streaks, daily checkmarks, best scores)
   function _hydrateGameStats() {

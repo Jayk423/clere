@@ -13,7 +13,7 @@ from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from .backup_manager import (
@@ -67,6 +67,7 @@ from .fetchers.weather import fetch_weather, geocode_city, reverse_geocode
 from .html_builder import (
     _fetch_widget_data,
     build_dashboard_html,
+    build_tablet_widget_updates,
     invalidate_widget_cache,
     widget_rect_pct,
 )
@@ -891,6 +892,34 @@ async def kiosk_render(
     )
     return HTMLResponse(
         content=doc,
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.get("/api/kiosk/widgets/{page_id}")
+async def kiosk_widget_updates(
+    page_id: str,
+    fresh: bool = Query(default=False),
+    mock: bool = Query(default=False),
+    vw: Optional[int] = Query(default=None, ge=320, le=3840),
+    vh: Optional[int] = Query(default=None, ge=320, le=2160),
+    dpr: float = Query(default=1.0, ge=1.0, le=3.0),
+):
+    config = store.load()
+    page = next((p for p in config.tablet_pages if p.id == page_id), None)
+    if page is None:
+        raise HTTPException(status_code=404, detail=f"Tablet page '{page_id}' not found.")
+    payload = await build_tablet_widget_updates(
+        config,
+        page,
+        offline_mock=mock,
+        bypass_cache=fresh,
+        viewport_width=vw,
+        viewport_height=vh,
+        dpr=dpr,
+    )
+    return JSONResponse(
+        content=payload,
         headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
     )
 
