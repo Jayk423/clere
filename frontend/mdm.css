@@ -257,6 +257,15 @@ dialog::backdrop { background: rgba(0,0,0,0.68); overflow: hidden; overscroll-be
 
 #mdm-remote-dialog { width: min(980px, 95vw); max-width: 95vw; max-height: 94vh; }
 #mdm-remote-dialog[open] { display: flex; flex-direction: column; }
+#mdm-settings-dialog { width: min(880px, 95vw); max-width: 95vw; max-height: 90vh; }
+#mdm-settings-dialog[open] { display: flex; flex-direction: column; }
+.ms-split { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 460px; max-height: calc(90vh - 58px); overflow: hidden; }
+.ms-nav { border-right: 1px solid var(--border); background: var(--surface-alt); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.ms-panes { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+@media (max-width: 680px) {
+  .ms-split { grid-template-columns: 1fr; }
+  .ms-nav { flex-direction: row; border-right: none; border-bottom: 1px solid var(--border); overflow-x: auto; }
+}
 .mdm-remote-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; overflow: auto; }
 .mdm-remote-setup { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); }
 .mdm-remote-stage {

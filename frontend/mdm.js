@@ -2199,10 +2199,8 @@
     $("#btn-eink-goto-policies")?.addEventListener("click", () => switchNav("policies"));
     $("#btn-dev-goto-pages")?.addEventListener("click", () => switchNav("pages"));
     $("#btn-eink-goto-pages")?.addEventListener("click", () => switchNav("pages"));
-    $("#btn-mdm-settings")?.addEventListener("click", () => {
-      const ret = window.location.pathname + window.location.search;
-      window.location.href = `../?settings=1&return=${encodeURIComponent(ret)}`;
-    });
+    $("#btn-mdm-settings")?.addEventListener("click", () => openMdmSettingsModal());
+    wireMdmSettingsModal();
     $("#btn-dev-save-pages")?.addEventListener("click", async () => {
       const dev = currentDevice();
       if (!dev) return;
@@ -2574,6 +2572,297 @@
     });
 
     initHelpTooltips();
+  }
+
+  // ==================== NATIVE CORE SETTINGS MODAL ON /MDM/ ====================
+  let msHuePairAbort = false;
+
+  function renderMsHueBridges() {
+    const list = $("#ms-hue-list");
+    if (!list) return;
+    const bridges = config?.philips_hue?.bridges || [];
+    list.innerHTML = bridges.length
+      ? bridges.map((b) => `
+          <div class="mdm-eff-row">
+            <div>
+              <strong>${escapeHtml(b.name || "Hue Bridge")}</strong>
+              <span class="muted" style="font-size:12px;margin-left:6px;">${escapeHtml(b.ip)}</span>
+            </div>
+            <div class="mdm-btn-row">
+              <button type="button" class="btn btn-secondary btn-sm" data-ms-hue-test="${escapeHtml(b.id)}">Test</button>
+              <button type="button" class="btn btn-danger btn-sm" data-ms-hue-del="${escapeHtml(b.id)}">Remove</button>
+            </div>
+          </div>`).join("")
+      : `<div class="muted" style="font-size:12px;">No Philips Hue Bridges paired yet.</div>`;
+    list.querySelectorAll("[data-ms-hue-test]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const b = (config?.philips_hue?.bridges || []).find((x) => x.id === btn.getAttribute("data-ms-hue-test"));
+        if (!b) return;
+        try {
+          const r = await apiFetch("/hue/test", { method: "POST", body: JSON.stringify({ ip: b.ip, app_key: b.app_key }) });
+          showToast(r.ok ? `Connected to ${b.name || b.ip}` : (r.error || "Connection failed"));
+        } catch (err) { showToast(err.message); }
+      });
+    });
+    list.querySelectorAll("[data-ms-hue-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-ms-hue-del");
+        if (!window.confirm("Remove this Hue Bridge?")) return;
+        config.philips_hue.bridges = (config.philips_hue.bridges || []).filter((x) => x.id !== id);
+        try {
+          config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+          renderMsHueBridges();
+          showToast("Hue Bridge removed");
+        } catch (err) { showToast(err.message); }
+      });
+    });
+  }
+
+  async function loadMsBackupInfo() {
+    try {
+      const inv = await apiFetch("/backup/inventory");
+      if ($("#ms-bk-inv")) {
+        $("#ms-bk-inv").textContent = `${inv.devices || 0} devices · ${inv.pages || 0} pages · ${inv.photos || 0} photos · ${inv.videos || 0} videos`;
+      }
+    } catch {}
+    try {
+      const sn = await apiFetch("/backup/snapshots");
+      const list = sn.snapshots || [];
+      const wrap = $("#ms-bk-snaps");
+      if (wrap) {
+        wrap.innerHTML = list.length
+          ? list.slice(0, 8).map((s) => `
+              <div class="mdm-eff-row">
+                <span style="font-size:12px;"><strong>${escapeHtml(s.name)}</strong></span>
+                <button type="button" class="btn btn-secondary btn-sm" data-ms-snap-restore="${escapeHtml(s.name)}">Restore</button>
+              </div>`).join("")
+          : `<div class="muted" style="font-size:12px;">No local snapshots yet.</div>`;
+        wrap.querySelectorAll("[data-ms-snap-restore]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const name = btn.getAttribute("data-ms-snap-restore");
+            if (!window.confirm(`Restore snapshot "${name}"?`)) return;
+            try {
+              await apiFetch(`/backup/snapshots/${encodeURIComponent(name)}/restore`, { method: "POST" });
+              showToast("Snapshot restored");
+              await refreshAll();
+              openMdmSettingsModal("backup");
+            } catch (err) { showToast(err.message); }
+          });
+        });
+      }
+    } catch {}
+  }
+
+  function openMdmSettingsModal(tab = "ha") {
+    const dlg = $("#mdm-settings-dialog");
+    if (!dlg || !config) return;
+    const ha = config.home_assistant || {};
+    $("#ms-ha-url").value = ha.url || "http://homeassistant.local:8123";
+    $("#ms-ha-token").value = ha.token || "";
+    $("#ms-ha-poll").value = String(ha.live_refresh_seconds ?? 60);
+    $("#ms-ha-status").textContent = ha.token ? "Token saved" : "Not configured";
+
+    if ($("#ms-hue-poll")) $("#ms-hue-poll").value = String(config.philips_hue?.live_refresh_seconds ?? 60);
+    renderMsHueBridges();
+
+    const ai = config.ai || {};
+    $("#ms-ai-en").checked = ai.enabled !== false;
+    $("#ms-ai-prov").value = ai.provider || "gemini";
+    $("#ms-ai-burl").value = ai.base_url || "";
+    $("#ms-ai-burl-wrap").classList.toggle("hidden", ($("#ms-ai-prov").value !== "openai_compatible"));
+    $("#ms-ai-key").value = ai.api_key || "";
+    $("#ms-ai-model").value = ai.text_model || "gemini-3.5-flash-lite";
+    $("#ms-ai-img-model").value = ai.image_model || "svg-free-tier";
+    $("#ms-ai-status").textContent = ai.api_key ? "API key saved" : "Not configured";
+
+    document.querySelectorAll("[data-ms-tab]").forEach((b) => {
+      const on = b.getAttribute("data-ms-tab") === tab;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    document.querySelectorAll("[data-ms-pane]").forEach((p) => {
+      p.classList.toggle("hidden", p.getAttribute("data-ms-pane") !== tab);
+    });
+    if (tab === "backup") loadMsBackupInfo();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function wireMdmSettingsModal() {
+    $("#btn-ms-close")?.addEventListener("click", () => {
+      msHuePairAbort = true;
+      $("#mdm-settings-dialog")?.close();
+    });
+    document.querySelectorAll("[data-ms-tab]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const t = b.getAttribute("data-ms-tab");
+        document.querySelectorAll("[data-ms-tab]").forEach((x) => {
+          const on = x === b;
+          x.classList.toggle("active", on);
+          x.setAttribute("aria-selected", String(on));
+        });
+        document.querySelectorAll("[data-ms-pane]").forEach((p) => {
+          p.classList.toggle("hidden", p.getAttribute("data-ms-pane") !== t);
+        });
+        if (t === "backup") loadMsBackupInfo();
+      });
+    });
+
+    // Home Assistant save & test
+    $("#ms-ha-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      config.home_assistant = Object.assign({}, config.home_assistant || {}, {
+        url: $("#ms-ha-url").value.trim(),
+        token: $("#ms-ha-token").value.trim(),
+        live_refresh_seconds: Number($("#ms-ha-poll").value || 0),
+      });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("Home Assistant settings saved");
+      } catch (err) { showToast(err.message); }
+    });
+    $("#btn-ms-ha-test")?.addEventListener("click", async () => {
+      $("#ms-ha-status").textContent = "Testing…";
+      try {
+        const r = await apiFetch("/ha/test", {
+          method: "POST",
+          body: JSON.stringify({ url: $("#ms-ha-url").value.trim(), token: $("#ms-ha-token").value.trim() }),
+        });
+        $("#ms-ha-status").textContent = r.ok ? `Connected · ${r.total || 0} entities` : (r.error || "Failed");
+      } catch (err) { $("#ms-ha-status").textContent = err.message; }
+    });
+
+    // Hue pairing & poll save
+    $("#btn-ms-hue-cancel")?.addEventListener("click", () => { msHuePairAbort = true; });
+    $("#btn-ms-hue-pair")?.addEventListener("click", async () => {
+      const ip = ($("#ms-hue-ip")?.value || "").trim();
+      const name = ($("#ms-hue-name")?.value || "").trim() || "Hue Bridge";
+      if (!ip) { showToast("Enter Bridge IP first"); return; }
+      msHuePairAbort = false;
+      $("#btn-ms-hue-cancel").classList.remove("hidden");
+      $("#btn-ms-hue-pair").disabled = true;
+      for (let left = 30; left > 0 && !msHuePairAbort; left -= 2) {
+        $("#ms-hue-pair-status").textContent = `Press the link button on your Hue Bridge… (${left}s)`;
+        try {
+          const r = await apiFetch("/hue/pair", { method: "POST", body: JSON.stringify({ ip, device_name: "clere" }) });
+          if (r.ok && r.app_key) {
+            config.philips_hue = config.philips_hue || { bridges: [], live_refresh_seconds: 60 };
+            config.philips_hue.bridges = (config.philips_hue.bridges || []).filter((b) => b.ip !== ip);
+            config.philips_hue.bridges.push({ id: `hue-${Date.now()}`, name, ip, app_key: r.app_key });
+            config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+            renderMsHueBridges();
+            $("#ms-hue-pair-status").textContent = `Paired ${name} (${ip})!`;
+            showToast("Philips Hue Bridge paired");
+            break;
+          }
+        } catch {}
+        await new Promise((res) => setTimeout(res, 2000));
+      }
+      $("#btn-ms-hue-cancel").classList.add("hidden");
+      $("#btn-ms-hue-pair").disabled = false;
+    });
+    $("#ms-hue-poll-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      config.philips_hue = Object.assign({}, config.philips_hue || { bridges: [] }, {
+        live_refresh_seconds: Number($("#ms-hue-poll").value || 0),
+      });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("Hue polling saved");
+      } catch (err) { showToast(err.message); }
+    });
+
+    // AI save, refresh models, test
+    $("#ms-ai-prov")?.addEventListener("change", () => {
+      $("#ms-ai-burl-wrap").classList.toggle("hidden", $("#ms-ai-prov").value !== "openai_compatible");
+    });
+    $("#ms-ai-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      config.ai = Object.assign({}, config.ai || {}, {
+        enabled: $("#ms-ai-en").checked,
+        provider: $("#ms-ai-prov").value,
+        base_url: $("#ms-ai-burl").value.trim(),
+        api_key: $("#ms-ai-key").value.trim(),
+        text_model: $("#ms-ai-model").value.trim(),
+        image_model: $("#ms-ai-img-model").value,
+      });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("AI settings saved");
+      } catch (err) { showToast(err.message); }
+    });
+    $("#btn-ms-ai-models")?.addEventListener("click", async () => {
+      try {
+        const r = await apiFetch("/ai/models", {
+          method: "POST",
+          body: JSON.stringify({ provider: $("#ms-ai-prov").value, api_key: $("#ms-ai-key").value.trim(), base_url: $("#ms-ai-burl").value.trim() }),
+        });
+        const list = r.models || [];
+        $("#ms-ai-models-list").innerHTML = list.map((m) => `<option value="${escapeHtml(m.id || m)}"></option>`).join("");
+        showToast(`Loaded ${list.length} models`);
+      } catch (err) { showToast(err.message); }
+    });
+    $("#btn-ms-ai-test")?.addEventListener("click", async () => {
+      $("#ms-ai-status").textContent = "Testing…";
+      try {
+        const r = await apiFetch("/ai/test", {
+          method: "POST",
+          body: JSON.stringify({
+            provider: $("#ms-ai-prov").value,
+            api_key: $("#ms-ai-key").value.trim(),
+            base_url: $("#ms-ai-burl").value.trim(),
+            text_model: $("#ms-ai-model").value.trim(),
+          }),
+        });
+        $("#ms-ai-status").textContent = r.ok ? `Connected (${r.model || "OK"})` : (r.error || "Failed");
+      } catch (err) { $("#ms-ai-status").textContent = err.message; }
+    });
+
+    // Backup export & restore
+    $("#btn-ms-bk-export")?.addEventListener("click", async () => {
+      const fmt = $("#ms-bk-fmt").value;
+      const body = {
+        format: fmt,
+        include_photos: $("#ms-bk-photos").checked,
+        include_videos: $("#ms-bk-videos").checked,
+        scrub_secrets: $("#ms-bk-scrub").checked,
+        passphrase: $("#ms-bk-pass").value || "",
+      };
+      try {
+        const resp = await fetch(`${APP_BASE}/api/backup/export`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fmt === "json" ? "clere-config.json" : "clere-backup.zip";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast("Backup downloaded");
+      } catch (err) { showToast(err.message); }
+    });
+    $("#btn-ms-bk-restore")?.addEventListener("click", async () => {
+      const file = $("#ms-bk-file")?.files?.[0];
+      if (!file) { showToast("Choose a backup file first"); return; }
+      if (!window.confirm(`Restore backup "${file.name}"? A safety snapshot will be saved first.`)) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("passphrase", $("#ms-bk-rpass")?.value || "");
+      fd.append("restore_config", "true");
+      fd.append("restore_photos", "true");
+      fd.append("restore_videos", "true");
+      try {
+        await apiFetch("/backup/restore", { method: "POST", body: fd });
+        showToast("Backup restored");
+        await refreshAll();
+        loadMsBackupInfo();
+      } catch (err) { showToast(err.message); }
+    });
   }
 
   wireUi();

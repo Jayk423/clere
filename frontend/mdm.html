@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Devices — Fleet &amp; MDM Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=13">
+  <link rel="stylesheet" href="../mdm.css?v=14">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -1469,8 +1469,191 @@
     </form>
   </dialog>
 
+  <!-- Core Settings Modal (Native on /mdm/ — Home Assistant, Philips Hue, AI, Backup & Restore) -->
+  <dialog id="mdm-settings-dialog" closedby="any" aria-labelledby="mdm-settings-title">
+    <div class="dialog-header">
+      <div class="mdm-inline">
+        <h1 id="mdm-settings-title">Settings</h1>
+        <span class="mdm-pill" id="ms-save-pill">Core Integrations &amp; Backup</span>
+      </div>
+      <button type="button" class="btn-icon" id="btn-ms-close" aria-label="Close Settings" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+
+    <div class="ms-split">
+      <nav class="ms-nav" role="tablist" aria-label="Core settings sections">
+        <button type="button" class="mdm-rail-btn active" role="tab" aria-selected="true" data-ms-tab="ha">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Home Assistant</span>
+        </button>
+        <button type="button" class="mdm-rail-btn" role="tab" aria-selected="false" data-ms-tab="hue">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+          <span>Philips Hue</span>
+        </button>
+        <button type="button" class="mdm-rail-btn" role="tab" aria-selected="false" data-ms-tab="ai">
+          <svg class="ico" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg>
+          <span>AI</span>
+        </button>
+        <button type="button" class="mdm-rail-btn" role="tab" aria-selected="false" data-ms-tab="backup">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Backup &amp; Restore</span>
+        </button>
+      </nav>
+
+      <div class="ms-panes">
+        <!-- Tab 1: Home Assistant -->
+        <section class="mdm-pane" data-ms-pane="ha" role="tabpanel">
+          <form id="ms-ha-form" class="mdm-pane">
+            <div class="mdm-card">
+              <div class="mdm-card-head">
+                <div>
+                  <h3>Home Assistant Connection</h3>
+                  <p class="muted" style="margin:2px 0 0;font-size:12px;">Shared across all Home Assistant cards and live state-change updates.</p>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save</button>
+              </div>
+              <div class="mdm-form-grid" style="margin-top:12px;">
+                <div style="grid-column:1/-1;"><label for="ms-ha-url">Home Assistant URL</label><input type="url" id="ms-ha-url" placeholder="http://homeassistant.local:8123"></div>
+                <div style="grid-column:1/-1;"><label for="ms-ha-token">Long-Lived Access Token<span class="mdm-help-slot" data-help="Generate this in Home Assistant under Profile → Security → Long-Lived Access Tokens." data-help-label="HA Token"></span></label><input type="password" id="ms-ha-token" placeholder="Paste token from HA Profile → Security" autocomplete="off"></div>
+                <div><label for="ms-ha-poll">Live E-Ink State-Change Poll (sec, 0 = off)</label><input type="number" id="ms-ha-poll" min="0" max="3600" value="60"></div>
+              </div>
+              <div class="mdm-inline" style="justify-content:space-between;margin-top:12px;">
+                <span class="muted" id="ms-ha-status" style="font-size:12px;">Not tested yet</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ha-test">Test Connection</button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- Tab 2: Philips Hue -->
+        <section class="mdm-pane hidden" data-ms-pane="hue" role="tabpanel">
+          <div class="mdm-card">
+            <h3>Paired Philips Hue Bridges (CLIP v2)</h3>
+            <div id="ms-hue-list" class="mdm-checklist" style="margin-top:8px;"></div>
+          </div>
+          <div class="mdm-card">
+            <h3>Pair a New Bridge</h3>
+            <div class="mdm-form-grid" style="margin-top:8px;">
+              <div><label for="ms-hue-ip">Bridge IP Address</label><input type="text" id="ms-hue-ip" placeholder="192.168.1.50"></div>
+              <div><label for="ms-hue-name">Friendly Name (optional)</label><input type="text" id="ms-hue-name" placeholder="Main Hue Bridge"></div>
+            </div>
+            <div class="mdm-inline" style="justify-content:space-between;margin-top:10px;">
+              <span class="muted" id="ms-hue-pair-status" style="font-size:12px;">Local-only HTTPS pairing (press bridge link button when prompted).</span>
+              <div class="mdm-btn-row">
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-ms-hue-cancel">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-ms-hue-pair">Pair Bridge</button>
+              </div>
+            </div>
+          </div>
+          <form id="ms-hue-poll-form" class="mdm-card">
+            <div class="mdm-card-head">
+              <div>
+                <h3>Live E-Ink Fallback Polling</h3>
+                <p class="muted" style="margin:2px 0 0;font-size:12px;">Used only if a bridge's real-time SSE stream disconnects.</p>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            </div>
+            <div class="mdm-form-grid" style="margin-top:10px;">
+              <div><label for="ms-hue-poll">Fallback Interval (sec, 0 = off)</label><input type="number" id="ms-hue-poll" min="0" max="3600" value="60"></div>
+            </div>
+          </form>
+        </section>
+
+        <!-- Tab 3: AI -->
+        <section class="mdm-pane hidden" data-ms-pane="ai" role="tabpanel">
+          <form id="ms-ai-form" class="mdm-pane">
+            <div class="mdm-card">
+              <div class="mdm-card-head">
+                <div>
+                  <h3>AI Providers (Optional)</h3>
+                  <p class="muted" style="margin:2px 0 0;font-size:12px;">Powers AI Briefing, Custom Prompt, Literary Clock, Trivia, News TL;DR, Arcade Games, and E-Ink Art.</p>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save</button>
+              </div>
+              <label class="mdm-check-row" for="ms-ai-en" style="margin-top:10px;"><input type="checkbox" id="ms-ai-en"><span>Enable AI features</span></label>
+              <div class="mdm-form-grid" style="margin-top:10px;">
+                <div>
+                  <label for="ms-ai-prov">AI Provider</label>
+                  <select id="ms-ai-prov">
+                    <option value="gemini">Google Gemini</option>
+                    <option value="anthropic">Anthropic Claude</option>
+                    <option value="openai">OpenAI ChatGPT</option>
+                    <option value="openai_compatible">OpenAI-Compatible (Ollama / OpenRouter / Custom)</option>
+                  </select>
+                </div>
+                <div id="ms-ai-burl-wrap" class="hidden"><label for="ms-ai-burl">Base URL (`/v1`)</label><input type="url" id="ms-ai-burl" placeholder="http://localhost:11434/v1"></div>
+                <div style="grid-column:1/-1;"><label for="ms-ai-key">API Key</label><input type="password" id="ms-ai-key" placeholder="Paste API key" autocomplete="off"></div>
+                <div>
+                  <label for="ms-ai-model">Text Model</label>
+                  <input type="text" id="ms-ai-model" list="ms-ai-models-list" placeholder="e.g. gemini-3.5-flash-lite" autocomplete="off">
+                  <datalist id="ms-ai-models-list"></datalist>
+                </div>
+                <div>
+                  <label for="ms-ai-img-model">Image Model (E-Ink Art)</label>
+                  <select id="ms-ai-img-model">
+                    <option value="svg-free-tier">Vector SVG E-Ink Art (Free Tier)</option>
+                    <option value="gemini-3.1-flash-lite-image">Nano Banana 2 Lite (Paid)</option>
+                    <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (Paid)</option>
+                    <option value="gemini-3-pro-image">Nano Banana Pro (Paid)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="mdm-inline" style="justify-content:space-between;margin-top:12px;flex-wrap:wrap;">
+                <span class="muted" id="ms-ai-status" style="font-size:12px;">Not tested yet</span>
+                <div class="mdm-btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ai-models">Refresh Models</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ai-test">Test Connection</button>
+                </div>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <!-- Tab 4: Backup & Restore -->
+        <section class="mdm-pane hidden" data-ms-pane="backup" role="tabpanel">
+          <div class="mdm-card">
+            <div class="mdm-card-head">
+              <div>
+                <h3>Create Backup</h3>
+                <p class="muted" id="ms-bk-inv" style="margin:2px 0 0;font-size:12px;">Loading inventory…</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-ms-bk-export">Download Backup</button>
+            </div>
+            <div class="mdm-form-grid" style="margin-top:10px;">
+              <div>
+                <label for="ms-bk-fmt">Format</label>
+                <select id="ms-bk-fmt">
+                  <option value="zip">Full Portable Bundle (.zip)</option>
+                  <option value="json">Config Only (.json)</option>
+                </select>
+              </div>
+              <div><label for="ms-bk-pass">Passphrase (optional, encrypts .zip)</label><input type="password" id="ms-bk-pass" placeholder="Leave blank for unencrypted" autocomplete="new-password"></div>
+            </div>
+            <label class="mdm-check-row" for="ms-bk-photos" style="margin-top:8px;"><input type="checkbox" id="ms-bk-photos" checked><span>Include uploaded photos</span></label>
+            <label class="mdm-check-row" for="ms-bk-videos"><input type="checkbox" id="ms-bk-videos" checked><span>Include ambient video wallpapers</span></label>
+            <label class="mdm-check-row" for="ms-bk-scrub"><input type="checkbox" id="ms-bk-scrub"><span>Scrub secrets &amp; API keys (for sharing safely)</span></label>
+          </div>
+
+          <div class="mdm-card">
+            <h3>Restore from Backup</h3>
+            <div class="mdm-inline" style="margin-top:8px;flex-wrap:wrap;">
+              <input type="file" id="ms-bk-file" accept=".zip,.json,application/zip,application/json" style="width:auto;margin-top:0;">
+              <input type="password" id="ms-bk-rpass" placeholder="Passphrase (if encrypted)" autocomplete="off" style="width:200px;margin-top:0;">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-ms-bk-restore">Restore Backup</button>
+            </div>
+          </div>
+
+          <div class="mdm-card">
+            <h3>Recent Local Snapshots</h3>
+            <p class="muted" style="margin:0 0 8px;font-size:12px;">Automatic safety snapshots saved before every config change.</p>
+            <div id="ms-bk-snaps" class="mdm-checklist"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
   <div id="mdm-help-pop" class="mdm-help-pop" popover="manual" role="tooltip"></div>
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=13" defer></script>
+  <script src="../mdm.js?v=14" defer></script>
 </body>
 </html>
