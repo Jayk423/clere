@@ -1,7 +1,15 @@
 (() => {
   "use strict";
 
-  const API_BASE = "./api";
+  const ROOT_BASE = (() => {
+    try {
+      const u = new URL(document.baseURI || window.location.href);
+      return (u.origin + u.pathname).replace(/\/(?:devices|mdm)\/?$/, "").replace(/\/+$/, "");
+    } catch {
+      return "";
+    }
+  })();
+  const API_BASE = `${ROOT_BASE}/api`;
   const UI_PREFS_KEY = "kindle_studio_ui_prefs_v1";
   const COLS = 12;
   const ROWS = 16;
@@ -736,7 +744,8 @@
     if (manageBtn) {
       manageBtn.addEventListener("click", () => {
         closeDevicePickerMenu();
-        window.location.href = "./mdm/";
+        if (window.ClereShell) window.ClereShell.switchView("devices");
+        else window.location.href = `${ROOT_BASE}/devices/`;
       });
     }
   }
@@ -753,9 +762,9 @@
       openKindle.classList.toggle("hidden", isTab);
       if (!isTab && dev) {
         if (dev.url_slug) {
-          openKindle.href = `./${encodeURIComponent(dev.url_slug)}/`;
+          openKindle.href = `${ROOT_BASE}/${encodeURIComponent(dev.url_slug)}/`;
         } else {
-          openKindle.href = dev.id === "default-eink" ? "./eink/" : `./api/devices/${encodeURIComponent(dev.id)}/render.png`;
+          openKindle.href = dev.id === "default-eink" ? `${ROOT_BASE}/eink/` : `${ROOT_BASE}/api/devices/${encodeURIComponent(dev.id)}/render.png`;
         }
       }
     }
@@ -764,15 +773,24 @@
       openKiosk.classList.toggle("hidden", !isTab);
       if (isTab && dev) {
         openKiosk.href = dev.url_slug
-          ? `./${encodeURIComponent(dev.url_slug)}/`
-          : `./kiosk/?device=${encodeURIComponent(dev.id)}`;
+          ? `${ROOT_BASE}/${encodeURIComponent(dev.url_slug)}/`
+          : `${ROOT_BASE}/kiosk/?device=${encodeURIComponent(dev.id)}`;
       }
     }
-    const openMdm = $("#btn-open-mdm");
     const settingsMdm = $("#btn-settings-open-devices");
-    const mdmHref = dev ? `./mdm/?device=${encodeURIComponent(dev.id)}` : "./mdm/";
-    if (openMdm) openMdm.href = mdmHref;
-    if (settingsMdm) settingsMdm.href = mdmHref;
+    const mdmHref = dev ? `${ROOT_BASE}/devices/?device=${encodeURIComponent(dev.id)}` : `${ROOT_BASE}/devices/`;
+    if (settingsMdm) {
+      settingsMdm.href = mdmHref;
+      if (!settingsMdm.dataset.spaWired) {
+        settingsMdm.dataset.spaWired = "1";
+        settingsMdm.addEventListener("click", (ev) => {
+          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+          ev.preventDefault();
+          $("#device-dialog")?.close();
+          window.ClereShell?.switchView("devices", { deviceId: activeDeviceId || undefined });
+        });
+      }
+    }
     const modeSw = $("#view-mode-switch");
     if (modeSw) modeSw.classList.toggle("hidden", isTab);
     const renderBtn = $("#btn-render");
@@ -1108,6 +1126,7 @@
     dirty = true;
     needsPngRender = true;
     $("#btn-save").textContent = "Save *";
+    $("#studio-unsaved-dot")?.classList.remove("hidden");
     setSyncPill("Saving…", "busy");
     clearTimeout(htmlRefreshTimer);
     const delay = immediate ? 40 : 220;
@@ -1131,6 +1150,7 @@
   function clearDirty() {
     dirty = false;
     $("#btn-save").textContent = "Save";
+    $("#studio-unsaved-dot")?.classList.add("hidden");
     setSyncPill("Saved", "ok");
   }
 
@@ -10709,12 +10729,134 @@
       });
     }
 
+    // Unified Studio <-> Device Management SPA Shell Router
+    let currentShellView = "studio";
+    let studioBooted = false;
+
+    function selectStudioDeepTarget(mode, pageId) {
+      if (mode === "tablet" || mode === "eink" || mode === "kindle") {
+        setActiveDevice(mode === "tablet" ? "tablet" : "eink");
+      }
+      if (pageId) {
+        const pool = activeDevice === "tablet" ? (config?.tablet_pages || []) : (config?.pages || []);
+        if (pool.some((p) => p.id === pageId)) {
+          activePageId = pageId;
+          selectedWidgetId = null;
+          saveUiPrefs({ activePageId });
+          renderPages();
+          renderCanvas();
+          renderInspector();
+        }
+      }
+    }
+
+    function applyShellView(view, opts = {}) {
+      const target = view === "devices" ? "devices" : "studio";
+      const prev = currentShellView;
+      currentShellView = target;
+      const isDevices = target === "devices";
+
+      $("#view-studio")?.classList.toggle("hidden", isDevices);
+      $("#view-devices")?.classList.toggle("hidden", !isDevices);
+      $("#topbar-studio-controls")?.classList.toggle("hidden", isDevices);
+      $("#topbar-devices-controls")?.classList.toggle("hidden", !isDevices);
+      $("#status-line")?.classList.toggle("hidden", isDevices);
+      $("#mdm-fleet-summary")?.classList.toggle("hidden", !isDevices);
+
+      document.querySelectorAll("#app-mode-switch [data-app-view]").forEach((btn) => {
+        const active = btn.getAttribute("data-app-view") === target;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+
+      if (opts.pushState !== false) {
+        const nextUrl = new URL(isDevices ? `${ROOT_BASE}/devices/` : `${ROOT_BASE}/`, window.location.href);
+        if (isDevices) {
+          if (opts.deviceId) nextUrl.searchParams.set("device", opts.deviceId);
+          if (opts.section) nextUrl.searchParams.set("section", opts.section);
+        }
+        if (nextUrl.href !== window.location.href) {
+          history.pushState({ view: target }, "", nextUrl.href);
+        }
+      }
+
+      if (isDevices) {
+        document.title = "Clere — Device Management";
+        window.ClereMDM?.activate({
+          deviceId: opts.deviceId,
+          section: opts.section,
+        });
+      } else {
+        document.title = "Clere Studio";
+        window.ClereMDM?.deactivate?.();
+        if (prev === "devices" && studioBooted) {
+          if (!dirty) {
+            loadAll().then(() => {
+              if (opts.mode || opts.pageId) selectStudioDeepTarget(opts.mode, opts.pageId);
+            }).catch(() => {});
+          } else if (opts.mode || opts.pageId) {
+            selectStudioDeepTarget(opts.mode, opts.pageId);
+          }
+        } else if (opts.mode || opts.pageId) {
+          selectStudioDeepTarget(opts.mode, opts.pageId);
+        }
+      }
+    }
+
+    window.ClereShell = {
+      rootBase: ROOT_BASE,
+      get activeView() { return currentShellView; },
+      isDevicesActive() { return currentShellView === "devices"; },
+      switchView(view, opts = {}) { applyShellView(view, opts); },
+    };
+
+    document.querySelectorAll("#app-mode-switch [data-app-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-app-view");
+        if (target && target !== currentShellView) {
+          applyShellView(target, { pushState: true });
+        }
+      });
+    });
+
+    window.addEventListener("popstate", () => {
+      const p = window.location.pathname;
+      const isDevPath = /\/(?:devices|mdm)\/?$/.test(p);
+      const sp = new URLSearchParams(window.location.search);
+      applyShellView(isDevPath ? "devices" : "studio", {
+        pushState: false,
+        deviceId: sp.get("device") || undefined,
+        section: sp.get("section") || undefined,
+        mode: sp.get("mode") || undefined,
+        pageId: sp.get("page") || undefined,
+      });
+    });
+
+    const initialIsDevices = /\/(?:devices|mdm)\/?$/.test(window.location.pathname);
+    if (initialIsDevices) {
+      const sp = new URLSearchParams(window.location.search);
+      applyShellView("devices", {
+        pushState: false,
+        deviceId: sp.get("device") || undefined,
+        section: sp.get("section") || undefined,
+      });
+    }
+
     initHelpTooltipInfra();
     loadAll()
       .then(() => {
-        // First-Run Setup Wizard: only auto-open on brand-new default installs
+        studioBooted = true;
+        // Support deep-linking directly to a specific page (?mode=tablet|eink&page=<id>)
+        const deepParams = new URLSearchParams(window.location.search);
+        const deepMode = deepParams.get("mode");
+        const deepPage = deepParams.get("page");
+        if (deepMode || deepPage) {
+          selectStudioDeepTarget(deepMode, deepPage);
+        }
+        // First-Run Setup Wizard: only auto-open on brand-new default installs (and when on Studio view)
         const obDlg = $("#onboarding-dialog");
         const isFreshDefault =
+          !window.ClereShell.isDevicesActive() &&
           config &&
           config.location &&
           config.location.location_name === "New York" &&

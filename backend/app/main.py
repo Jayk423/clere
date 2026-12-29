@@ -2125,19 +2125,33 @@ async def serve_eink_index():
     raise HTTPException(status_code=404, detail="Not Found")
 
 
-@app.get("/mdm", include_in_schema=False)
-async def redirect_mdm_slash(request: Request):
+@app.get("/devices", include_in_schema=False)
+async def redirect_devices_slash(request: Request):
     mount_pref = request.scope.get("clere_mount_prefix", "")
     qs = f"?{request.url.query}" if request.url.query else ""
-    return RedirectResponse(url=f"{mount_pref}/mdm/{qs}", status_code=307)
+    return RedirectResponse(url=f"{mount_pref}/devices/{qs}", status_code=307)
 
 
-@app.get("/mdm/", include_in_schema=False)
-async def serve_mdm_index():
+@app.get("/devices/", include_in_schema=False)
+async def serve_devices_index():
     fdir = _resolve_frontend_dir()
-    if fdir and (fdir / "mdm.html").is_file():
-        return FileResponse(fdir / "mdm.html")
+    if fdir and (fdir / "index.html").is_file():
+        html_text = (fdir / "index.html").read_text(encoding="utf-8")
+        base_tag = '<base href="../">'
+        if "<head>" in html_text:
+            html_text = html_text.replace("<head>", f"<head>\n  {base_tag}", 1)
+        else:
+            html_text = base_tag + html_text
+        return HTMLResponse(content=html_text)
     raise HTTPException(status_code=404, detail="Not Found")
+
+
+@app.get("/mdm", include_in_schema=False)
+@app.get("/mdm/", include_in_schema=False)
+async def redirect_mdm_to_devices(request: Request):
+    mount_pref = request.scope.get("clere_mount_prefix", "")
+    qs = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(url=f"{mount_pref}/devices/{qs}", status_code=307)
 
 
 @app.get("/kindle", include_in_schema=False)

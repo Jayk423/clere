@@ -361,11 +361,13 @@ class BatterySaveConfig(BaseModel):
 class TabletDisplayConfig(BaseModel):
     width: int = Field(ge=640, le=3840, default=2000)
     height: int = Field(ge=480, le=2160, default=1200)
+    orientation: Literal["landscape_cw", "portrait"] = "landscape_cw"
     theme: Literal["ambient_dark", "ambient_auto", "glass_light", "mcm_light", "mcm_dark", "mcm_auto", "antique_os", "orchard_os"] = "ambient_dark"
     refresh_seconds: int = Field(ge=15, le=3600, default=60)
     idle_return_seconds: int = Field(ge=0, le=3600, default=180)
     padding_px: int = Field(ge=0, le=64, default=28)
     gap_px: int = Field(ge=0, le=40, default=18)
+    is_eink_webview: bool = False
 
 
 TabletQuietMode = Literal["off", "dim", "screen_off", "blackout"]
@@ -455,114 +457,286 @@ MdmPolicySection = Literal[
 ]
 
 
+POLICY_SECTION_FIELDS: Dict[str, List[str]] = {
+    "location": [
+        "location_name",
+        "latitude",
+        "longitude",
+        "units",
+        "timezone",
+    ],
+    "quiet_hours": [
+        "schedule_interval_minutes",
+        "schedule_mode",
+        "quiet_hours_enabled",
+        "quiet_interval_minutes",
+        "quiet_fl_intensity",
+        "quiet_fl_override",
+        "quiet_mode",
+        "quiet_use_custom_hours",
+        "quiet_start_hour",
+        "quiet_end_hour",
+        "quiet_brightness",
+        "day_brightness",
+        "auto_brightness",
+    ],
+    "tablet_display": [
+        "tablet_orientation",
+        "tablet_theme",
+        "tablet_idle_return_seconds",
+        "tablet_padding_px",
+        "tablet_gap_px",
+        "tablet_is_eink_webview",
+    ],
+    "motion_wake": [
+        "motion_wake_enabled",
+        "motion_sensitivity",
+        "motion_wake_in_quiet_hours",
+        "motion_timeout_seconds",
+    ],
+    "guardrails": [
+        "kiosk_pin",
+        "lock_task_enabled",
+        "disallow_volume_keys",
+        "disallow_usb_file_transfer",
+        "disallow_factory_reset",
+        "disallow_mount_physical_media",
+        "orientation_lock",
+    ],
+    "scheduled_reboot": [
+        "reboot_schedule",
+        "reboot_hour",
+        "reboot_weekday",
+    ],
+    "allowed_apps": [
+        "allowed_packages",
+    ],
+    "eink_display": [
+        "eink_orientation",
+        "eink_frontlight",
+        "eink_theme",
+        "eink_contrast",
+        "eink_padding_px",
+        "eink_gap_px",
+        "eink_dither",
+        "eink_fast_page_flip",
+        "eink_clean_every_n_flips",
+        "eink_page_transition",
+    ],
+    "eink_power": [
+        "eink_standby_page_id",
+        "eink_standby_wake_on_tap",
+        "eink_fl_timeout_seconds",
+        "eink_fl_always_on_usb",
+        "eink_power_double_press",
+        "eink_power_triple_press",
+        "eink_bs_enabled",
+        "eink_bs_low_pct",
+        "eink_bs_hyst_pct",
+        "eink_bs_interval_min",
+        "eink_bs_pause_live",
+        "eink_bs_fl_override",
+        "eink_bs_low_fl",
+        "eink_bs_crit_enabled",
+        "eink_bs_crit_pct",
+        "eink_bs_crit_wake_min",
+    ],
+    "eink_touch": [
+        "eink_gest_enabled",
+        "eink_hot_corner_tl",
+        "eink_hot_corner_tr",
+        "eink_hot_corner_bl",
+        "eink_hot_corner_br",
+        "eink_long_press",
+        "eink_manual_hold_minutes",
+        "eink_widget_scroll",
+        "eink_interactive_widgets",
+        "eink_show_hc_indicators",
+        "eink_hc_icon_size",
+        "eink_hc_inset",
+        "eink_show_feedback",
+    ],
+    "pages": [
+        "page_ids",
+    ],
+}
+
+_EINK_POWER_JUMP_KEYS = ("power_double_press", "power_triple_press")
+_EINK_TOUCH_JUMP_KEYS = ("hot_corner_tl", "hot_corner_tr", "hot_corner_bl", "hot_corner_br", "long_press")
+
+
 class MdmPolicy(BaseModel):
-    """Hybrid MDM policy: can be a Full Blueprint or Focused on specific managed_sections."""
+    """Sparse tri-state MDM policy: each setting can be None (Not configured), False/Off, or True/value."""
 
     id: str
     name: str
     description: str = ""
     target: MdmPolicyTarget = "tablet"
+    priority: int = Field(default=100, ge=1, le=10000)
+    sparse_migrated: bool = False
     managed_sections: List[MdmPolicySection] = Field(default_factory=list)
     # Location & Timezone (Shared / Tablet / E-Ink)
-    location_name: str = "New York"
-    latitude: float = Field(ge=-90.0, le=90.0, default=40.7128)
-    longitude: float = Field(ge=-180.0, le=180.0, default=-74.0060)
-    units: Literal["imperial", "metric"] = "imperial"
-    timezone: str = "America/New_York"
+    location_name: Optional[str] = None
+    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    units: Optional[Literal["imperial", "metric"]] = None
+    timezone: Optional[str] = None
     # Schedule & Quiet Hours (Tablet & E-Ink)
-    schedule_interval_minutes: int = Field(ge=1, le=360, default=15)
-    schedule_mode: Literal["schedule", "rotate"] = "schedule"
-    quiet_hours_enabled: bool = True
-    quiet_interval_minutes: int = Field(ge=15, le=360, default=60)
-    quiet_fl_intensity: int = Field(ge=0, le=24, default=0)
-    quiet_fl_override: bool = True
-    quiet_mode: TabletQuietMode = "off"
-    quiet_use_custom_hours: bool = False
-    quiet_start_hour: int = Field(ge=0, le=23, default=23)
-    quiet_end_hour: int = Field(ge=0, le=23, default=6)
-    quiet_brightness: int = Field(ge=0, le=255, default=15)
-    day_brightness: int = Field(ge=1, le=255, default=180)
-    auto_brightness: bool = False
+    schedule_interval_minutes: Optional[int] = Field(default=None, ge=1, le=360)
+    schedule_mode: Optional[Literal["schedule", "rotate"]] = None
+    quiet_hours_enabled: Optional[bool] = None
+    quiet_interval_minutes: Optional[int] = Field(default=None, ge=15, le=360)
+    quiet_fl_intensity: Optional[int] = Field(default=None, ge=0, le=24)
+    quiet_fl_override: Optional[bool] = None
+    quiet_mode: Optional[TabletQuietMode] = None
+    quiet_use_custom_hours: Optional[bool] = None
+    quiet_start_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    quiet_end_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    quiet_brightness: Optional[int] = Field(default=None, ge=0, le=255)
+    day_brightness: Optional[int] = Field(default=None, ge=1, le=255)
+    auto_brightness: Optional[bool] = None
     # Tablet Display & Layout (Hardware W/H & HiDPI Scale stay per-device)
-    tablet_orientation: Literal["landscape_cw", "portrait"] = "landscape_cw"
-    tablet_theme: str = "ambient_dark"
-    tablet_idle_return_seconds: int = Field(ge=0, le=3600, default=0)
-    tablet_padding_px: int = Field(ge=0, le=64, default=14)
-    tablet_gap_px: int = Field(ge=0, le=40, default=12)
-    tablet_is_eink_webview: bool = False
+    tablet_orientation: Optional[Literal["landscape_cw", "portrait"]] = None
+    tablet_theme: Optional[str] = None
+    tablet_idle_return_seconds: Optional[int] = Field(default=None, ge=0, le=3600)
+    tablet_padding_px: Optional[int] = Field(default=None, ge=0, le=64)
+    tablet_gap_px: Optional[int] = Field(default=None, ge=0, le=40)
+    tablet_is_eink_webview: Optional[bool] = None
     # Motion Wake (Tablet)
-    motion_wake_enabled: bool = False
-    motion_sensitivity: MotionSensitivity = "medium"
-    motion_wake_in_quiet_hours: bool = False
-    motion_timeout_seconds: int = Field(ge=0, le=3600, default=120)
+    motion_wake_enabled: Optional[bool] = None
+    motion_sensitivity: Optional[MotionSensitivity] = None
+    motion_wake_in_quiet_hours: Optional[bool] = None
+    motion_timeout_seconds: Optional[int] = Field(default=None, ge=0, le=3600)
     # Guardrails & PIN (Tablet)
-    kiosk_pin: str = "0000"
-    lock_task_enabled: bool = True
-    disallow_volume_keys: bool = False
-    disallow_usb_file_transfer: bool = False
-    disallow_factory_reset: bool = False
-    disallow_mount_physical_media: bool = False
-    orientation_lock: Literal["auto", "landscape", "portrait"] = "auto"
+    kiosk_pin: Optional[str] = None
+    lock_task_enabled: Optional[bool] = None
+    disallow_volume_keys: Optional[bool] = None
+    disallow_usb_file_transfer: Optional[bool] = None
+    disallow_factory_reset: Optional[bool] = None
+    disallow_mount_physical_media: Optional[bool] = None
+    orientation_lock: Optional[Literal["auto", "landscape", "portrait"]] = None
     # Scheduled Reboot (Tablet)
-    reboot_schedule: Literal["off", "daily", "weekly"] = "off"
-    reboot_hour: int = Field(ge=0, le=23, default=4)
-    reboot_weekday: int = Field(ge=0, le=6, default=6)
+    reboot_schedule: Optional[Literal["off", "daily", "weekly"]] = None
+    reboot_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    reboot_weekday: Optional[int] = Field(default=None, ge=0, le=6)
     # E-Ink Display & Orientation (Hardware W/H, HiDPI Scale & Color E-Ink stay per-device)
-    eink_orientation: Literal["portrait", "landscape_cw", "landscape_ccw"] = "portrait"
-    eink_frontlight: int = Field(ge=0, le=24, default=0)
-    eink_theme: str = "auto"
-    eink_contrast: float = Field(ge=0.7, le=1.8, default=1.15)
-    eink_padding_px: int = Field(ge=0, le=32, default=12)
-    eink_gap_px: int = Field(ge=0, le=24, default=10)
-    eink_dither: bool = False
-    eink_fast_page_flip: bool = True
-    eink_clean_every_n_flips: int = Field(ge=0, le=50, default=6)
-    eink_page_transition: str = "sweep_lr"
+    eink_orientation: Optional[Literal["portrait", "landscape_cw", "landscape_ccw"]] = None
+    eink_frontlight: Optional[int] = Field(default=None, ge=0, le=24)
+    eink_theme: Optional[str] = None
+    eink_contrast: Optional[float] = Field(default=None, ge=0.7, le=1.8)
+    eink_padding_px: Optional[int] = Field(default=None, ge=0, le=32)
+    eink_gap_px: Optional[int] = Field(default=None, ge=0, le=24)
+    eink_dither: Optional[bool] = None
+    eink_fast_page_flip: Optional[bool] = None
+    eink_clean_every_n_flips: Optional[int] = Field(default=None, ge=0, le=50)
+    eink_page_transition: Optional[str] = None
     # E-Ink Power, Standby & Battery Save
-    eink_standby_page_id: str = ""
-    eink_standby_wake_on_tap: bool = True
-    eink_fl_timeout_seconds: int = Field(ge=0, le=3600, default=0)
-    eink_fl_always_on_usb: bool = True
-    eink_power_double_press: str = "disabled"
-    eink_power_triple_press: str = "disabled"
-    eink_bs_enabled: bool = True
-    eink_bs_low_pct: int = Field(ge=5, le=80, default=20)
-    eink_bs_hyst_pct: int = Field(ge=1, le=20, default=5)
-    eink_bs_interval_min: int = Field(ge=15, le=360, default=60)
-    eink_bs_pause_live: bool = True
-    eink_bs_fl_override: bool = False
-    eink_bs_low_fl: int = Field(ge=0, le=24, default=4)
-    eink_bs_crit_enabled: bool = True
-    eink_bs_crit_pct: int = Field(ge=3, le=50, default=10)
-    eink_bs_crit_wake_min: int = Field(ge=15, le=360, default=60)
+    eink_standby_page_id: Optional[str] = None
+    eink_standby_wake_on_tap: Optional[bool] = None
+    eink_fl_timeout_seconds: Optional[int] = Field(default=None, ge=0, le=3600)
+    eink_fl_always_on_usb: Optional[bool] = None
+    eink_power_double_press: Optional[str] = None
+    eink_power_triple_press: Optional[str] = None
+    eink_bs_enabled: Optional[bool] = None
+    eink_bs_low_pct: Optional[int] = Field(default=None, ge=5, le=80)
+    eink_bs_hyst_pct: Optional[int] = Field(default=None, ge=1, le=20)
+    eink_bs_interval_min: Optional[int] = Field(default=None, ge=15, le=360)
+    eink_bs_pause_live: Optional[bool] = None
+    eink_bs_fl_override: Optional[bool] = None
+    eink_bs_low_fl: Optional[int] = Field(default=None, ge=0, le=24)
+    eink_bs_crit_enabled: Optional[bool] = None
+    eink_bs_crit_pct: Optional[int] = Field(default=None, ge=3, le=50)
+    eink_bs_crit_wake_min: Optional[int] = Field(default=None, ge=15, le=360)
     # E-Ink Touch & Hot-Corners
-    eink_gest_enabled: bool = True
-    eink_hot_corner_tl: str = "disabled"
-    eink_hot_corner_tr: str = "open_settings"
-    eink_hot_corner_bl: str = "prev_page"
-    eink_hot_corner_br: str = "next_page"
-    eink_long_press: str = "exit_dashboard"
-    eink_manual_hold_minutes: int = Field(ge=-1, le=1440, default=60)
-    eink_widget_scroll: bool = True
-    eink_interactive_widgets: bool = True
-    eink_show_hc_indicators: bool = True
-    eink_hc_icon_size: int = Field(ge=10, le=32, default=16)
-    eink_hc_inset: int = Field(ge=4, le=60, default=22)
-    eink_show_feedback: bool = True
+    eink_gest_enabled: Optional[bool] = None
+    eink_hot_corner_tl: Optional[str] = None
+    eink_hot_corner_tr: Optional[str] = None
+    eink_hot_corner_bl: Optional[str] = None
+    eink_hot_corner_br: Optional[str] = None
+    eink_long_press: Optional[str] = None
+    eink_manual_hold_minutes: Optional[int] = Field(default=None, ge=-1, le=1440)
+    eink_widget_scroll: Optional[bool] = None
+    eink_interactive_widgets: Optional[bool] = None
+    eink_show_hc_indicators: Optional[bool] = None
+    eink_hc_icon_size: Optional[int] = Field(default=None, ge=10, le=32)
+    eink_hc_inset: Optional[int] = Field(default=None, ge=4, le=60)
+    eink_show_feedback: Optional[bool] = None
     eink_jump_page_targets: Dict[str, str] = Field(default_factory=dict)
-    # Allowed Apps (Tablet) & Pages (Tablet or E-Ink)
+    # Allowed Apps (Tablet) & Pages (Tablet or E-Ink) — additive union across policies
     allowed_packages: List[str] = Field(default_factory=list)
     page_ids: List[str] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_legacy_sections(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        # Treat empty strings on optional scalar fields as None (Not configured)
+        for fields in POLICY_SECTION_FIELDS.values():
+            for fname in fields:
+                if fname in ("allowed_packages", "page_ids"):
+                    continue
+                if fname in out and out[fname] == "":
+                    out[fname] = None
+        if not out.get("sparse_migrated") and "managed_sections" in out:
+            raw_secs = out.get("managed_sections") or []
+            if isinstance(raw_secs, list) and (len(raw_secs) > 0 or len(out) > 15):
+                managed = set(raw_secs)
+                for sec, fields in POLICY_SECTION_FIELDS.items():
+                    if sec in managed:
+                        continue
+                    for fname in fields:
+                        if fname in ("allowed_packages", "page_ids"):
+                            out[fname] = []
+                        else:
+                            out[fname] = None
+                if isinstance(out.get("eink_jump_page_targets"), dict):
+                    jt = dict(out["eink_jump_page_targets"])
+                    if "eink_power" not in managed:
+                        for k in _EINK_POWER_JUMP_KEYS:
+                            jt.pop(k, None)
+                    if "eink_touch" not in managed:
+                        for k in _EINK_TOUCH_JUMP_KEYS:
+                            jt.pop(k, None)
+                    out["eink_jump_page_targets"] = jt
+        out["sparse_migrated"] = True
+        return out
+
     @field_validator("kiosk_pin", mode="before")
     @classmethod
-    def _validate_policy_pin(cls, v: Any) -> str:
-        s = re.sub(r"\D+", "", str(v or "").strip())
+    def _validate_policy_pin(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        s = re.sub(r"\D+", "", str(v).strip())
         if not s:
-            return "0000"
+            return None
         if len(s) < 4 or len(s) > 8:
             raise ValueError("Kiosk PIN must be 4 to 8 digits.")
         return s
+
+    @model_validator(mode="after")
+    def _derive_managed_sections(self) -> "MdmPolicy":
+        derived: List[MdmPolicySection] = []
+        for sec, fields in POLICY_SECTION_FIELDS.items():
+            has_val = False
+            for fname in fields:
+                val = getattr(self, fname, None)
+                if fname in ("allowed_packages", "page_ids"):
+                    if val:
+                        has_val = True
+                        break
+                elif val is not None:
+                    has_val = True
+                    break
+            if not has_val and sec == "eink_power":
+                has_val = any(k in (self.eink_jump_page_targets or {}) for k in _EINK_POWER_JUMP_KEYS)
+            elif not has_val and sec == "eink_touch":
+                has_val = any(k in (self.eink_jump_page_targets or {}) for k in _EINK_TOUCH_JUMP_KEYS)
+            if has_val:
+                derived.append(sec)  # type: ignore[arg-type]
+        self.managed_sections = derived
+        return self
 
 
 class MdmLibraryApp(BaseModel):
@@ -583,6 +757,7 @@ class DashboardConfig(BaseModel):
     version: int = 1
     display: DisplayConfig = Field(default_factory=DisplayConfig)
     tablet_display: TabletDisplayConfig = Field(default_factory=TabletDisplayConfig)
+    tablet_defaults: AndroidKioskConfig = Field(default_factory=AndroidKioskConfig)
     devices: List[DeviceProfile] = Field(default_factory=list)
     mdm_policies: List[MdmPolicy] = Field(default_factory=list)
     mdm_app_library: List[MdmLibraryApp] = Field(default_factory=list)

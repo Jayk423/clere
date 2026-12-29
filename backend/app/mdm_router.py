@@ -31,7 +31,10 @@ from .tablet_hub import (
     render_qr_svg,
     resolve_apk_path,
     resolve_effective_android_kiosk,
+    resolve_effective_eink_settings,
+    resolve_effective_location_and_schedule,
     resolve_effective_page_ids,
+    resolve_effective_policy_detail,
     slugify_device_id,
     tablet_hub,
     verify_agent_token,
@@ -53,6 +56,10 @@ class FleetActionRequest(BaseModel):
 
 class PolicyAssignRequest(BaseModel):
     device_ids: List[str] = Field(default_factory=list)
+
+
+class PolicyReorderRequest(BaseModel):
+    policy_ids: List[str] = Field(default_factory=list)
 
 
 class DevicePagesRequest(BaseModel):
@@ -353,17 +360,302 @@ def create_mdm_router(
                 synced[dev.id] = False
         return synced
 
+    @router.get("/api/tablet/policy-defaults")
+    async def get_policy_defaults():
+        config = store.load()
+        loc = config.location
+        sched = config.schedule
+        qh = sched.quiet_hours
+        td = config.tablet_display
+        ak = config.tablet_defaults
+        disp = config.display
+        bs = config.battery_save
+        gest = config.gestures
+        return {
+            "global": {
+                "location_name": loc.location_name,
+                "latitude": loc.latitude,
+                "longitude": loc.longitude,
+                "units": loc.units,
+                "timezone": sched.timezone,
+                "quiet_start_hour": qh.start_hour,
+                "quiet_end_hour": qh.end_hour,
+            },
+            "tablet": {
+                "quiet_mode": ak.quiet_mode,
+                "quiet_use_custom_hours": ak.quiet_use_custom_hours,
+                "quiet_start_hour": ak.quiet_start_hour,
+                "quiet_end_hour": ak.quiet_end_hour,
+                "quiet_brightness": ak.quiet_brightness,
+                "day_brightness": ak.day_brightness,
+                "auto_brightness": ak.auto_brightness,
+                "tablet_orientation": td.orientation,
+                "tablet_theme": td.theme,
+                "tablet_idle_return_seconds": td.idle_return_seconds,
+                "tablet_padding_px": td.padding_px,
+                "tablet_gap_px": td.gap_px,
+                "tablet_is_eink_webview": td.is_eink_webview,
+                "motion_wake_enabled": ak.motion_wake_enabled,
+                "motion_sensitivity": ak.motion_sensitivity,
+                "motion_wake_in_quiet_hours": ak.motion_wake_in_quiet_hours,
+                "motion_timeout_seconds": ak.motion_timeout_seconds,
+                "kiosk_pin": ak.kiosk_pin,
+                "lock_task_enabled": ak.lock_task_enabled,
+                "disallow_volume_keys": ak.disallow_volume_keys,
+                "disallow_usb_file_transfer": ak.disallow_usb_file_transfer,
+                "disallow_factory_reset": ak.disallow_factory_reset,
+                "disallow_mount_physical_media": ak.disallow_mount_physical_media,
+                "orientation_lock": ak.orientation_lock,
+                "reboot_schedule": ak.reboot_schedule,
+                "reboot_hour": ak.reboot_hour,
+                "reboot_weekday": ak.reboot_weekday,
+            },
+            "eink": {
+                "schedule_interval_minutes": sched.interval_minutes,
+                "schedule_mode": sched.mode,
+                "quiet_hours_enabled": qh.enabled,
+                "quiet_start_hour": qh.start_hour,
+                "quiet_end_hour": qh.end_hour,
+                "quiet_interval_minutes": qh.interval_minutes,
+                "quiet_fl_intensity": qh.quiet_fl_intensity,
+                "quiet_fl_override": qh.frontlight_override,
+                "eink_orientation": disp.orientation,
+                "eink_frontlight": disp.kindle_fl_intensity,
+                "eink_theme": disp.theme,
+                "eink_contrast": disp.contrast,
+                "eink_padding_px": disp.padding_px,
+                "eink_gap_px": disp.gap_px,
+                "eink_dither": disp.dither,
+                "eink_fast_page_flip": disp.fast_page_flip,
+                "eink_clean_every_n_flips": disp.clean_every_n_flips,
+                "eink_page_transition": disp.page_transition,
+                "eink_standby_page_id": disp.standby_page_id,
+                "eink_standby_wake_on_tap": disp.standby_wake_on_tap,
+                "eink_fl_timeout_seconds": disp.fl_timeout_seconds,
+                "eink_fl_always_on_usb": disp.fl_always_on_usb,
+                "eink_power_double_press": gest.power_double_press,
+                "eink_power_triple_press": gest.power_triple_press,
+                "eink_bs_enabled": bs.enabled,
+                "eink_bs_low_pct": bs.low_threshold_percent,
+                "eink_bs_hyst_pct": bs.hysteresis_percent,
+                "eink_bs_interval_min": bs.interval_minutes,
+                "eink_bs_pause_live": bs.pause_live_updates,
+                "eink_bs_fl_override": bs.frontlight_override,
+                "eink_bs_low_fl": bs.low_fl_intensity,
+                "eink_bs_crit_enabled": bs.critical_enabled,
+                "eink_bs_crit_pct": bs.critical_threshold_percent,
+                "eink_bs_crit_wake_min": bs.critical_wake_minutes,
+                "eink_gest_enabled": gest.enabled,
+                "eink_hot_corner_tl": gest.hot_corner_tl,
+                "eink_hot_corner_tr": gest.hot_corner_tr,
+                "eink_hot_corner_bl": gest.hot_corner_bl,
+                "eink_hot_corner_br": gest.hot_corner_br,
+                "eink_long_press": gest.long_press,
+                "eink_manual_hold_minutes": gest.manual_hold_minutes,
+                "eink_widget_scroll": gest.widget_scroll_enabled,
+                "eink_interactive_widgets": gest.interactive_widgets,
+                "eink_show_hc_indicators": gest.show_hot_corner_indicators,
+                "eink_hc_icon_size": gest.hot_corner_icon_size_px,
+                "eink_hc_inset": gest.hot_corner_inset_px,
+                "eink_show_feedback": gest.show_gesture_feedback,
+            },
+        }
+
+    @router.put("/api/tablet/policy-defaults")
+    async def update_policy_defaults(body: Dict[str, Any]):
+        config = store.load()
+        g = body.get("global")
+        if isinstance(g, dict):
+            if "location_name" in g:
+                config.location.location_name = str(g["location_name"] or "New York").strip()
+            if "latitude" in g:
+                config.location.latitude = float(g["latitude"])
+            if "longitude" in g:
+                config.location.longitude = float(g["longitude"])
+            if g.get("units") in ("imperial", "metric"):
+                config.location.units = g["units"]
+            if "timezone" in g and str(g["timezone"]).strip():
+                config.schedule.timezone = str(g["timezone"]).strip()
+            if "quiet_start_hour" in g and g["quiet_start_hour"] is not None:
+                config.schedule.quiet_hours.start_hour = int(g["quiet_start_hour"])
+            if "quiet_end_hour" in g and g["quiet_end_hour"] is not None:
+                config.schedule.quiet_hours.end_hour = int(g["quiet_end_hour"])
+
+        t = body.get("tablet")
+        if isinstance(t, dict):
+            ak_updates = {}
+            for k in (
+                "quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour",
+                "quiet_brightness", "day_brightness", "auto_brightness",
+                "motion_wake_enabled", "motion_sensitivity", "motion_wake_in_quiet_hours",
+                "motion_timeout_seconds", "kiosk_pin", "lock_task_enabled",
+                "disallow_volume_keys", "disallow_usb_file_transfer", "disallow_factory_reset",
+                "disallow_mount_physical_media", "orientation_lock",
+                "reboot_schedule", "reboot_hour", "reboot_weekday",
+            ):
+                if k in t and t[k] is not None:
+                    ak_updates[k] = t[k]
+            if ak_updates:
+                merged_ak = {**config.tablet_defaults.model_dump(), **ak_updates}
+                config.tablet_defaults = AndroidKioskConfig.model_validate(merged_ak)
+            td_map = {
+                "tablet_orientation": "orientation",
+                "tablet_theme": "theme",
+                "tablet_idle_return_seconds": "idle_return_seconds",
+                "tablet_padding_px": "padding_px",
+                "tablet_gap_px": "gap_px",
+                "tablet_is_eink_webview": "is_eink_webview",
+            }
+            td_updates = {dst: t[src] for src, dst in td_map.items() if src in t and t[src] is not None}
+            if td_updates:
+                merged_td = {**config.tablet_display.model_dump(), **td_updates}
+                config.tablet_display = type(config.tablet_display).model_validate(merged_td)
+
+        e = body.get("eink")
+        if isinstance(e, dict):
+            if "schedule_interval_minutes" in e:
+                config.schedule.interval_minutes = int(e["schedule_interval_minutes"])
+            if e.get("schedule_mode") in ("schedule", "rotate"):
+                config.schedule.mode = e["schedule_mode"]
+            if "quiet_hours_enabled" in e:
+                config.schedule.quiet_hours.enabled = bool(e["quiet_hours_enabled"])
+            if "quiet_start_hour" in e:
+                config.schedule.quiet_hours.start_hour = int(e["quiet_start_hour"])
+            if "quiet_end_hour" in e:
+                config.schedule.quiet_hours.end_hour = int(e["quiet_end_hour"])
+            if "quiet_interval_minutes" in e:
+                config.schedule.quiet_hours.interval_minutes = int(e["quiet_interval_minutes"])
+            if "quiet_fl_intensity" in e:
+                config.schedule.quiet_hours.quiet_fl_intensity = int(e["quiet_fl_intensity"])
+            if "quiet_fl_override" in e:
+                config.schedule.quiet_hours.frontlight_override = bool(e["quiet_fl_override"])
+            disp_map = {
+                "eink_orientation": "orientation",
+                "eink_frontlight": "kindle_fl_intensity",
+                "eink_theme": "theme",
+                "eink_contrast": "contrast",
+                "eink_padding_px": "padding_px",
+                "eink_gap_px": "gap_px",
+                "eink_dither": "dither",
+                "eink_fast_page_flip": "fast_page_flip",
+                "eink_clean_every_n_flips": "clean_every_n_flips",
+                "eink_page_transition": "page_transition",
+                "eink_standby_page_id": "standby_page_id",
+                "eink_standby_wake_on_tap": "standby_wake_on_tap",
+                "eink_fl_timeout_seconds": "fl_timeout_seconds",
+                "eink_fl_always_on_usb": "fl_always_on_usb",
+            }
+            d_upd = {dst: e[src] for src, dst in disp_map.items() if src in e and e[src] is not None}
+            if d_upd:
+                config.display = type(config.display).model_validate({**config.display.model_dump(), **d_upd})
+            bs_map = {
+                "eink_bs_enabled": "enabled",
+                "eink_bs_low_pct": "low_threshold_percent",
+                "eink_bs_hyst_pct": "hysteresis_percent",
+                "eink_bs_interval_min": "interval_minutes",
+                "eink_bs_pause_live": "pause_live_updates",
+                "eink_bs_fl_override": "frontlight_override",
+                "eink_bs_low_fl": "low_fl_intensity",
+                "eink_bs_crit_enabled": "critical_enabled",
+                "eink_bs_crit_pct": "critical_threshold_percent",
+                "eink_bs_crit_wake_min": "critical_wake_minutes",
+            }
+            b_upd = {dst: e[src] for src, dst in bs_map.items() if src in e and e[src] is not None}
+            if b_upd:
+                config.battery_save = type(config.battery_save).model_validate({**config.battery_save.model_dump(), **b_upd})
+            gest_map = {
+                "eink_power_double_press": "power_double_press",
+                "eink_power_triple_press": "power_triple_press",
+                "eink_gest_enabled": "enabled",
+                "eink_hot_corner_tl": "hot_corner_tl",
+                "eink_hot_corner_tr": "hot_corner_tr",
+                "eink_hot_corner_bl": "hot_corner_bl",
+                "eink_hot_corner_br": "hot_corner_br",
+                "eink_long_press": "long_press",
+                "eink_manual_hold_minutes": "manual_hold_minutes",
+                "eink_widget_scroll": "widget_scroll_enabled",
+                "eink_interactive_widgets": "interactive_widgets",
+                "eink_show_hc_indicators": "show_hot_corner_indicators",
+                "eink_hc_icon_size": "hot_corner_icon_size_px",
+                "eink_hc_inset": "hot_corner_inset_px",
+                "eink_show_feedback": "show_gesture_feedback",
+            }
+            g_upd = {dst: e[src] for src, dst in gest_map.items() if src in e and e[src] is not None}
+            if g_upd:
+                config.gestures = type(config.gestures).model_validate({**config.gestures.model_dump(), **g_upd})
+
+        store.save(config)
+        tablet_ids = {d.id for d in config.devices if d.kind == "tablet"}
+        synced = await _fanout_policy_sync(config, tablet_ids)
+        for dev_id in tablet_ids:
+            if tablet_hub.is_connected(dev_id):
+                try:
+                    await tablet_hub.run_action(dev_id, "browser.reload", {}, timeout=5.0)
+                except Exception:
+                    pass
+        return {"ok": True, "synced": synced}
+
     @router.get("/api/tablet/policies")
     async def list_mdm_policies():
         config = store.load()
-        assignments: Dict[str, List[str]] = {p.id: [] for p in config.mdm_policies}
+        ordered = sorted(config.mdm_policies, key=lambda p: int(p.priority or 100))
+        assignments: Dict[str, List[str]] = {p.id: [] for p in ordered}
         for dev in config.devices:
             for pid in dev.android_kiosk.policy_ids or []:
                 if pid in assignments:
                     assignments[pid].append(dev.id)
         return {
-            "policies": [p.model_dump(mode="json") for p in config.mdm_policies],
+            "policies": [p.model_dump(mode="json") for p in ordered],
             "assignments": assignments,
+        }
+
+    @router.post("/api/tablet/policies/reorder")
+    async def reorder_mdm_policies(body: PolicyReorderRequest):
+        config = store.load()
+        by_id = {p.id: p for p in config.mdm_policies}
+        new_order: List[MdmPolicy] = []
+        seen: set[str] = set()
+        for pid in body.policy_ids or []:
+            if pid in by_id and pid not in seen:
+                new_order.append(by_id[pid])
+                seen.add(pid)
+        for pol in config.mdm_policies:
+            if pol.id not in seen:
+                new_order.append(pol)
+                seen.add(pol.id)
+        for idx, pol in enumerate(new_order, start=1):
+            pol.priority = idx
+        config.mdm_policies = new_order
+
+        # Sync primary E-Ink effective settings if it has >= 2 assigned policies
+        primary_eink = next((d for d in config.devices if d.kind == "eink"), None)
+        if primary_eink and len(primary_eink.android_kiosk.policy_ids or []) >= 2:
+            eff_loc, eff_sched, _ = resolve_effective_location_and_schedule(primary_eink, config)
+            eff_disp, eff_gest, eff_bs, eink_src = resolve_effective_eink_settings(primary_eink, config)
+            config.location = eff_loc
+            config.schedule = eff_sched
+            if "eink_display" in eink_src or "eink_power" in eink_src:
+                config.display = eff_disp
+            if "eink_power" in eink_src or "eink_touch" in eink_src:
+                config.gestures = eff_gest
+            if "eink_power" in eink_src:
+                config.battery_save = eff_bs
+
+        store.save(config)
+        tablet_affected = {
+            d.id for d in config.devices
+            if d.kind == "tablet" and len(d.android_kiosk.policy_ids or []) >= 2
+        }
+        synced = await _fanout_policy_sync(config, tablet_affected)
+        for dev_id in tablet_affected:
+            if tablet_hub.is_connected(dev_id):
+                try:
+                    await tablet_hub.run_action(dev_id, "browser.reload", {}, timeout=5.0)
+                except Exception:
+                    pass
+        return {
+            "policies": [p.model_dump(mode="json") for p in config.mdm_policies],
+            "synced": synced,
         }
 
     @router.post("/api/tablet/policies")
@@ -371,7 +663,8 @@ def create_mdm_router(
         config = store.load()
         existing = {p.id for p in config.mdm_policies}
         clean_id = slugify_device_id(policy.id or policy.name or "policy", existing)
-        pol = policy.model_copy(update={"id": clean_id})
+        next_prio = max((int(p.priority or 0) for p in config.mdm_policies), default=0) + 1
+        pol = policy.model_copy(update={"id": clean_id, "priority": next_prio, "sparse_migrated": True})
         config.mdm_policies.append(pol)
         store.save(config)
         return {"policy": pol.model_dump(mode="json")}
@@ -382,7 +675,8 @@ def create_mdm_router(
         idx = next((i for i, p in enumerate(config.mdm_policies) if p.id == policy_id), None)
         if idx is None:
             raise HTTPException(status_code=404, detail=f"Policy '{policy_id}' not found.")
-        updated = policy.model_copy(update={"id": policy_id})
+        cur_prio = int(config.mdm_policies[idx].priority or (idx + 1))
+        updated = policy.model_copy(update={"id": policy_id, "priority": cur_prio, "sparse_migrated": True})
         config.mdm_policies[idx] = updated
         affected = {d.id for d in config.devices if policy_id in (d.android_kiosk.policy_ids or [])}
         # Sync primary E-Ink device's effective policies to global config for the E-Ink scheduler
@@ -810,6 +1104,14 @@ def create_mdm_router(
         return {"action": act, "results": results}
 
 
+    @router.get("/api/tablet/{device_id}/effective-policy")
+    async def device_effective_policy(device_id: str):
+        config = store.load()
+        dev = next((d for d in config.devices if d.id == device_id), None)
+        if dev is None:
+            raise HTTPException(status_code=404, detail=f"Device '{device_id}' not found.")
+        return resolve_effective_policy_detail(dev, config)
+
     @router.get("/api/tablet/{device_id}/status")
     async def tablet_status(device_id: str):
         config = store.load()
@@ -817,12 +1119,14 @@ def create_mdm_router(
         st = tablet_hub.get_status(dev.id)
         eff_ak, sec_sources = resolve_effective_android_kiosk(dev, config)
         eff_pages, page_sources = resolve_effective_page_ids(dev, config)
+        eff_detail = resolve_effective_policy_detail(dev, config)
         st["enabled"] = bool(dev.android_kiosk.enabled)
         st["has_token"] = bool(dev.android_kiosk.agent_token.strip())
         st["policy_ids"] = list(dev.android_kiosk.policy_ids or [])
         st["section_sources"] = sec_sources
         st["effective_page_ids"] = eff_pages
         st["page_sources"] = page_sources
+        st["conflicts_count"] = len(eff_detail.get("conflicts") or [])
         st["effective_policy"] = {
             "quiet_mode": eff_ak.quiet_mode,
             "motion_wake_enabled": eff_ak.motion_wake_enabled,

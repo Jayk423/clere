@@ -1,6 +1,16 @@
 (() => {
   const $ = (sel) => document.querySelector(sel);
-  const APP_BASE = new URL(window.location.pathname.endsWith("/") ? ".." : ".", window.location.href).href.replace(/\/+$/, "");
+  const APP_BASE = (() => {
+    if (window.ClereShell?.rootBase) return window.ClereShell.rootBase;
+    try {
+      const u = new URL(document.baseURI || window.location.href);
+      return (u.origin + u.pathname).replace(/\/(?:devices|mdm)\/?$/, "").replace(/\/+$/, "");
+    } catch {
+      return "";
+    }
+  })();
+  let mdmActive = false;
+  let mdmWired = false;
   const BOLT_SVG = `<svg class="ico ico-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
 
   const SECTION_LABELS = {
@@ -19,11 +29,13 @@
   const ALL_SECTIONS = Object.keys(SECTION_LABELS);
 
   const TARGET_SECTIONS = {
-    all: ["location"],
-    tablet: ["location", "quiet_hours", "tablet_display", "motion_wake", "guardrails", "scheduled_reboot", "allowed_apps", "pages"],
-    eink: ["location", "quiet_hours", "eink_display", "eink_power", "eink_touch", "pages"],
+    all: ["location", "quiet_hours"],
+    tablet: ["quiet_hours", "tablet_display", "motion_wake", "guardrails", "scheduled_reboot", "allowed_apps", "pages"],
+    eink: ["quiet_hours", "eink_display", "eink_power", "eink_touch", "pages"],
   };
-  const TARGET_LABELS = { all: "Shared", tablet: "Tablet", eink: "E-Ink" };
+  const TARGET_LABELS = { all: "Global", tablet: "Tablet", eink: "E-Ink" };
+  const DEFAULTS_ICON_SVG = `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`;
+  let policyDefaultsMode = false;
   const TARGET_ICONS = {
     all: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
     tablet: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="18" y1="12" x2="18.01" y2="12"/></svg>`,
@@ -208,11 +220,18 @@
       });
     }
 
-    // 2. Indented Policies (with Shared / Tablet / E-Ink SVG indicator)
+    // 2. Indented Policies (Pinned Defaults + Divider + Global / Tablet / E-Ink Policies)
     const polWrap = $("#rail-children-policies");
     if (polWrap) {
-      polWrap.innerHTML = (policiesData.policies || []).map((p) => {
-        const active = activeNav === "policies" && editingPolicyId === p.id;
+      const defActive = activeNav === "policies" && policyDefaultsMode;
+      const defBtnHtml = `
+        <button type="button" class="mdm-rail-child ${defActive ? "active" : ""}" ${defActive ? 'aria-current="page"' : ""} data-rail-defaults="1" title="Fleet Policy Defaults">
+          <span class="mdm-inline" style="color:var(--muted);flex-shrink:0;">${DEFAULTS_ICON_SVG}</span>
+          <span class="mdm-rail-child-label">Defaults</span>
+        </button>
+        <div class="mdm-rail-divider" aria-hidden="true"></div>`;
+      const polItemsHtml = (policiesData.policies || []).map((p) => {
+        const active = activeNav === "policies" && !policyDefaultsMode && editingPolicyId === p.id;
         const tgt = p.target || "tablet";
         const tgtLabel = TARGET_LABELS[tgt] || "Tablet";
         const icon = TARGET_ICONS[tgt] || TARGET_ICONS.tablet;
@@ -222,6 +241,12 @@
             <span class="mdm-rail-child-label">${escapeHtml(p.name)}</span>
           </button>`;
       }).join("");
+      polWrap.innerHTML = defBtnHtml + polItemsHtml;
+      polWrap.querySelector("[data-rail-defaults]")?.addEventListener("click", () => {
+        activeNav = "policies";
+        showSectionShell("policies");
+        openPolicyDefaultsView();
+      });
       polWrap.querySelectorAll("[data-rail-pol]").forEach((b) => {
         b.addEventListener("click", () => {
           activeNav = "policies";
@@ -231,15 +256,18 @@
       });
     }
 
-    // 3. Indented Pages (Tablet + E-Ink)
+    // 3. Indented Pages (Tablet + E-Ink, with matching SVG icons)
     const pgWrap = $("#rail-children-pages");
     if (pgWrap) {
       pgWrap.innerHTML = allOverviewPages().map((pg) => {
         const active = activeNav === "pages" && selectedPageId === pg.id;
+        const isEink = pg.kind === "eink";
+        const icon = isEink ? TARGET_ICONS.eink : TARGET_ICONS.tablet;
+        const label = isEink ? "E-Ink Page" : "Tablet Page";
         return `
-          <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-page="${escapeHtml(pg.id)}">
+          <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-page="${escapeHtml(pg.id)}" title="${escapeHtml(label)}">
+            <span class="mdm-inline" style="color:var(--muted);flex-shrink:0;">${icon}</span>
             <span class="mdm-rail-child-label">${escapeHtml(pg.name)}</span>
-            ${pg.kind === "eink" ? `<span class="mdm-kind-tag">E-Ink</span>` : ""}
           </button>`;
       }).join("");
       pgWrap.querySelectorAll("[data-rail-page]").forEach((b) => {
@@ -349,10 +377,12 @@
   // ==================== DEVICES ====================
   function showFleetList() {
     selectedDeviceId = "";
-    const u = new URL(window.location.href);
-    u.searchParams.delete("device");
-    history.replaceState(null, "", u.toString());
-    document.title = "Devices · Clere Devices";
+    if (mdmActive) {
+      const u = new URL(window.location.href);
+      u.searchParams.delete("device");
+      history.replaceState(null, "", u.toString());
+      document.title = "Devices · Clere — Device Management";
+    }
     $("#devices-fleet-view").classList.remove("hidden");
     $("#device-detail-view").classList.add("hidden");
     $("#eink-detail-view").classList.add("hidden");
@@ -364,9 +394,11 @@
     selectedDeviceId = devId;
     const dev = currentAnyDevice();
     if (!dev) { showFleetList(); return; }
-    const u = new URL(window.location.href);
-    u.searchParams.set("device", devId);
-    history.replaceState(null, "", u.toString());
+    if (mdmActive) {
+      const u = new URL(window.location.href);
+      u.searchParams.set("device", devId);
+      history.replaceState(null, "", u.toString());
+    }
     $("#devices-fleet-view").classList.add("hidden");
     if (dev.kind === "tablet") {
       $("#eink-detail-view").classList.add("hidden");
@@ -519,7 +551,7 @@
 
     const online = Boolean(st.reachable);
     const caps = new Set(Array.isArray(st.capabilities) ? st.capabilities : []);
-    document.title = `${dev.name} · Clere Devices`;
+    if (mdmActive) document.title = `${dev.name} · Clere — Device Management`;
     $("#mdm-dev-name").textContent = dev.name;
     $("#mdm-dev-dot").classList.toggle("online", online);
     $("#mdm-dev-status-text").textContent = !dev.android_kiosk?.enabled
@@ -723,77 +755,766 @@
 
   // ==================== POLICIES ====================
   async function loadPoliciesView() {
-    document.title = "Policies · Clere Devices";
+    policyDefaultsMode = false;
+    editingPolicyId = null;
+    if (mdmActive) document.title = "Policies · Clere — Device Management";
     $("#policies-list-view").classList.remove("hidden");
+    $("#policies-defaults-view")?.classList.add("hidden");
     $("#policy-editor-view").classList.add("hidden");
     try { policiesData = await apiFetch("/tablet/policies"); } catch {}
     renderPoliciesList();
+    renderHierarchicalSidebar();
+  }
+
+  function initBiStateControls() {
+    document.querySelectorAll(".mdm-tri[data-bi-id]").forEach((grp) => {
+      if (grp.children.length > 0) return;
+      const biId = grp.getAttribute("data-bi-id");
+      grp.innerHTML = [
+        ["off", "Off"],
+        ["on", "On"],
+      ].map(([val, label], i) => `
+        <button type="button" class="mdm-tri-btn" role="radio" data-tri-val="${val}" aria-checked="${val === "off" ? "true" : "false"}" tabindex="${i === 0 ? "0" : "-1"}">${label}</button>
+      `).join("");
+      const btns = Array.from(grp.querySelectorAll(".mdm-tri-btn"));
+      btns.forEach((btn, idx) => {
+        btn.addEventListener("click", () => {
+          setBi(biId, btn.getAttribute("data-tri-val") === "on");
+          $("#def-dirty-pill")?.classList.remove("hidden");
+        });
+        btn.addEventListener("keydown", (ev) => {
+          if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+            ev.preventDefault();
+            const next = (idx + 1) % btns.length;
+            btns[next].click();
+            btns[next].focus();
+          }
+        });
+      });
+    });
+  }
+
+  function setBi(biId, val) {
+    const grp = document.querySelector(`.mdm-tri[data-bi-id="${biId}"]`);
+    if (!grp) return;
+    const state = val ? "on" : "off";
+    grp.setAttribute("data-bi-state", state);
+    grp.querySelectorAll(".mdm-tri-btn").forEach((b) => {
+      const active = b.getAttribute("data-tri-val") === state;
+      b.setAttribute("aria-checked", String(active));
+      b.setAttribute("tabindex", active ? "0" : "-1");
+    });
+  }
+
+  function getBi(biId) {
+    const grp = document.querySelector(`.mdm-tri[data-bi-id="${biId}"]`);
+    return grp?.getAttribute("data-bi-state") === "on";
+  }
+
+  function activateDefCat(catName, focus = false) {
+    const visibleTabs = Array.from(document.querySelectorAll("#def-ws-nav [data-def-cat]")).filter((t) => !t.classList.contains("hidden"));
+    const match = visibleTabs.find((t) => t.getAttribute("data-def-cat") === catName) || visibleTabs[0];
+    if (!match) return;
+    const chosen = match.getAttribute("data-def-cat");
+    document.querySelectorAll("#def-ws-nav [data-def-cat]").forEach((b) => {
+      const on = b.getAttribute("data-def-cat") === chosen;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      b.setAttribute("tabindex", on ? "0" : "-1");
+    });
+    document.querySelectorAll("[data-def-panel]").forEach((p) => {
+      p.classList.toggle("hidden", p.getAttribute("data-def-panel") !== chosen);
+    });
+    if (focus) { match.focus(); match.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+  }
+
+  function selectDefPlatform(plat) {
+    document.querySelectorAll("[data-def-platform]").forEach((b) => {
+      const on = b.getAttribute("data-def-platform") === plat;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    document.querySelectorAll("#def-ws-nav [data-def-plat]").forEach((b) => {
+      b.classList.toggle("hidden", b.getAttribute("data-def-plat") !== plat);
+    });
+    const firstTab = document.querySelector(`#def-ws-nav [data-def-plat="${plat}"]`);
+    if (firstTab) activateDefCat(firstTab.getAttribute("data-def-cat"));
+  }
+
+  async function openPolicyDefaultsView() {
+    initBiStateControls();
+    policyDefaultsMode = true;
+    editingPolicyId = null;
+    if (mdmActive) document.title = "Policy Defaults · Clere — Device Management";
+    $("#policies-list-view").classList.add("hidden");
+    $("#policy-editor-view").classList.add("hidden");
+    $("#policies-defaults-view")?.classList.remove("hidden");
+    $("#def-dirty-pill")?.classList.add("hidden");
+    renderHierarchicalSidebar();
+    try {
+      const data = await apiFetch("/tablet/policy-defaults");
+      const g = data.global || {};
+      const t = data.tablet || {};
+      const e = data.eink || {};
+      // Global
+      $("#def-loc-name").value = g.location_name ?? "New York";
+      $("#def-loc-units").value = g.units || "imperial";
+      $("#def-loc-tz").value = g.timezone || "America/New_York";
+      $("#def-loc-lat").value = String(g.latitude ?? 40.7128);
+      $("#def-loc-lon").value = String(g.longitude ?? -74.006);
+      $("#def-global-qstart").value = String(g.quiet_start_hour ?? 23);
+      $("#def-global-qend").value = String(g.quiet_end_hour ?? 6);
+      // Tablet
+      $("#def-qmode").value = t.quiet_mode || "off";
+      $("#def-qbr").value = String(t.quiet_brightness ?? 15);
+      $("#def-dbr").value = String(t.day_brightness ?? 180);
+      setBi("def-autobr", Boolean(t.auto_brightness));
+      $("#def-tab-orient").value = t.tablet_orientation || "landscape_cw";
+      $("#def-tab-theme").value = t.tablet_theme || "ambient_dark";
+      $("#def-tab-idle").value = String(t.tablet_idle_return_seconds ?? 180);
+      $("#def-tab-pad").value = String(t.tablet_padding_px ?? 28);
+      $("#def-tab-gap").value = String(t.tablet_gap_px ?? 18);
+      setBi("def-tab-eink-wv", Boolean(t.tablet_is_eink_webview));
+      $("#def-motion-sens").value = t.motion_sensitivity || "medium";
+      $("#def-motion-timeout").value = String(t.motion_timeout_seconds ?? 120);
+      setBi("def-motion-en", Boolean(t.motion_wake_enabled));
+      setBi("def-motion-quiet", Boolean(t.motion_wake_in_quiet_hours));
+      $("#def-orient").value = t.orientation_lock || "auto";
+      $("#def-pin").value = t.kiosk_pin || "0000";
+      setBi("def-lock-task", t.lock_task_enabled !== false);
+      setBi("def-dis-vol", Boolean(t.disallow_volume_keys));
+      setBi("def-dis-usb", Boolean(t.disallow_usb_file_transfer));
+      setBi("def-dis-reset", Boolean(t.disallow_factory_reset));
+      setBi("def-dis-media", Boolean(t.disallow_mount_physical_media));
+      $("#def-reboot-sched").value = t.reboot_schedule || "off";
+      $("#def-reboot-hour").value = String(t.reboot_hour ?? 4);
+      $("#def-reboot-day").value = String(t.reboot_weekday ?? 6);
+      // E-Ink
+      $("#def-sched-int").value = String(e.schedule_interval_minutes ?? 15);
+      $("#def-sched-mode").value = e.schedule_mode || "schedule";
+      $("#def-qh-int").value = String(e.quiet_interval_minutes ?? 60);
+      $("#def-qh-fl").value = String(e.quiet_fl_intensity ?? 0);
+      setBi("def-qh-en", e.quiet_hours_enabled !== false);
+      setBi("def-qh-fl-ov", e.quiet_fl_override !== false);
+      $("#def-eink-orient").value = e.eink_orientation || "portrait";
+      $("#def-eink-fl").value = String(e.eink_frontlight ?? 0);
+      $("#def-eink-theme").value = e.eink_theme || "auto";
+      $("#def-eink-contrast").value = String(e.eink_contrast ?? 1.15);
+      $("#def-eink-pad").value = String(e.eink_padding_px ?? 14);
+      $("#def-eink-gap").value = String(e.eink_gap_px ?? 10);
+      $("#def-eink-clean").value = String(e.eink_clean_every_n_flips ?? 6);
+      $("#def-eink-trans").value = e.eink_page_transition || "sweep_lr";
+      setBi("def-eink-dither", Boolean(e.eink_dither));
+      setBi("def-eink-fast-flip", e.eink_fast_page_flip !== false);
+
+      const einkPages = config?.pages || [];
+      const defSb = $("#def-eink-sb-page");
+      if (defSb) {
+        defSb.innerHTML = [
+          `<option value="">Keep Current Page (Freeze Screen)</option>`,
+          `<option value="__frontlight_only__">Frontlight Off Only (Keep Running)</option>`,
+          `<option value="__blank_white__">Blank White Screen</option>`,
+          ...einkPages.map((p) => `<option value="${escapeHtml(p.id)}">Page: ${escapeHtml(p.name)}</option>`),
+        ].join("");
+        defSb.value = e.eink_standby_page_id ?? "";
+      }
+      document.querySelectorAll(".def-eink-gest-select").forEach((sel) => {
+        if (!sel.options.length) {
+          sel.innerHTML = GESTURE_ACTIONS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("");
+        }
+      });
+      $("#def-eink-pdbl").value = e.eink_power_double_press || "disabled";
+      $("#def-eink-ptrp").value = e.eink_power_triple_press || "disabled";
+      $("#def-eink-fl-to").value = String(e.eink_fl_timeout_seconds ?? 0);
+      setBi("def-eink-sb-wake", e.eink_standby_wake_on_tap !== false);
+      setBi("def-eink-fl-usb", e.eink_fl_always_on_usb !== false);
+      setBi("def-eink-bs-en", e.eink_bs_enabled !== false);
+      $("#def-eink-bs-low").value = String(e.eink_bs_low_pct ?? 20);
+      $("#def-eink-bs-hyst").value = String(e.eink_bs_hyst_pct ?? 5);
+      $("#def-eink-bs-int").value = String(e.eink_bs_interval_min ?? 60);
+      $("#def-eink-bs-fl").value = String(e.eink_bs_low_fl ?? 4);
+      $("#def-eink-bs-crit").value = String(e.eink_bs_crit_pct ?? 10);
+      $("#def-eink-bs-wake").value = String(e.eink_bs_crit_wake_min ?? 60);
+      setBi("def-eink-bs-pause", e.eink_bs_pause_live !== false);
+      setBi("def-eink-bs-flov", Boolean(e.eink_bs_fl_override));
+      setBi("def-eink-bs-crit-en", e.eink_bs_crit_enabled !== false);
+
+      setBi("def-eink-gest-en", e.eink_gest_enabled !== false);
+      $("#def-eink-tl").value = e.eink_hot_corner_tl || "disabled";
+      $("#def-eink-tr").value = e.eink_hot_corner_tr || "open_settings";
+      $("#def-eink-bl").value = e.eink_hot_corner_bl || "prev_page";
+      $("#def-eink-br").value = e.eink_hot_corner_br || "next_page";
+      $("#def-eink-long").value = e.eink_long_press || "exit_dashboard";
+      $("#def-eink-hold").value = String(e.eink_manual_hold_minutes ?? 60);
+      $("#def-eink-hc-sz").value = String(e.eink_hc_icon_size ?? 16);
+      $("#def-eink-hc-in").value = String(e.eink_hc_inset ?? 22);
+      setBi("def-eink-scroll", e.eink_widget_scroll !== false);
+      setBi("def-eink-inter", e.eink_interactive_widgets !== false);
+      setBi("def-eink-hc-ind", e.eink_show_hc_indicators !== false);
+      setBi("def-eink-fb", e.eink_show_feedback !== false);
+    } catch (err) {
+      showToast(`Failed to load defaults: ${err.message}`);
+    }
+  }
+
+  async function savePolicyDefaults() {
+    const payload = {
+      global: {
+        location_name: $("#def-loc-name").value.trim() || "New York",
+        units: $("#def-loc-units").value || "imperial",
+        timezone: $("#def-loc-tz").value.trim() || "America/New_York",
+        latitude: Number($("#def-loc-lat").value || 40.7128),
+        longitude: Number($("#def-loc-lon").value || -74.006),
+        quiet_start_hour: Number($("#def-global-qstart").value || 23),
+        quiet_end_hour: Number($("#def-global-qend").value || 6),
+      },
+      tablet: {
+        quiet_mode: $("#def-qmode").value || "off",
+        quiet_use_custom_hours: false,
+        quiet_brightness: Number($("#def-qbr").value || 15),
+        day_brightness: Number($("#def-dbr").value || 180),
+        auto_brightness: getBi("def-autobr"),
+        tablet_orientation: $("#def-tab-orient").value || "landscape_cw",
+        tablet_theme: $("#def-tab-theme").value || "ambient_dark",
+        tablet_idle_return_seconds: Number($("#def-tab-idle").value || 0),
+        tablet_padding_px: Number($("#def-tab-pad").value || 28),
+        tablet_gap_px: Number($("#def-tab-gap").value || 18),
+        tablet_is_eink_webview: getBi("def-tab-eink-wv"),
+        motion_wake_enabled: getBi("def-motion-en"),
+        motion_sensitivity: $("#def-motion-sens").value || "medium",
+        motion_wake_in_quiet_hours: getBi("def-motion-quiet"),
+        motion_timeout_seconds: Number($("#def-motion-timeout").value || 120),
+        orientation_lock: $("#def-orient").value || "auto",
+        kiosk_pin: $("#def-pin").value.trim() || "0000",
+        lock_task_enabled: getBi("def-lock-task"),
+        disallow_volume_keys: getBi("def-dis-vol"),
+        disallow_usb_file_transfer: getBi("def-dis-usb"),
+        disallow_factory_reset: getBi("def-dis-reset"),
+        disallow_mount_physical_media: getBi("def-dis-media"),
+        reboot_schedule: $("#def-reboot-sched").value || "off",
+        reboot_hour: Number($("#def-reboot-hour").value || 4),
+        reboot_weekday: Number($("#def-reboot-day").value || 6),
+      },
+      eink: {
+        schedule_interval_minutes: Number($("#def-sched-int").value || 15),
+        schedule_mode: $("#def-sched-mode").value || "schedule",
+        quiet_interval_minutes: Number($("#def-qh-int").value || 60),
+        quiet_fl_intensity: Number($("#def-qh-fl").value || 0),
+        quiet_hours_enabled: getBi("def-qh-en"),
+        quiet_fl_override: getBi("def-qh-fl-ov"),
+        eink_orientation: $("#def-eink-orient").value || "portrait",
+        eink_frontlight: Number($("#def-eink-fl").value || 0),
+        eink_theme: $("#def-eink-theme").value || "auto",
+        eink_contrast: Number($("#def-eink-contrast").value || 1.15),
+        eink_padding_px: Number($("#def-eink-pad").value || 14),
+        eink_gap_px: Number($("#def-eink-gap").value || 10),
+        eink_clean_every_n_flips: Number($("#def-eink-clean").value || 6),
+        eink_page_transition: $("#def-eink-trans").value || "sweep_lr",
+        eink_dither: getBi("def-eink-dither"),
+        eink_fast_page_flip: getBi("def-eink-fast-flip"),
+        eink_standby_page_id: $("#def-eink-sb-page").value || "",
+        eink_fl_timeout_seconds: Number($("#def-eink-fl-to").value || 0),
+        eink_power_double_press: $("#def-eink-pdbl").value || "disabled",
+        eink_power_triple_press: $("#def-eink-ptrp").value || "disabled",
+        eink_standby_wake_on_tap: getBi("def-eink-sb-wake"),
+        eink_fl_always_on_usb: getBi("def-eink-fl-usb"),
+        eink_bs_enabled: getBi("def-eink-bs-en"),
+        eink_bs_low_pct: Number($("#def-eink-bs-low").value || 20),
+        eink_bs_hyst_pct: Number($("#def-eink-bs-hyst").value || 5),
+        eink_bs_interval_min: Number($("#def-eink-bs-int").value || 60),
+        eink_bs_low_fl: Number($("#def-eink-bs-fl").value || 4),
+        eink_bs_crit_pct: Number($("#def-eink-bs-crit").value || 10),
+        eink_bs_crit_wake_min: Number($("#def-eink-bs-wake").value || 60),
+        eink_bs_pause_live: getBi("def-eink-bs-pause"),
+        eink_bs_fl_override: getBi("def-eink-bs-flov"),
+        eink_bs_crit_enabled: getBi("def-eink-bs-crit-en"),
+        eink_gest_enabled: getBi("def-eink-gest-en"),
+        eink_hot_corner_tl: $("#def-eink-tl").value || "disabled",
+        eink_hot_corner_tr: $("#def-eink-tr").value || "open_settings",
+        eink_hot_corner_bl: $("#def-eink-bl").value || "prev_page",
+        eink_hot_corner_br: $("#def-eink-br").value || "next_page",
+        eink_long_press: $("#def-eink-long").value || "exit_dashboard",
+        eink_manual_hold_minutes: Number($("#def-eink-hold").value ?? 60),
+        eink_hc_icon_size: Number($("#def-eink-hc-sz").value || 16),
+        eink_hc_inset: Number($("#def-eink-hc-in").value || 22),
+        eink_widget_scroll: getBi("def-eink-scroll"),
+        eink_interactive_widgets: getBi("def-eink-inter"),
+        eink_show_hc_indicators: getBi("def-eink-hc-ind"),
+        eink_show_feedback: getBi("def-eink-fb"),
+      },
+    };
+    const btn = $("#btn-def-save");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await apiFetch("/tablet/policy-defaults", { method: "PUT", body: JSON.stringify(payload) });
+      $("#def-dirty-pill")?.classList.add("hidden");
+      const syncedCnt = Object.values(res.synced || {}).filter(Boolean).length;
+      showToast(syncedCnt ? `Policy defaults saved · synced ${syncedCnt} tablet${syncedCnt === 1 ? "" : "s"}` : "Policy defaults saved");
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  const GRIP_ICON_SVG = `<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>`;
+
+  const POLICY_CATEGORY_FIELDS = {
+    location: ["location_name", "latitude", "longitude", "units", "timezone"],
+    quiet_hours: ["schedule_interval_minutes", "schedule_mode", "quiet_hours_enabled", "quiet_interval_minutes", "quiet_fl_intensity", "quiet_fl_override", "quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour", "quiet_brightness", "day_brightness", "auto_brightness"],
+    tablet_display: ["tablet_orientation", "tablet_theme", "tablet_idle_return_seconds", "tablet_padding_px", "tablet_gap_px", "tablet_is_eink_webview"],
+    motion_wake: ["motion_wake_enabled", "motion_sensitivity", "motion_wake_in_quiet_hours", "motion_timeout_seconds"],
+    guardrails: ["kiosk_pin", "lock_task_enabled", "disallow_volume_keys", "disallow_usb_file_transfer", "disallow_factory_reset", "disallow_mount_physical_media", "orientation_lock"],
+    scheduled_reboot: ["reboot_schedule", "reboot_hour", "reboot_weekday"],
+    allowed_apps: ["allowed_packages"],
+    eink_display: ["eink_orientation", "eink_frontlight", "eink_theme", "eink_contrast", "eink_padding_px", "eink_gap_px", "eink_dither", "eink_fast_page_flip", "eink_clean_every_n_flips", "eink_page_transition"],
+    eink_power: ["eink_standby_page_id", "eink_standby_wake_on_tap", "eink_fl_timeout_seconds", "eink_fl_always_on_usb", "eink_power_double_press", "eink_power_triple_press", "eink_bs_enabled", "eink_bs_low_pct", "eink_bs_hyst_pct", "eink_bs_interval_min", "eink_bs_pause_live", "eink_bs_fl_override", "eink_bs_low_fl", "eink_bs_crit_enabled", "eink_bs_crit_pct", "eink_bs_crit_wake_min"],
+    eink_touch: ["eink_gest_enabled", "eink_hot_corner_tl", "eink_hot_corner_tr", "eink_hot_corner_bl", "eink_hot_corner_br", "eink_long_press", "eink_manual_hold_minutes", "eink_widget_scroll", "eink_interactive_widgets", "eink_show_hc_indicators", "eink_hc_icon_size", "eink_hc_inset", "eink_show_feedback"],
+    pages: ["page_ids"],
+  };
+
+  function countPolicyConfiguredSettings(pol) {
+    let total = 0;
+    for (const [cat, fields] of Object.entries(POLICY_CATEGORY_FIELDS)) {
+      for (const f of fields) {
+        const v = pol?.[f];
+        if (f === "allowed_packages" || f === "page_ids") {
+          if (Array.isArray(v) && v.length > 0) total += v.length;
+        } else if (v !== null && v !== undefined && v !== "") {
+          total += 1;
+        }
+      }
+    }
+    return total;
+  }
+
+  function announcePolicyDnd(msg) {
+    const live = $("#policies-dnd-live");
+    if (!live) return;
+    live.textContent = "";
+    requestAnimationFrame(() => { live.textContent = msg; });
+  }
+
+  function moveNodeBefore(container, node, refNode) {
+    if (typeof container.moveBefore === "function") {
+      try { container.moveBefore(node, refNode); return; } catch {}
+    }
+    if (refNode) refNode.before(node);
+    else container.appendChild(node);
+  }
+
+  function animateFlip(rows, beforeRects) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    rows.forEach((row) => {
+      const prev = beforeRects.get(row);
+      if (!prev) return;
+      const next = row.getBoundingClientRect();
+      const dy = prev.top - next.top;
+      if (Math.abs(dy) < 1) return;
+      row.animate(
+        [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+        { duration: 160, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+      );
+    });
+  }
+
+  function updatePriorityPillsInDom(listEl) {
+    const rows = Array.from(listEl.querySelectorAll(".mdm-pol-row"));
+    rows.forEach((row, idx) => {
+      const num = idx + 1;
+      const pill = row.querySelector(".mdm-prio-pill");
+      if (pill) {
+        pill.textContent = `#${num}`;
+        pill.classList.toggle("top", num === 1);
+      }
+      const handle = row.querySelector(".mdm-drag-handle");
+      if (handle) {
+        const nm = row.getAttribute("data-pol-name") || "Policy";
+        handle.setAttribute("aria-label", `Reorder ${nm}, priority ${num} of ${rows.length}`);
+      }
+    });
+  }
+
+  async function persistPolicyOrder(listEl, prevOrderIds) {
+    const newIds = Array.from(listEl.querySelectorAll(".mdm-pol-row")).map((r) => r.getAttribute("data-pol-id"));
+    if (JSON.stringify(newIds) === JSON.stringify(prevOrderIds)) return;
+    updatePriorityPillsInDom(listEl);
+    try {
+      const res = await apiFetch("/tablet/policies/reorder", {
+        method: "POST",
+        body: JSON.stringify({ policy_ids: newIds }),
+      });
+      if (Array.isArray(res.policies)) {
+        policiesData.policies = res.policies;
+      }
+      renderHierarchicalSidebar();
+      const syncedCnt = Object.values(res.synced || {}).filter(Boolean).length;
+      showToast(syncedCnt ? `Policy priority saved · synced ${syncedCnt} tablet${syncedCnt === 1 ? "" : "s"}` : "Policy priority saved");
+    } catch (err) {
+      showToast(`Reorder failed: ${err.message}`);
+      renderPoliciesList();
+    }
   }
 
   function renderPoliciesList() {
-    const wrap = $("#policies-grouped-wrap");
-    const pols = policiesData.policies || [];
+    const listEl = $("#policies-sortable-list");
+    const banner = $("#policies-priority-banner");
+    const pols = (policiesData.policies || []).slice().sort((a, b) => (a.priority || 100) - (b.priority || 100));
     $("#policies-empty").classList.toggle("hidden", pols.length > 0);
-    if (!pols.length) { if (wrap) wrap.innerHTML = ""; return; }
+    if (banner) banner.classList.toggle("hidden", pols.length === 0);
+    if (!pols.length) { if (listEl) listEl.innerHTML = ""; return; }
 
-    const groups = [
-      { key: "all", title: "Shared Policies (All Devices)" },
-      { key: "tablet", title: "Tablet Policies (Android Kiosk)" },
-      { key: "eink", title: "E-Ink Policies (Kindle / E-Ink)" },
-    ];
-    wrap.innerHTML = groups.map((g) => {
-      const list = pols.filter((p) => (p.target || "tablet") === g.key);
-      if (!list.length) return "";
-      const targetSecs = sectionsForTarget(g.key);
-      const cards = list.map((p) => {
-        const secs = p.managed_sections || [];
-        const isFull = targetSecs.length > 1 && targetSecs.every((s) => secs.includes(s));
-        const assigned = policiesData.assignments?.[p.id] || [];
-        const secPills = isFull
-          ? `<span class="mdm-pill ok">Full Blueprint</span>`
-          : secs.length
-            ? secs.map((s) => `<span class="mdm-pill accent">${escapeHtml(SECTION_LABELS[s] || s)}</span>`).join(" ")
-            : `<span class="mdm-pill">No sections</span>`;
-        return `
-          <div class="mdm-card" style="display:flex;flex-direction:column;gap:10px;">
-            <div class="mdm-card-head">
-              <h3 style="margin:0;">${escapeHtml(p.name)}</h3>
+    listEl.innerHTML = pols.map((p, idx) => {
+      const rank = idx + 1;
+      const target = p.target || "tablet";
+      const secs = p.managed_sections || [];
+      const assigned = policiesData.assignments?.[p.id] || [];
+      const cfgCount = countPolicyConfiguredSettings(p);
+      const secPills = secs.length
+        ? secs.map((s) => `<span class="mdm-pill accent">${escapeHtml(SECTION_LABELS[s] || s)}</span>`).join(" ")
+        : `<span class="mdm-pill">Empty policy</span>`;
+      return `
+        <div class="mdm-pol-row" role="listitem" data-pol-id="${escapeHtml(p.id)}" data-pol-name="${escapeHtml(p.name)}">
+          <button type="button" class="mdm-drag-handle" aria-pressed="false" aria-label="Reorder ${escapeHtml(p.name)}, priority ${rank} of ${pols.length}" title="Drag or press Space + Arrow keys to reorder">
+            ${GRIP_ICON_SVG}
+          </button>
+          <span class="mdm-prio-pill ${rank === 1 ? "top" : ""}" title="Global priority rank (#1 wins conflicts)">#${rank}</span>
+          <div class="mdm-pol-main">
+            <div class="mdm-pol-title-row">
+              <span class="mdm-inline" style="color:var(--muted);flex-shrink:0;">${TARGET_ICONS[target] || TARGET_ICONS.tablet}</span>
+              <button type="button" class="mdm-link-btn" data-edit-pol="${escapeHtml(p.id)}" style="font-size:14px;">${escapeHtml(p.name)}</button>
+              <span class="mdm-kind-tag">${escapeHtml(TARGET_LABELS[target] || "Tablet")}</span>
+              <span class="mdm-pill">${cfgCount} setting${cfgCount === 1 ? "" : "s"}</span>
               <span class="mdm-pill">${assigned.length} device${assigned.length === 1 ? "" : "s"}</span>
             </div>
-            ${p.description ? `<p class="muted" style="margin:0;font-size:12px;">${escapeHtml(p.description)}</p>` : ""}
-            <div class="mdm-btn-row">${secPills}</div>
-            <div class="mdm-btn-row" style="margin-top:auto;padding-top:6px;">
-              <button type="button" class="btn btn-secondary btn-sm" data-edit-pol="${escapeHtml(p.id)}">Edit Policy</button>
-            </div>
-          </div>`;
-      }).join("");
-      return `
-        <div style="margin-bottom:18px;">
-          <div class="mdm-inline" style="margin-bottom:8px;">
-            <h3 style="margin:0;font-size:14px;">${escapeHtml(g.title)}</h3>
-            <span class="mdm-pill">${list.length}</span>
+            ${p.description ? `<div class="mdm-pol-meta">${escapeHtml(p.description)}</div>` : ""}
+            <div class="mdm-btn-row" style="margin-top:6px;">${secPills}</div>
           </div>
-          <div class="mdm-card-grid">${cards}</div>
+          <div class="mdm-pol-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-pol="${escapeHtml(p.id)}">Edit Policy</button>
+          </div>
         </div>`;
     }).join("");
 
-    wrap.querySelectorAll("[data-edit-pol]").forEach((b) => {
+    listEl.querySelectorAll("[data-edit-pol]").forEach((b) => {
       b.addEventListener("click", () => openPolicyEditor(b.getAttribute("data-edit-pol")));
     });
+    bindPolicyDragReorder(listEl);
+  }
+
+  function bindPolicyDragReorder(listEl) {
+    let activeDrag = null;
+    let kbGrab = null;
+
+    const clearDropMarkers = () => {
+      listEl.querySelectorAll(".mdm-pol-row[data-drop]").forEach((r) => r.removeAttribute("data-drop"));
+    };
+
+    listEl.querySelectorAll(".mdm-drag-handle").forEach((handle) => {
+      const row = handle.closest(".mdm-pol-row");
+      if (!row) return;
+
+      // Pointer drag-and-drop (single-axis vertical)
+      handle.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        if (kbGrab) return;
+        e.preventDefault();
+        handle.setPointerCapture(e.pointerId);
+        const prevOrderIds = Array.from(listEl.querySelectorAll(".mdm-pol-row")).map((r) => r.getAttribute("data-pol-id"));
+        activeDrag = { pointerId: e.pointerId, row, handle, prevOrderIds, dropTarget: null, dropPos: null };
+        row.classList.add("is-dragging");
+      });
+
+      handle.addEventListener("pointermove", (e) => {
+        if (!activeDrag || activeDrag.pointerId !== e.pointerId) return;
+        const siblings = Array.from(listEl.querySelectorAll(".mdm-pol-row")).filter((r) => r !== activeDrag.row);
+        clearDropMarkers();
+        let target = null;
+        let pos = null;
+        for (const sib of siblings) {
+          const rect = sib.getBoundingClientRect();
+          const mid = rect.top + rect.height / 2;
+          if (e.clientY < mid) {
+            target = sib;
+            pos = "before";
+            break;
+          }
+          target = sib;
+          pos = "after";
+        }
+        if (target && pos) {
+          target.setAttribute("data-drop", pos);
+          activeDrag.dropTarget = target;
+          activeDrag.dropPos = pos;
+        }
+      });
+
+      const finishPointerDrag = (cancel = false) => {
+        if (!activeDrag) return;
+        const { row: dragRow, prevOrderIds, dropTarget, dropPos } = activeDrag;
+        activeDrag = null;
+        dragRow.classList.remove("is-dragging");
+        clearDropMarkers();
+        if (cancel || !dropTarget || !dropPos) return;
+
+        const rowsBefore = Array.from(listEl.querySelectorAll(".mdm-pol-row"));
+        const beforeRects = new Map(rowsBefore.map((r) => [r, r.getBoundingClientRect()]));
+        const refNode = dropPos === "before" ? dropTarget : dropTarget.nextElementSibling;
+        if (refNode !== dragRow) {
+          moveNodeBefore(listEl, dragRow, refNode);
+          animateFlip(Array.from(listEl.querySelectorAll(".mdm-pol-row")), beforeRects);
+          const newIdx = Array.from(listEl.querySelectorAll(".mdm-pol-row")).indexOf(dragRow) + 1;
+          announcePolicyDnd(`Moved ${dragRow.getAttribute("data-pol-name")} to priority ${newIdx}`);
+          persistPolicyOrder(listEl, prevOrderIds);
+        }
+      };
+
+      handle.addEventListener("pointerup", (e) => {
+        if (!activeDrag || activeDrag.pointerId !== e.pointerId) return;
+        finishPointerDrag(false);
+      });
+      handle.addEventListener("pointercancel", () => finishPointerDrag(true));
+
+      // Keyboard grab-move-drop mode (Space/Enter to grab/drop, ArrowUp/ArrowDown to move, Escape to cancel)
+      handle.addEventListener("keydown", (e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          if (!kbGrab) {
+            const prevOrderIds = Array.from(listEl.querySelectorAll(".mdm-pol-row")).map((r) => r.getAttribute("data-pol-id"));
+            kbGrab = { row, handle, prevOrderIds };
+            handle.setAttribute("aria-pressed", "true");
+            row.classList.add("is-grabbed");
+            const idx = Array.from(listEl.querySelectorAll(".mdm-pol-row")).indexOf(row) + 1;
+            announcePolicyDnd(`Grabbed ${row.getAttribute("data-pol-name")} at priority ${idx}. Use Up and Down arrows to move, Space or Enter to drop, Escape to cancel.`);
+          } else if (kbGrab.row === row) {
+            const { prevOrderIds } = kbGrab;
+            kbGrab = null;
+            handle.setAttribute("aria-pressed", "false");
+            row.classList.remove("is-grabbed");
+            const idx = Array.from(listEl.querySelectorAll(".mdm-pol-row")).indexOf(row) + 1;
+            announcePolicyDnd(`Dropped ${row.getAttribute("data-pol-name")} at priority ${idx}.`);
+            persistPolicyOrder(listEl, prevOrderIds);
+          }
+          return;
+        }
+        if (!kbGrab || kbGrab.row !== row) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          const { prevOrderIds } = kbGrab;
+          kbGrab = null;
+          handle.setAttribute("aria-pressed", "false");
+          row.classList.remove("is-grabbed");
+          // Restore original DOM order
+          const byId = new Map(Array.from(listEl.querySelectorAll(".mdm-pol-row")).map((r) => [r.getAttribute("data-pol-id"), r]));
+          prevOrderIds.forEach((id) => { const r = byId.get(id); if (r) listEl.appendChild(r); });
+          updatePriorityPillsInDom(listEl);
+          handle.focus();
+          announcePolicyDnd("Reorder cancelled.");
+          return;
+        }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const rowsBefore = Array.from(listEl.querySelectorAll(".mdm-pol-row"));
+          const beforeRects = new Map(rowsBefore.map((r) => [r, r.getBoundingClientRect()]));
+          const idx = rowsBefore.indexOf(row);
+          if (e.key === "ArrowUp" && idx > 0) {
+            moveNodeBefore(listEl, row, rowsBefore[idx - 1]);
+          } else if (e.key === "ArrowDown" && idx < rowsBefore.length - 1) {
+            moveNodeBefore(listEl, row, rowsBefore[idx + 1].nextElementSibling);
+          } else {
+            return;
+          }
+          animateFlip(Array.from(listEl.querySelectorAll(".mdm-pol-row")), beforeRects);
+          updatePriorityPillsInDom(listEl);
+          handle.focus();
+          const newIdx = Array.from(listEl.querySelectorAll(".mdm-pol-row")).indexOf(row) + 1;
+          announcePolicyDnd(`Moved ${row.getAttribute("data-pol-name")} to priority ${newIdx} of ${rowsBefore.length}`);
+        }
+      });
+    });
+
+    // Global Escape cancels an active pointer drag
+    const onKeyEsc = (e) => {
+      if (e.key === "Escape" && activeDrag) {
+        activeDrag.row.classList.remove("is-dragging");
+        clearDropMarkers();
+        activeDrag = null;
+        announcePolicyDnd("Reorder cancelled.");
+      }
+    };
+    if (listEl._escHandler) document.removeEventListener("keydown", listEl._escHandler);
+    listEl._escHandler = onKeyEsc;
+    document.addEventListener("keydown", onKeyEsc);
+  }
+
+  // --- Tri-State Segmented Controls (Not set / Off / On) ---
+  function initTriStateControls() {
+    document.querySelectorAll(".mdm-tri[data-tri-id]").forEach((grp) => {
+      if (grp.children.length > 0) return;
+      const triId = grp.getAttribute("data-tri-id");
+      const opts = [
+        ["unset", "Not set"],
+        ["off", "Off"],
+        ["on", "On"],
+      ];
+      grp.innerHTML = opts.map(([val, label], i) => `
+        <button type="button" class="mdm-tri-btn" role="radio" data-tri-val="${val}" aria-checked="${val === "unset" ? "true" : "false"}" tabindex="${i === 0 ? "0" : "-1"}">${label}</button>
+      `).join("");
+      const btns = Array.from(grp.querySelectorAll(".mdm-tri-btn"));
+      btns.forEach((btn, idx) => {
+        btn.addEventListener("click", () => {
+          const val = btn.getAttribute("data-tri-val");
+          setTri(triId, val === "on" ? true : val === "off" ? false : null);
+          $("#pol-dirty-pill")?.classList.remove("hidden");
+          updatePolicyCategoryCounts();
+        });
+        btn.addEventListener("keydown", (ev) => {
+          if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+            ev.preventDefault();
+            const next = ev.key === "ArrowRight" ? (idx + 1) % btns.length : (idx - 1 + btns.length) % btns.length;
+            btns[next].click();
+            btns[next].focus();
+          }
+        });
+      });
+    });
+  }
+
+  function setTri(triId, val) {
+    const grp = document.querySelector(`.mdm-tri[data-tri-id="${triId}"]`);
+    if (!grp) return;
+    const state = val === true ? "on" : val === false ? "off" : "unset";
+    grp.setAttribute("data-tri-state", state);
+    grp.querySelectorAll(".mdm-tri-btn").forEach((b) => {
+      const active = b.getAttribute("data-tri-val") === state;
+      b.setAttribute("aria-checked", String(active));
+      b.setAttribute("tabindex", active ? "0" : "-1");
+    });
+    const row = grp.closest(".mdm-tri-row");
+    if (row) row.classList.toggle("is-configured", state !== "unset");
+  }
+
+  function getTri(triId) {
+    const grp = document.querySelector(`.mdm-tri[data-tri-id="${triId}"]`);
+    const st = grp?.getAttribute("data-tri-state") || "unset";
+    if (st === "on") return true;
+    if (st === "off") return false;
+    return null;
+  }
+
+  function setInputOrBlank(id, val) {
+    const el = $(`#${id}`);
+    if (!el) return;
+    el.value = (val === null || val === undefined) ? "" : String(val);
+  }
+
+  function readStrOrNull(id) {
+    const v = ($(`#${id}`)?.value || "").trim();
+    return v === "" ? null : v;
+  }
+
+  function readIntOrNull(id) {
+    const v = ($(`#${id}`)?.value || "").trim();
+    if (v === "") return null;
+    const n = parseInt(v, 10);
+    return Number.isNaN(n) ? null : n;
+  }
+
+  function readFloatOrNull(id) {
+    const v = ($(`#${id}`)?.value || "").trim();
+    if (v === "") return null;
+    const n = parseFloat(v);
+    return Number.isNaN(n) ? null : n;
+  }
+
+  function activatePolicyTab(tabName, focus = false) {
+    const tabs = Array.from(document.querySelectorAll("#pe-ws-nav [data-pe-tab]")).filter((t) => !t.classList.contains("hidden"));
+    const match = tabs.find((t) => t.getAttribute("data-pe-tab") === tabName) || tabs[0];
+    if (!match) return;
+    const chosen = match.getAttribute("data-pe-tab");
+    document.querySelectorAll("#pe-ws-nav [data-pe-tab]").forEach((t) => {
+      const on = t.getAttribute("data-pe-tab") === chosen;
+      t.classList.toggle("active", on);
+      t.setAttribute("aria-selected", String(on));
+      t.setAttribute("tabindex", on ? "0" : "-1");
+    });
+    document.querySelectorAll("[data-pe-panel]").forEach((p) => {
+      p.classList.toggle("hidden", p.getAttribute("data-pe-panel") !== chosen);
+    });
+    if (focus) {
+      match.focus();
+      match.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+
+  function updatePolicyCategoryCounts() {
+    const target = $("#pe-target")?.value || "tablet";
+    const allowedCats = new Set(["assignments", ...sectionsForTarget(target)]);
+    let totalSettings = 0;
+
+    // Highlight configured scalar inputs/selects
+    document.querySelectorAll("#policy-editor-form .mdm-field").forEach((wrap) => {
+      const ctrl = wrap.querySelector("input, select");
+      const hasVal = ctrl ? String(ctrl.value || "").trim() !== "" : false;
+      wrap.classList.toggle("is-configured", hasVal);
+    });
+
+    // Assigned devices count
+    const devCount = document.querySelectorAll("[data-pe-dev]:checked").length;
+    const devBadge = document.querySelector('[data-pe-count="assignments"]');
+    if (devBadge) {
+      devBadge.textContent = String(devCount);
+      devBadge.classList.toggle("has-val", devCount > 0);
+    }
+
+    // Count configured fields inside each visible category panel
+    document.querySelectorAll("[data-pe-panel]").forEach((panel) => {
+      const cat = panel.getAttribute("data-pe-panel");
+      if (!cat || cat === "assignments") return;
+      let cnt = 0;
+      if (cat === "allowed_apps") {
+        cnt = peSelectedApps.size;
+      } else if (cat === "pages") {
+        cnt = peSelectedPages.size;
+      } else {
+        panel.querySelectorAll(".mdm-field").forEach((wrap) => {
+          if (wrap.classList.contains("hidden")) return;
+          const ctrl = wrap.querySelector("input:not(.eink-gest-target), select:not(.eink-gest-target)");
+          if (ctrl && String(ctrl.value || "").trim() !== "") cnt += 1;
+        });
+        panel.querySelectorAll(".mdm-tri-row").forEach((row) => {
+          if (row.closest(".hidden") && row.closest(".hidden") !== panel) return;
+          const grp = row.querySelector(".mdm-tri");
+          if (grp && grp.getAttribute("data-tri-state") && grp.getAttribute("data-tri-state") !== "unset") cnt += 1;
+        });
+      }
+      const badge = document.querySelector(`[data-pe-count="${cat}"]`);
+      if (badge) {
+        badge.textContent = String(cnt);
+        badge.classList.toggle("has-val", cnt > 0);
+      }
+      if (allowedCats.has(cat)) totalSettings += cnt;
+    });
+
+    const totPill = $("#pol-configured-total");
+    if (totPill) totPill.textContent = `${totalSettings} configured`;
   }
 
   function syncPolicyTargetUi() {
     const target = $("#pe-target")?.value || "tablet";
-    document.querySelectorAll("[data-sec-targets]").forEach((card) => {
-      const allowed = (card.getAttribute("data-sec-targets") || "").split(",");
-      card.classList.toggle("hidden", !allowed.includes(target));
+    document.querySelectorAll("#pe-ws-nav [data-pe-targets]").forEach((tab) => {
+      const allowed = (tab.getAttribute("data-pe-targets") || "").split(",");
+      tab.classList.toggle("hidden", !allowed.includes(target));
     });
     document.querySelectorAll("[data-pe-only]").forEach((el) => {
       el.classList.toggle("hidden", el.getAttribute("data-pe-only") !== target);
     });
     const qTitle = $("#pe-quiet-title");
+    const qTabLbl = $("#pe-quiet-tab-label");
     const qHelpBtn = $("#pe-quiet-help")?.querySelector(".mdm-help-btn");
-    if (qTitle) qTitle.textContent = target === "eink" ? "Refresh Schedule & Quiet Hours" : "Quiet Hours & Brightness";
+    if (qTitle) qTitle.textContent = target === "eink" ? "Refresh Schedule & Quiet Hours" : target === "all" ? "Quiet Hours Window (All Devices)" : "Quiet Hours & Brightness";
+    if (qTabLbl) qTabLbl.textContent = target === "eink" ? "Refresh & Quiet" : "Quiet Hours";
     if (qHelpBtn) {
       qHelpBtn.setAttribute(
         "data-help",
@@ -813,28 +1534,39 @@
         <span>${escapeHtml(d.name)}</span>
         <span class="mdm-kind-tag">${d.kind === "tablet" ? "Tablet" : "E-Ink"}</span>
       </label>`).join("") || `<span class="muted">No matching devices configured yet.</span>`;
+    $("#pe-devices-list").querySelectorAll("[data-pe-dev]").forEach((c) => {
+      c.addEventListener("change", () => {
+        $("#pol-dirty-pill")?.classList.remove("hidden");
+        updatePolicyCategoryCounts();
+      });
+    });
     renderPolicyPagesGrid();
-  }
 
-  function syncSectionCardUi(sec, enabled) {
-    const body = document.querySelector(`[data-sec-body="${sec}"]`);
-    const badge = document.querySelector(`[data-sec-badge="${sec}"]`);
-    const chk = document.querySelector(`[data-sec-toggle="${sec}"]`);
-    if (chk) chk.checked = enabled;
-    body?.classList.toggle("hidden", !enabled);
-    if (badge) {
-      badge.textContent = enabled ? "Managed" : "Not managed";
-      badge.classList.toggle("ok", enabled);
+    // Ensure currently active tab is valid for this target
+    const activeTab = document.querySelector('#pe-ws-nav [data-pe-tab][aria-selected="true"]');
+    if (!activeTab || activeTab.classList.contains("hidden")) {
+      activatePolicyTab("assignments");
     }
+    updatePolicyCategoryCounts();
   }
 
   function openPolicyEditor(policyId = null, defaultTarget = "tablet") {
+    initTriStateControls();
+    policyDefaultsMode = false;
     editingPolicyId = policyId;
-    const pol = policyId ? (policiesData.policies || []).find((p) => p.id === policyId) : null;
+    const pols = (policiesData.policies || []).slice().sort((a, b) => (a.priority || 100) - (b.priority || 100));
+    const pol = policyId ? pols.find((p) => p.id === policyId) : null;
+    const rank = pol ? (pols.indexOf(pol) + 1) : (pols.length + 1);
     const target = pol?.target || defaultTarget || "tablet";
+
     $("#policies-list-view").classList.add("hidden");
+    $("#policies-defaults-view")?.classList.add("hidden");
     $("#policy-editor-view").classList.remove("hidden");
     $("#policy-editor-heading").textContent = pol ? `Edit Policy: ${pol.name}` : `New ${TARGET_LABELS[target] || "Tablet"} Policy`;
+    if ($("#pe-priority-badge")) {
+      $("#pe-priority-badge").textContent = `#${rank}`;
+      $("#pe-priority-badge").classList.toggle("top", rank === 1);
+    }
     $("#btn-pol-delete").classList.toggle("hidden", !pol);
     $("#pol-dirty-pill").classList.add("hidden");
 
@@ -842,113 +1574,98 @@
     $("#pe-desc").value = pol?.description || "";
     if ($("#pe-target")) $("#pe-target").value = target;
 
-    const managed = new Set(pol?.managed_sections || (pol ? [] : (target === "all" ? ["location"] : [])));
-    ALL_SECTIONS.forEach((sec) => syncSectionCardUi(sec, managed.has(sec)));
-
-    // Populate fields (Location & Timezone)
-    const fallbackLoc = config?.location || { location_name: "New York", latitude: 40.7128, longitude: -74.006, units: "imperial" };
-    const fallbackSched = config?.schedule || { interval_minutes: 15, mode: "schedule", timezone: "America/New_York", quiet_hours: {} };
-    const fallbackQh = fallbackSched.quiet_hours || {};
-    const fallbackDisp = config?.display || {};
-    const fallbackGest = config?.gestures || {};
-    const fallbackBs = config?.battery_save || {};
-    const fallbackTd = config?.tablet_display || {};
     const einkPages = config?.pages || [];
 
-    $("#pe-loc-name").value = pol?.location_name || fallbackLoc.location_name || "New York";
-    $("#pe-loc-units").value = pol?.units || fallbackLoc.units || "imperial";
-    $("#pe-loc-tz").value = pol?.timezone || fallbackSched.timezone || "America/New_York";
-    $("#pe-loc-lat").value = String(pol?.latitude ?? fallbackLoc.latitude ?? 40.7128);
-    $("#pe-loc-lon").value = String(pol?.longitude ?? fallbackLoc.longitude ?? -74.006);
+    // Populate sparse scalar fields (null/undefined -> blank "")
+    setInputOrBlank("pe-loc-name", pol?.location_name);
+    setInputOrBlank("pe-loc-units", pol?.units);
+    setInputOrBlank("pe-loc-tz", pol?.timezone);
+    setInputOrBlank("pe-loc-lat", pol?.latitude);
+    setInputOrBlank("pe-loc-lon", pol?.longitude);
     if ($("#pe-geo-q")) $("#pe-geo-q").value = "";
     if ($("#pe-geo-res")) $("#pe-geo-res").innerHTML = "";
 
-    // Populate fields (Schedule & Quiet Hours)
-    $("#pe-sched-interval").value = String(pol?.schedule_interval_minutes ?? fallbackSched.interval_minutes ?? 15);
-    $("#pe-sched-mode").value = pol?.schedule_mode || fallbackSched.mode || "schedule";
-    $("#pe-qh-enabled").checked = pol ? pol.quiet_hours_enabled !== false : (fallbackQh.enabled !== false);
-    $("#pe-qh-interval").value = String(pol?.quiet_interval_minutes ?? fallbackQh.interval_minutes ?? 60);
-    $("#pe-qh-fl").value = String(pol?.quiet_fl_intensity ?? fallbackQh.quiet_fl_intensity ?? 0);
-    $("#pe-qh-fl-override").checked = pol ? pol.quiet_fl_override !== false : (fallbackQh.frontlight_override !== false);
-    $("#pe-qmode").value = pol?.quiet_mode || "off";
-    $("#pe-qsched").value = pol?.quiet_use_custom_hours ? "custom" : "global";
-    $("#pe-qstart").value = String(pol?.quiet_start_hour ?? fallbackQh.start_hour ?? 23);
-    $("#pe-qend").value = String(pol?.quiet_end_hour ?? fallbackQh.end_hour ?? 6);
-    $("#pe-qbr").value = String(pol?.quiet_brightness ?? 15);
-    $("#pe-dbr").value = String(pol?.day_brightness ?? 180);
-    $("#pe-autobr").checked = Boolean(pol?.auto_brightness);
+    // Schedule & Quiet Hours
+    setInputOrBlank("pe-sched-interval", pol?.schedule_interval_minutes);
+    setInputOrBlank("pe-sched-mode", pol?.schedule_mode);
+    setTri("pe-qh-enabled", pol?.quiet_hours_enabled ?? null);
+    setInputOrBlank("pe-qh-interval", pol?.quiet_interval_minutes);
+    setInputOrBlank("pe-qh-fl", pol?.quiet_fl_intensity);
+    setTri("pe-qh-fl-override", pol?.quiet_fl_override ?? null);
+    setInputOrBlank("pe-qmode", pol?.quiet_mode);
+    setInputOrBlank("pe-qstart", pol?.quiet_start_hour);
+    setInputOrBlank("pe-qend", pol?.quiet_end_hour);
+    setInputOrBlank("pe-qbr", pol?.quiet_brightness);
+    setInputOrBlank("pe-dbr", pol?.day_brightness);
+    setTri("pe-autobr", pol?.auto_brightness ?? null);
 
-    // Populate Tablet Display & Layout
-    $("#pe-tab-orient").value = pol?.tablet_orientation || fallbackTd.orientation || "landscape_cw";
-    $("#pe-tab-theme").value = pol?.tablet_theme || fallbackTd.theme || "ambient_dark";
-    $("#pe-tab-idle").value = String(pol?.tablet_idle_return_seconds ?? fallbackTd.idle_return_seconds ?? 0);
-    $("#pe-tab-pad").value = String(pol?.tablet_padding_px ?? fallbackTd.padding_px ?? 14);
-    $("#pe-tab-gap").value = String(pol?.tablet_gap_px ?? fallbackTd.gap_px ?? 12);
-    $("#pe-tab-eink-wv").checked = Boolean(pol?.tablet_is_eink_webview);
+    // Tablet Display & Layout
+    setInputOrBlank("pe-tab-orient", pol?.tablet_orientation);
+    setInputOrBlank("pe-tab-theme", pol?.tablet_theme);
+    setInputOrBlank("pe-tab-idle", pol?.tablet_idle_return_seconds);
+    setInputOrBlank("pe-tab-pad", pol?.tablet_padding_px);
+    setInputOrBlank("pe-tab-gap", pol?.tablet_gap_px);
+    setTri("pe-tab-eink-wv", pol?.tablet_is_eink_webview ?? null);
 
-    // Populate E-Ink Display, Power & Touch
-    $("#pe-eink-orient").value = pol?.eink_orientation || fallbackDisp.orientation || "portrait";
-    $("#pe-eink-fl").value = String(pol?.eink_frontlight ?? fallbackDisp.kindle_fl_intensity ?? 0);
-    $("#pe-eink-theme").value = pol?.eink_theme || fallbackDisp.theme || "auto";
-    $("#pe-eink-pad").value = String(pol?.eink_padding_px ?? fallbackDisp.padding_px ?? 12);
-    $("#pe-eink-gap").value = String(pol?.eink_gap_px ?? fallbackDisp.gap_px ?? 10);
-    $("#pe-eink-clean").value = String(pol?.eink_clean_every_n_flips ?? fallbackDisp.clean_every_n_flips ?? 6);
-    $("#pe-eink-trans").value = pol?.eink_page_transition || fallbackDisp.page_transition || "sweep_lr";
-    const cVal = Number(pol?.eink_contrast ?? fallbackDisp.contrast ?? 1.15);
-    $("#pe-eink-contrast").value = String(cVal);
-    $("#pe-eink-contrast-val").textContent = cVal.toFixed(2);
-    $("#pe-eink-dither").checked = Boolean(pol ? pol.eink_dither : fallbackDisp.dither);
-    $("#pe-eink-fast-flip").checked = pol ? pol.eink_fast_page_flip !== false : (fallbackDisp.fast_page_flip !== false);
+    // E-Ink Display, Power & Touch
+    setInputOrBlank("pe-eink-orient", pol?.eink_orientation);
+    setInputOrBlank("pe-eink-fl", pol?.eink_frontlight);
+    setInputOrBlank("pe-eink-theme", pol?.eink_theme);
+    setInputOrBlank("pe-eink-pad", pol?.eink_padding_px);
+    setInputOrBlank("pe-eink-gap", pol?.eink_gap_px);
+    setInputOrBlank("pe-eink-clean", pol?.eink_clean_every_n_flips);
+    setInputOrBlank("pe-eink-trans", pol?.eink_page_transition);
+    setInputOrBlank("pe-eink-contrast", pol?.eink_contrast);
+    setTri("pe-eink-dither", pol?.eink_dither ?? null);
+    setTri("pe-eink-fast-flip", pol?.eink_fast_page_flip ?? null);
 
     const sbSel = $("#pe-eink-sb-page");
     sbSel.innerHTML = [
-      `<option value="">Keep Current Page (Freeze Screen)</option>`,
+      `<option value="">— Not configured —</option>`,
       `<option value="__frontlight_only__">Frontlight Off Only (Keep Running)</option>`,
       `<option value="__blank_white__">Blank White Screen</option>`,
       ...einkPages.map((p) => `<option value="${escapeHtml(p.id)}">Page: ${escapeHtml(p.name)}</option>`),
     ].join("");
-    sbSel.value = pol?.eink_standby_page_id ?? fallbackDisp.standby_page_id ?? "";
-    $("#pe-eink-sb-wake").checked = pol ? pol.eink_standby_wake_on_tap !== false : (fallbackDisp.standby_wake_on_tap !== false);
-    $("#pe-eink-fl-to").value = String(pol?.eink_fl_timeout_seconds ?? fallbackDisp.fl_timeout_seconds ?? 0);
-    $("#pe-eink-fl-usb").checked = pol ? pol.eink_fl_always_on_usb !== false : (fallbackDisp.fl_always_on_usb !== false);
-    $("#pe-eink-bs-en").checked = pol ? pol.eink_bs_enabled !== false : (fallbackBs.enabled !== false);
-    $("#pe-eink-bs-low").value = String(pol?.eink_bs_low_pct ?? fallbackBs.low_threshold_percent ?? 20);
-    $("#pe-eink-bs-hyst").value = String(pol?.eink_bs_hyst_pct ?? fallbackBs.hysteresis_percent ?? 5);
-    $("#pe-eink-bs-int").value = String(pol?.eink_bs_interval_min ?? fallbackBs.interval_minutes ?? 60);
-    $("#pe-eink-bs-fl").value = String(pol?.eink_bs_low_fl ?? fallbackBs.low_fl_intensity ?? 4);
-    $("#pe-eink-bs-crit").value = String(pol?.eink_bs_crit_pct ?? fallbackBs.critical_threshold_percent ?? 10);
-    $("#pe-eink-bs-wake").value = String(pol?.eink_bs_crit_wake_min ?? fallbackBs.critical_wake_minutes ?? 60);
-    $("#pe-eink-bs-pause").checked = pol ? pol.eink_bs_pause_live !== false : (fallbackBs.pause_live_updates !== false);
-    $("#pe-eink-bs-flov").checked = Boolean(pol ? pol.eink_bs_fl_override : fallbackBs.frontlight_override);
-    $("#pe-eink-bs-crit-en").checked = pol ? pol.eink_bs_crit_enabled !== false : (fallbackBs.critical_enabled !== false);
+    sbSel.value = pol?.eink_standby_page_id ?? "";
+    setTri("pe-eink-sb-wake", pol?.eink_standby_wake_on_tap ?? null);
+    setInputOrBlank("pe-eink-fl-to", pol?.eink_fl_timeout_seconds);
+    setTri("pe-eink-fl-usb", pol?.eink_fl_always_on_usb ?? null);
+    setTri("pe-eink-bs-en", pol?.eink_bs_enabled ?? null);
+    setInputOrBlank("pe-eink-bs-low", pol?.eink_bs_low_pct);
+    setInputOrBlank("pe-eink-bs-hyst", pol?.eink_bs_hyst_pct);
+    setInputOrBlank("pe-eink-bs-int", pol?.eink_bs_interval_min);
+    setInputOrBlank("pe-eink-bs-fl", pol?.eink_bs_low_fl);
+    setInputOrBlank("pe-eink-bs-crit", pol?.eink_bs_crit_pct);
+    setInputOrBlank("pe-eink-bs-wake", pol?.eink_bs_crit_wake_min);
+    setTri("pe-eink-bs-pause", pol?.eink_bs_pause_live ?? null);
+    setTri("pe-eink-bs-flov", pol?.eink_bs_fl_override ?? null);
+    setTri("pe-eink-bs-crit-en", pol?.eink_bs_crit_enabled ?? null);
 
-    $("#pe-eink-gest-en").checked = pol ? pol.eink_gest_enabled !== false : (fallbackGest.enabled !== false);
-    $("#pe-eink-hold").value = String(pol?.eink_manual_hold_minutes ?? fallbackGest.manual_hold_minutes ?? 60);
-    $("#pe-eink-scroll").checked = pol ? pol.eink_widget_scroll !== false : (fallbackGest.widget_scroll_enabled !== false);
-    $("#pe-eink-inter").checked = pol ? pol.eink_interactive_widgets !== false : (fallbackGest.interactive_widgets !== false);
-    $("#pe-eink-hc-ind").checked = pol ? pol.eink_show_hc_indicators !== false : (fallbackGest.show_hot_corner_indicators !== false);
-    $("#pe-eink-fb").checked = pol ? pol.eink_show_feedback !== false : (fallbackGest.show_gesture_feedback !== false);
-    $("#pe-eink-hc-sz").value = String(pol?.eink_hc_icon_size ?? fallbackGest.hot_corner_icon_size_px ?? 16);
-    $("#pe-eink-hc-in").value = String(pol?.eink_hc_inset ?? fallbackGest.hot_corner_inset_px ?? 22);
+    setTri("pe-eink-gest-en", pol?.eink_gest_enabled ?? null);
+    setInputOrBlank("pe-eink-hold", pol?.eink_manual_hold_minutes);
+    setTri("pe-eink-scroll", pol?.eink_widget_scroll ?? null);
+    setTri("pe-eink-inter", pol?.eink_interactive_widgets ?? null);
+    setTri("pe-eink-hc-ind", pol?.eink_show_hc_indicators ?? null);
+    setTri("pe-eink-fb", pol?.eink_show_feedback ?? null);
+    setInputOrBlank("pe-eink-hc-sz", pol?.eink_hc_icon_size);
+    setInputOrBlank("pe-eink-hc-in", pol?.eink_hc_inset);
 
-    const slotDefaults = {
-      power_double_press: pol?.eink_power_double_press || fallbackGest.power_double_press || "disabled",
-      power_triple_press: pol?.eink_power_triple_press || fallbackGest.power_triple_press || "disabled",
-      hot_corner_tl: pol?.eink_hot_corner_tl || fallbackGest.hot_corner_tl || "disabled",
-      hot_corner_tr: pol?.eink_hot_corner_tr || fallbackGest.hot_corner_tr || "open_settings",
-      hot_corner_bl: pol?.eink_hot_corner_bl || fallbackGest.hot_corner_bl || "prev_page",
-      hot_corner_br: pol?.eink_hot_corner_br || fallbackGest.hot_corner_br || "next_page",
-      long_press: pol?.eink_long_press || fallbackGest.long_press || "exit_dashboard",
+    const slotVals = {
+      power_double_press: pol?.eink_power_double_press ?? "",
+      power_triple_press: pol?.eink_power_triple_press ?? "",
+      hot_corner_tl: pol?.eink_hot_corner_tl ?? "",
+      hot_corner_tr: pol?.eink_hot_corner_tr ?? "",
+      hot_corner_bl: pol?.eink_hot_corner_bl ?? "",
+      hot_corner_br: pol?.eink_hot_corner_br ?? "",
+      long_press: pol?.eink_long_press ?? "",
     };
-    const jumpTargets = (pol?.eink_jump_page_targets && Object.keys(pol.eink_jump_page_targets).length)
-      ? pol.eink_jump_page_targets
-      : (fallbackGest.jump_page_targets || {});
+    const jumpTargets = pol?.eink_jump_page_targets || {};
     document.querySelectorAll(".eink-gest-select").forEach((sel) => {
       const slot = sel.getAttribute("data-slot");
       if (!sel.options.length) {
-        sel.innerHTML = GESTURE_ACTIONS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("");
+        sel.innerHTML = `<option value="">— Not configured —</option>` + GESTURE_ACTIONS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("");
       }
-      sel.value = slotDefaults[slot] || "disabled";
+      sel.value = slotVals[slot] || "";
       const tgt = document.querySelector(`.eink-gest-target[data-for-slot="${slot}"]`);
       if (tgt) {
         tgt.innerHTML = einkPages.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
@@ -957,22 +1674,25 @@
     });
     syncEinkGestureTargets();
 
-    $("#pe-motion-en").checked = Boolean(pol?.motion_wake_enabled);
-    $("#pe-motion-sens").value = pol?.motion_sensitivity || "medium";
-    $("#pe-motion-timeout").value = String(pol?.motion_timeout_seconds ?? 120);
-    $("#pe-motion-quiet").checked = Boolean(pol?.motion_wake_in_quiet_hours);
+    // Motion Wake
+    setTri("pe-motion-en", pol?.motion_wake_enabled ?? null);
+    setInputOrBlank("pe-motion-sens", pol?.motion_sensitivity);
+    setInputOrBlank("pe-motion-timeout", pol?.motion_timeout_seconds);
+    setTri("pe-motion-quiet", pol?.motion_wake_in_quiet_hours ?? null);
 
-    $("#pe-lock-task").checked = pol ? pol.lock_task_enabled !== false : true;
-    $("#pe-dis-vol").checked = Boolean(pol?.disallow_volume_keys);
-    $("#pe-dis-usb").checked = Boolean(pol?.disallow_usb_file_transfer);
-    $("#pe-dis-reset").checked = Boolean(pol?.disallow_factory_reset);
-    $("#pe-dis-media").checked = Boolean(pol?.disallow_mount_physical_media);
-    $("#pe-orient").value = pol?.orientation_lock || "auto";
-    $("#pe-pin").value = pol?.kiosk_pin || "0000";
+    // Guardrails & PIN
+    setTri("pe-lock-task", pol?.lock_task_enabled ?? null);
+    setTri("pe-dis-vol", pol?.disallow_volume_keys ?? null);
+    setTri("pe-dis-usb", pol?.disallow_usb_file_transfer ?? null);
+    setTri("pe-dis-reset", pol?.disallow_factory_reset ?? null);
+    setTri("pe-dis-media", pol?.disallow_mount_physical_media ?? null);
+    setInputOrBlank("pe-orient", pol?.orientation_lock);
+    setInputOrBlank("pe-pin", pol?.kiosk_pin);
 
-    $("#pe-reboot-sched").value = pol?.reboot_schedule || "off";
-    $("#pe-reboot-hour").value = String(pol?.reboot_hour ?? 4);
-    $("#pe-reboot-day").value = String(pol?.reboot_weekday ?? 6);
+    // Scheduled Reboot
+    setInputOrBlank("pe-reboot-sched", pol?.reboot_schedule);
+    setInputOrBlank("pe-reboot-hour", pol?.reboot_hour);
+    setInputOrBlank("pe-reboot-day", pol?.reboot_weekday);
 
     peSelectedApps = new Set(pol?.allowed_packages || []);
     peSelectedPages = new Set(pol?.page_ids || []);
@@ -981,6 +1701,11 @@
     if ($("#pe-custom-pkg")) $("#pe-custom-pkg").value = "";
     renderPolicyAppsGrid();
     syncPolicyTargetUi();
+
+    // Auto-select first configured setting category, or first visible setting category for this target
+    const validSecs = sectionsForTarget(target);
+    const firstActiveCat = (pol?.managed_sections || []).find((s) => validSecs.includes(s)) || validSecs[0] || "assignments";
+    activatePolicyTab(firstActiveCat);
     renderHierarchicalSidebar();
   }
 
@@ -1014,6 +1739,7 @@
         if (chk.checked) peSelectedApps.add(pkg);
         else peSelectedApps.delete(pkg);
         $("#pol-dirty-pill").classList.remove("hidden");
+        updatePolicyCategoryCounts();
       });
     });
   }
@@ -1041,6 +1767,7 @@
         if (chk.checked) peSelectedPages.add(pid);
         else peSelectedPages.delete(pid);
         $("#pol-dirty-pill").classList.remove("hidden");
+        updatePolicyCategoryCounts();
       });
     });
   }
@@ -1048,7 +1775,7 @@
   // ==================== PAGES ====================
   async function loadPagesView() {
     selectedPageId = null;
-    document.title = "Pages · Clere Devices";
+    if (mdmActive) document.title = "Pages · Clere — Device Management";
     $("#pages-overview-view").classList.remove("hidden");
     $("#page-detail-view").classList.add("hidden");
     try { pagesOverview = await apiFetch("/tablet/pages-overview"); } catch {}
@@ -1185,17 +1912,66 @@
     });
   }
 
+  function activatePageTab(tabName, focus = false) {
+    const pgTabs = Array.from(document.querySelectorAll("#pg-ws-nav [data-pg-tab]"));
+    pgTabs.forEach((b) => {
+      const on = b.getAttribute("data-pg-tab") === tabName;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      b.setAttribute("tabindex", on ? "0" : "-1");
+      if (on && focus) { b.focus(); b.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+    });
+    document.querySelectorAll("[data-pg-panel]").forEach((p) => {
+      p.classList.toggle("hidden", p.getAttribute("data-pg-panel") !== tabName);
+    });
+    if (tabName === "preview") {
+      const pg = allOverviewPages().find((p) => p.id === selectedPageId);
+      const frame = $("#pg-preview-frame");
+      if (pg && (!frame?.getAttribute("src") || !frame.src)) {
+        renderPagePreview(pg, false);
+      } else {
+        requestAnimationFrame(layoutPagePreview);
+      }
+    }
+  }
+
+  function updatePageDetailCounts() {
+    const dBadge = $("#pg-count-devices");
+    const pBadge = $("#pg-count-policies");
+    const pg = allOverviewPages().find((p) => p.id === selectedPageId);
+    const isEink = pg?.kind === "eink";
+    const pool = isEink ? (pagesOverview.eink_devices || []) : (pagesOverview.tablets || []);
+    const effDevCnt = pool.filter((t) => {
+      const src = t.page_sources?.[selectedPageId];
+      return Boolean(src && src !== "direct") || pgSelectedDevs.has(t.id);
+    }).length;
+    if (dBadge) { dBadge.textContent = String(effDevCnt); dBadge.classList.toggle("has-val", effDevCnt > 0); }
+    if (pBadge) { pBadge.textContent = String(pgSelectedPols.size); pBadge.classList.toggle("has-val", pgSelectedPols.size > 0); }
+  }
+
   function openPageDetail(pageId) {
     selectedPageId = pageId;
     const pg = allOverviewPages().find((p) => p.id === pageId);
     if (!pg) { loadPagesView(); return; }
     const isEink = pg.kind === "eink";
     const targetKind = isEink ? "eink" : "tablet";
-    document.title = `${pg.name} · Pages · Clere Devices`;
+    if (mdmActive) document.title = `${pg.name} · Pages · Clere — Device Management`;
     $("#pages-overview-view").classList.add("hidden");
     $("#page-detail-view").classList.remove("hidden");
     $("#page-detail-title").textContent = pg.name;
     $("#page-detail-meta").textContent = `${isEink ? "E-Ink Page" : "Tablet Page"} · ${pg.widget_count} widgets · ${pg.enabled ? "Enabled" : "Disabled"}`;
+    const editLink = $("#btn-pg-edit-studio");
+    if (editLink) {
+      const targetMode = isEink ? "eink" : "tablet";
+      editLink.setAttribute("href", `${APP_BASE}/?mode=${targetMode}&page=${encodeURIComponent(pageId)}`);
+      editLink.onclick = (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        if (window.ClereShell) {
+          ev.preventDefault();
+          window.ClereShell.switchView("studio", { mode: targetMode, pageId });
+        }
+      };
+    }
     $("#pg-dirty-pill").classList.add("hidden");
     $("#pg-policies-card")?.classList.remove("hidden");
     if ($("#pg-dev-search")) $("#pg-dev-search").value = "";
@@ -1211,23 +1987,16 @@
         .map((p) => p.id)
     );
     resetPagePreview();
+    activatePageTab("devices");
     renderPageDetailGrids();
+    updatePageDetailCounts();
     renderHierarchicalSidebar();
   }
 
   function resetPagePreview() {
-    const stage = $("#pg-preview-stage");
     const frame = $("#pg-preview-frame");
-    const tog = $("#btn-pg-preview-toggle");
-    const ref = $("#btn-pg-preview-refresh");
     const meta = $("#pg-preview-meta");
-    if (stage) stage.classList.add("hidden");
-    if (ref) ref.classList.add("hidden");
-    if (tog) {
-      tog.textContent = "Show Preview";
-      tog.setAttribute("aria-expanded", "false");
-    }
-    if (meta) meta.textContent = "Hidden by default — click Show Preview to load a live render.";
+    if (meta) meta.textContent = "Live render loads on demand when viewing this tab.";
     if (frame) frame.removeAttribute("src");
   }
 
@@ -1332,7 +2101,7 @@
 
   // ==================== APPS ====================
   async function loadAppsView() {
-    document.title = "Apps · Clere Devices";
+    if (mdmActive) document.title = "Apps · Clere — Device Management";
     try { libraryData = await apiFetch("/tablet/library/apps"); } catch {}
     renderAppsView();
   }
@@ -1601,31 +2370,20 @@
     $("#btn-fleet-reload")?.addEventListener("click", () => runFleetBulkAction("browser.reload"));
     $("#btn-fleet-ota")?.addEventListener("click", () => runFleetBulkAction("system.ota"));
     $("#btn-fleet-refresh")?.addEventListener("click", () => refreshAll());
-    $("#btn-pg-preview-toggle")?.addEventListener("click", () => {
-      const stage = $("#pg-preview-stage");
-      const tog = $("#btn-pg-preview-toggle");
-      const ref = $("#btn-pg-preview-refresh");
-      const frame = $("#pg-preview-frame");
-      if (!stage || !tog) return;
-      const willShow = stage.classList.contains("hidden");
-      if (willShow) {
-        stage.classList.remove("hidden");
-        ref?.classList.remove("hidden");
-        tog.textContent = "Hide Preview";
-        tog.setAttribute("aria-expanded", "true");
-        const pg = allOverviewPages().find((p) => p.id === selectedPageId);
-        if (pg && (!frame?.getAttribute("src") || !frame.src)) {
-          renderPagePreview(pg, false);
-        } else {
-          requestAnimationFrame(layoutPagePreview);
-        }
-      } else {
-        stage.classList.add("hidden");
-        ref?.classList.add("hidden");
-        tog.textContent = "Show Preview";
-        tog.setAttribute("aria-expanded", "false");
-      }
+    // Page detail side-tabs (Assigned Devices | Assigned Policies | Page Preview)
+    const pgTabs = Array.from(document.querySelectorAll("#pg-ws-nav [data-pg-tab]"));
+    pgTabs.forEach((b, idx) => {
+      b.addEventListener("click", () => activatePageTab(b.getAttribute("data-pg-tab")));
+      b.addEventListener("keydown", (ev) => {
+        const nextKey = wsMq.matches ? "ArrowRight" : "ArrowDown";
+        const prevKey = wsMq.matches ? "ArrowLeft" : "ArrowUp";
+        if (ev.key === nextKey) { ev.preventDefault(); activatePageTab(pgTabs[(idx + 1) % pgTabs.length].getAttribute("data-pg-tab"), true); }
+        else if (ev.key === prevKey) { ev.preventDefault(); activatePageTab(pgTabs[(idx - 1 + pgTabs.length) % pgTabs.length].getAttribute("data-pg-tab"), true); }
+        else if (ev.key === "Home") { ev.preventDefault(); activatePageTab(pgTabs[0].getAttribute("data-pg-tab"), true); }
+        else if (ev.key === "End") { ev.preventDefault(); activatePageTab(pgTabs[pgTabs.length - 1].getAttribute("data-pg-tab"), true); }
+      });
     });
+    $("#page-assign-form")?.addEventListener("change", () => updatePageDetailCounts());
     $("#btn-pg-preview-refresh")?.addEventListener("click", () => {
       const pg = allOverviewPages().find((p) => p.id === selectedPageId);
       if (pg) renderPagePreview(pg, true);
@@ -1636,7 +2394,18 @@
     $("#btn-back-to-devices")?.addEventListener("click", () => showFleetList());
     $("#btn-dev-goto-policies")?.addEventListener("click", () => switchNav("policies"));
 
-    // Device detail tabs with roving tabindex + arrow keys
+    // Sync vertical/horizontal aria-orientation for all inner workspace tablists
+    const wsMq = window.matchMedia("(max-width: 1039px)");
+    const syncWsOrientation = () => {
+      const orient = wsMq.matches ? "horizontal" : "vertical";
+      document.querySelectorAll(".mdm-ws-nav[role='tablist']").forEach((nav) => {
+        nav.setAttribute("aria-orientation", orient);
+      });
+    };
+    syncWsOrientation();
+    wsMq.addEventListener("change", syncWsOrientation);
+
+    // Device detail side-tabs with roving tabindex + vertical/horizontal arrow keys
     const dTabs = Array.from(document.querySelectorAll("[data-dev-tab]"));
     function activateDevTab(btn, focus = false) {
       const target = btn.getAttribute("data-dev-tab");
@@ -1649,13 +2418,18 @@
       document.querySelectorAll("[data-dev-pane]").forEach((p) => {
         p.classList.toggle("hidden", p.getAttribute("data-dev-pane") !== target);
       });
-      if (focus) btn.focus();
+      if (focus) {
+        btn.focus();
+        btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
     }
     dTabs.forEach((btn, idx) => {
       btn.addEventListener("click", () => activateDevTab(btn));
       btn.addEventListener("keydown", (ev) => {
-        if (ev.key === "ArrowRight") { ev.preventDefault(); activateDevTab(dTabs[(idx + 1) % dTabs.length], true); }
-        else if (ev.key === "ArrowLeft") { ev.preventDefault(); activateDevTab(dTabs[(idx - 1 + dTabs.length) % dTabs.length], true); }
+        const nextKey = wsMq.matches ? "ArrowRight" : "ArrowDown";
+        const prevKey = wsMq.matches ? "ArrowLeft" : "ArrowUp";
+        if (ev.key === nextKey) { ev.preventDefault(); activateDevTab(dTabs[(idx + 1) % dTabs.length], true); }
+        else if (ev.key === prevKey) { ev.preventDefault(); activateDevTab(dTabs[(idx - 1 + dTabs.length) % dTabs.length], true); }
         else if (ev.key === "Home") { ev.preventDefault(); activateDevTab(dTabs[0], true); }
         else if (ev.key === "End") { ev.preventDefault(); activateDevTab(dTabs[dTabs.length - 1], true); }
       });
@@ -1739,7 +2513,37 @@
     $("#btn-mdm-copy-logs")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText($("#mdm-logs-pre").textContent || ""); showToast("Logs copied"); } catch {} });
     $("#btn-mdm-clear-logs")?.addEventListener("click", () => { $("#mdm-logs-pre").textContent = ""; });
 
-    // Policies editor
+    // Policies subview switcher (Policies | Defaults) & Defaults platform + category side-tabs
+    initBiStateControls();
+    document.querySelectorAll("[data-pol-subview]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.getAttribute("data-pol-subview") === "defaults") openPolicyDefaultsView();
+        else loadPoliciesView();
+      });
+    });
+    document.querySelectorAll("[data-def-platform]").forEach((btn) => {
+      btn.addEventListener("click", () => selectDefPlatform(btn.getAttribute("data-def-platform")));
+    });
+    document.querySelectorAll("#def-ws-nav [data-def-cat]").forEach((b) => {
+      b.addEventListener("click", () => activateDefCat(b.getAttribute("data-def-cat")));
+      b.addEventListener("keydown", (ev) => {
+        const visibleTabs = Array.from(document.querySelectorAll("#def-ws-nav [data-def-cat]")).filter((t) => !t.classList.contains("hidden"));
+        const idx = visibleTabs.indexOf(b);
+        if (idx < 0) return;
+        const nextKey = wsMq.matches ? "ArrowRight" : "ArrowDown";
+        const prevKey = wsMq.matches ? "ArrowLeft" : "ArrowUp";
+        if (ev.key === nextKey) { ev.preventDefault(); activateDefCat(visibleTabs[(idx + 1) % visibleTabs.length].getAttribute("data-def-cat"), true); }
+        else if (ev.key === prevKey) { ev.preventDefault(); activateDefCat(visibleTabs[(idx - 1 + visibleTabs.length) % visibleTabs.length].getAttribute("data-def-cat"), true); }
+        else if (ev.key === "Home") { ev.preventDefault(); activateDefCat(visibleTabs[0].getAttribute("data-def-cat"), true); }
+        else if (ev.key === "End") { ev.preventDefault(); activateDefCat(visibleTabs[visibleTabs.length - 1].getAttribute("data-def-cat"), true); }
+      });
+    });
+    $("#policy-defaults-form")?.addEventListener("input", () => $("#def-dirty-pill")?.classList.remove("hidden"));
+    $("#policy-defaults-form")?.addEventListener("change", () => $("#def-dirty-pill")?.classList.remove("hidden"));
+    $("#btn-def-save")?.addEventListener("click", () => savePolicyDefaults());
+
+    // Policies editor (sparse tri-state + inner side-tabbed categories)
+    initTriStateControls();
     document.querySelectorAll("[data-new-policy-target]").forEach((b) => {
       b.addEventListener("click", () => openPolicyEditor(null, b.getAttribute("data-new-policy-target") || "tablet"));
     });
@@ -1747,9 +2551,50 @@
       syncPolicyTargetUi();
       $("#pol-dirty-pill").classList.remove("hidden");
     });
-    $("#pe-eink-contrast")?.addEventListener("input", (e) => {
-      $("#pe-eink-contrast-val").textContent = Number(e.target.value).toFixed(2);
+
+    // Policy editor inner category side-tabs
+    document.querySelectorAll("#pe-ws-nav [data-pe-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => activatePolicyTab(btn.getAttribute("data-pe-tab")));
+      btn.addEventListener("keydown", (ev) => {
+        const visibleTabs = Array.from(document.querySelectorAll("#pe-ws-nav [data-pe-tab]")).filter((t) => !t.classList.contains("hidden"));
+        const idx = visibleTabs.indexOf(btn);
+        if (idx < 0) return;
+        const nextKey = wsMq.matches ? "ArrowRight" : "ArrowDown";
+        const prevKey = wsMq.matches ? "ArrowLeft" : "ArrowUp";
+        if (ev.key === nextKey) { ev.preventDefault(); activatePolicyTab(visibleTabs[(idx + 1) % visibleTabs.length].getAttribute("data-pe-tab"), true); }
+        else if (ev.key === prevKey) { ev.preventDefault(); activatePolicyTab(visibleTabs[(idx - 1 + visibleTabs.length) % visibleTabs.length].getAttribute("data-pe-tab"), true); }
+        else if (ev.key === "Home") { ev.preventDefault(); activatePolicyTab(visibleTabs[0].getAttribute("data-pe-tab"), true); }
+        else if (ev.key === "End") { ev.preventDefault(); activatePolicyTab(visibleTabs[visibleTabs.length - 1].getAttribute("data-pe-tab"), true); }
+      });
     });
+
+    // Reset Category / Clear Selection buttons inside Policy Editor
+    document.querySelectorAll("[data-pe-clear-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.getAttribute("data-pe-clear-cat");
+        const panel = document.querySelector(`[data-pe-panel="${cat}"]`);
+        if (!panel) return;
+        if (cat === "allowed_apps") {
+          peSelectedApps.clear();
+          renderPolicyAppsGrid();
+        } else if (cat === "pages") {
+          peSelectedPages.clear();
+          renderPolicyPagesGrid();
+        } else {
+          panel.querySelectorAll("input, select").forEach((el) => {
+            if (el.type === "search") return;
+            el.value = "";
+          });
+          panel.querySelectorAll(".mdm-tri[data-tri-id]").forEach((grp) => {
+            setTri(grp.getAttribute("data-tri-id"), null);
+          });
+          if (cat === "eink_power" || cat === "eink_touch") syncEinkGestureTargets();
+        }
+        $("#pol-dirty-pill")?.classList.remove("hidden");
+        updatePolicyCategoryCounts();
+      });
+    });
+
     $("#btn-back-to-policies")?.addEventListener("click", () => loadPoliciesView());
     $("#btn-pol-cancel")?.addEventListener("click", () => loadPoliciesView());
     $("#pe-apps-search")?.addEventListener("input", () => renderPolicyAppsGrid());
@@ -1776,115 +2621,113 @@
       inp.value = "";
       renderPolicyAppsGrid();
       $("#pol-dirty-pill").classList.remove("hidden");
+      updatePolicyCategoryCounts();
     });
-    $("#btn-pol-full-blueprint")?.addEventListener("click", () => {
-      const target = $("#pe-target")?.value || "tablet";
-      sectionsForTarget(target).forEach((sec) => syncSectionCardUi(sec, true));
+    $("#policy-editor-form")?.addEventListener("input", () => {
       $("#pol-dirty-pill").classList.remove("hidden");
+      updatePolicyCategoryCounts();
     });
-    document.querySelectorAll("[data-sec-toggle]").forEach((chk) => {
-      chk.addEventListener("change", () => {
-        syncSectionCardUi(chk.getAttribute("data-sec-toggle"), chk.checked);
-        $("#pol-dirty-pill").classList.remove("hidden");
-      });
+    $("#policy-editor-form")?.addEventListener("change", () => {
+      $("#pol-dirty-pill").classList.remove("hidden");
+      updatePolicyCategoryCounts();
     });
-    $("#policy-editor-form")?.addEventListener("input", () => $("#pol-dirty-pill").classList.remove("hidden"));
     $("#policy-editor-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const target = $("#pe-target")?.value || "tablet";
-      const allowedSecs = new Set(sectionsForTarget(target));
-      const managed_sections = ALL_SECTIONS.filter((s) => allowedSecs.has(s) && document.querySelector(`[data-sec-toggle="${s}"]`)?.checked);
       const jumpTargets = {};
-      document.querySelectorAll(".eink-gest-target").forEach((sel) => {
-        const slot = sel.getAttribute("data-for-slot");
-        if (slot && sel.value) jumpTargets[slot] = sel.value;
+      document.querySelectorAll(".eink-gest-select").forEach((sel) => {
+        const slot = sel.getAttribute("data-slot");
+        if (slot && sel.value === "jump_watchface") {
+          const tgt = document.querySelector(`.eink-gest-target[data-for-slot="${slot}"]`);
+          if (tgt && tgt.value) jumpTargets[slot] = tgt.value;
+        }
       });
       const payload = {
         id: editingPolicyId || ($("#pe-name").value || "policy").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
         name: $("#pe-name").value.trim(),
         description: $("#pe-desc").value.trim(),
         target,
-        managed_sections,
-        location_name: $("#pe-loc-name").value.trim() || "New York",
-        latitude: Number($("#pe-loc-lat").value || 40.7128),
-        longitude: Number($("#pe-loc-lon").value || -74.006),
-        units: $("#pe-loc-units").value || "imperial",
-        timezone: $("#pe-loc-tz").value.trim() || "America/New_York",
-        schedule_interval_minutes: Number($("#pe-sched-interval").value || 15),
-        schedule_mode: $("#pe-sched-mode").value || "schedule",
-        quiet_hours_enabled: $("#pe-qh-enabled").checked,
-        quiet_interval_minutes: Number($("#pe-qh-interval").value || 60),
-        quiet_fl_intensity: Number($("#pe-qh-fl").value || 0),
-        quiet_fl_override: $("#pe-qh-fl-override").checked,
-        quiet_mode: $("#pe-qmode").value,
-        quiet_use_custom_hours: $("#pe-qsched").value === "custom",
-        quiet_start_hour: Number($("#pe-qstart").value || 23),
-        quiet_end_hour: Number($("#pe-qend").value || 6),
-        quiet_brightness: Number($("#pe-qbr").value || 15),
-        day_brightness: Number($("#pe-dbr").value || 180),
-        auto_brightness: $("#pe-autobr").checked,
-        tablet_orientation: $("#pe-tab-orient").value || "landscape_cw",
-        tablet_theme: $("#pe-tab-theme").value || "ambient_dark",
-        tablet_idle_return_seconds: Number($("#pe-tab-idle").value || 0),
-        tablet_padding_px: Number($("#pe-tab-pad").value || 14),
-        tablet_gap_px: Number($("#pe-tab-gap").value || 12),
-        tablet_is_eink_webview: $("#pe-tab-eink-wv").checked,
-        motion_wake_enabled: $("#pe-motion-en").checked,
-        motion_sensitivity: $("#pe-motion-sens").value,
-        motion_timeout_seconds: Number($("#pe-motion-timeout").value || 120),
-        motion_wake_in_quiet_hours: $("#pe-motion-quiet").checked,
-        kiosk_pin: $("#pe-pin").value.trim() || "0000",
-        lock_task_enabled: $("#pe-lock-task").checked,
-        disallow_volume_keys: $("#pe-dis-vol").checked,
-        disallow_usb_file_transfer: $("#pe-dis-usb").checked,
-        disallow_factory_reset: $("#pe-dis-reset").checked,
-        disallow_mount_physical_media: $("#pe-dis-media").checked,
-        orientation_lock: $("#pe-orient").value,
-        reboot_schedule: $("#pe-reboot-sched").value,
-        reboot_hour: Number($("#pe-reboot-hour").value || 4),
-        reboot_weekday: Number($("#pe-reboot-day").value || 6),
-        eink_orientation: $("#pe-eink-orient").value || "portrait",
-        eink_frontlight: Number($("#pe-eink-fl").value || 0),
-        eink_theme: $("#pe-eink-theme").value || "auto",
-        eink_contrast: Number($("#pe-eink-contrast").value || 1.15),
-        eink_padding_px: Number($("#pe-eink-pad").value || 12),
-        eink_gap_px: Number($("#pe-eink-gap").value || 10),
-        eink_dither: $("#pe-eink-dither").checked,
-        eink_fast_page_flip: $("#pe-eink-fast-flip").checked,
-        eink_clean_every_n_flips: Number($("#pe-eink-clean").value || 6),
-        eink_page_transition: $("#pe-eink-trans").value || "sweep_lr",
-        eink_standby_page_id: $("#pe-eink-sb-page").value || "",
-        eink_standby_wake_on_tap: $("#pe-eink-sb-wake").checked,
-        eink_fl_timeout_seconds: Number($("#pe-eink-fl-to").value || 0),
-        eink_fl_always_on_usb: $("#pe-eink-fl-usb").checked,
-        eink_power_double_press: $("#pe-eink-pdbl").value || "disabled",
-        eink_power_triple_press: $("#pe-eink-ptrp").value || "disabled",
-        eink_bs_enabled: $("#pe-eink-bs-en").checked,
-        eink_bs_low_pct: Number($("#pe-eink-bs-low").value || 20),
-        eink_bs_hyst_pct: Number($("#pe-eink-bs-hyst").value || 5),
-        eink_bs_interval_min: Number($("#pe-eink-bs-int").value || 60),
-        eink_bs_pause_live: $("#pe-eink-bs-pause").checked,
-        eink_bs_fl_override: $("#pe-eink-bs-flov").checked,
-        eink_bs_low_fl: Number($("#pe-eink-bs-fl").value || 4),
-        eink_bs_crit_enabled: $("#pe-eink-bs-crit-en").checked,
-        eink_bs_crit_pct: Number($("#pe-eink-bs-crit").value || 10),
-        eink_bs_crit_wake_min: Number($("#pe-eink-bs-wake").value || 60),
-        eink_gest_enabled: $("#pe-eink-gest-en").checked,
-        eink_hot_corner_tl: $("#pe-eink-tl").value || "disabled",
-        eink_hot_corner_tr: $("#pe-eink-tr").value || "open_settings",
-        eink_hot_corner_bl: $("#pe-eink-bl").value || "prev_page",
-        eink_hot_corner_br: $("#pe-eink-br").value || "next_page",
-        eink_long_press: $("#pe-eink-long").value || "exit_dashboard",
-        eink_manual_hold_minutes: Number($("#pe-eink-hold").value ?? 60),
-        eink_widget_scroll: $("#pe-eink-scroll").checked,
-        eink_interactive_widgets: $("#pe-eink-inter").checked,
-        eink_show_hc_indicators: $("#pe-eink-hc-ind").checked,
-        eink_hc_icon_size: Number($("#pe-eink-hc-sz").value || 16),
-        eink_hc_inset: Number($("#pe-eink-hc-in").value || 22),
-        eink_show_feedback: $("#pe-eink-fb").checked,
-        eink_jump_page_targets: jumpTargets,
-        allowed_packages: Array.from(peSelectedApps),
-        page_ids: Array.from(peSelectedPages),
+        sparse_migrated: true,
+        location_name: target === "all" ? readStrOrNull("pe-loc-name") : null,
+        latitude: target === "all" ? readFloatOrNull("pe-loc-lat") : null,
+        longitude: target === "all" ? readFloatOrNull("pe-loc-lon") : null,
+        units: target === "all" ? readStrOrNull("pe-loc-units") : null,
+        timezone: target === "all" ? readStrOrNull("pe-loc-tz") : null,
+        schedule_interval_minutes: target === "eink" ? readIntOrNull("pe-sched-interval") : null,
+        schedule_mode: target === "eink" ? readStrOrNull("pe-sched-mode") : null,
+        quiet_hours_enabled: target === "eink" ? getTri("pe-qh-enabled") : null,
+        quiet_interval_minutes: target === "eink" ? readIntOrNull("pe-qh-interval") : null,
+        quiet_fl_intensity: target === "eink" ? readIntOrNull("pe-qh-fl") : null,
+        quiet_fl_override: target === "eink" ? getTri("pe-qh-fl-override") : null,
+        quiet_mode: target === "tablet" ? readStrOrNull("pe-qmode") : null,
+        quiet_use_custom_hours: null,
+        quiet_start_hour: target === "all" ? readIntOrNull("pe-qstart") : null,
+        quiet_end_hour: target === "all" ? readIntOrNull("pe-qend") : null,
+        quiet_brightness: target === "tablet" ? readIntOrNull("pe-qbr") : null,
+        day_brightness: target === "tablet" ? readIntOrNull("pe-dbr") : null,
+        auto_brightness: target === "tablet" ? getTri("pe-autobr") : null,
+        tablet_orientation: target === "tablet" ? readStrOrNull("pe-tab-orient") : null,
+        tablet_theme: target === "tablet" ? readStrOrNull("pe-tab-theme") : null,
+        tablet_idle_return_seconds: target === "tablet" ? readIntOrNull("pe-tab-idle") : null,
+        tablet_padding_px: target === "tablet" ? readIntOrNull("pe-tab-pad") : null,
+        tablet_gap_px: target === "tablet" ? readIntOrNull("pe-tab-gap") : null,
+        tablet_is_eink_webview: target === "tablet" ? getTri("pe-tab-eink-wv") : null,
+        motion_wake_enabled: target === "tablet" ? getTri("pe-motion-en") : null,
+        motion_sensitivity: target === "tablet" ? readStrOrNull("pe-motion-sens") : null,
+        motion_timeout_seconds: target === "tablet" ? readIntOrNull("pe-motion-timeout") : null,
+        motion_wake_in_quiet_hours: target === "tablet" ? getTri("pe-motion-quiet") : null,
+        kiosk_pin: target === "tablet" ? readStrOrNull("pe-pin") : null,
+        lock_task_enabled: target === "tablet" ? getTri("pe-lock-task") : null,
+        disallow_volume_keys: target === "tablet" ? getTri("pe-dis-vol") : null,
+        disallow_usb_file_transfer: target === "tablet" ? getTri("pe-dis-usb") : null,
+        disallow_factory_reset: target === "tablet" ? getTri("pe-dis-reset") : null,
+        disallow_mount_physical_media: target === "tablet" ? getTri("pe-dis-media") : null,
+        orientation_lock: target === "tablet" ? readStrOrNull("pe-orient") : null,
+        reboot_schedule: target === "tablet" ? readStrOrNull("pe-reboot-sched") : null,
+        reboot_hour: target === "tablet" ? readIntOrNull("pe-reboot-hour") : null,
+        reboot_weekday: target === "tablet" ? readIntOrNull("pe-reboot-day") : null,
+        eink_orientation: target === "eink" ? readStrOrNull("pe-eink-orient") : null,
+        eink_frontlight: target === "eink" ? readIntOrNull("pe-eink-fl") : null,
+        eink_theme: target === "eink" ? readStrOrNull("pe-eink-theme") : null,
+        eink_contrast: target === "eink" ? readFloatOrNull("pe-eink-contrast") : null,
+        eink_padding_px: target === "eink" ? readIntOrNull("pe-eink-pad") : null,
+        eink_gap_px: target === "eink" ? readIntOrNull("pe-eink-gap") : null,
+        eink_dither: target === "eink" ? getTri("pe-eink-dither") : null,
+        eink_fast_page_flip: target === "eink" ? getTri("pe-eink-fast-flip") : null,
+        eink_clean_every_n_flips: target === "eink" ? readIntOrNull("pe-eink-clean") : null,
+        eink_page_transition: target === "eink" ? readStrOrNull("pe-eink-trans") : null,
+        eink_standby_page_id: target === "eink" ? readStrOrNull("pe-eink-sb-page") : null,
+        eink_standby_wake_on_tap: target === "eink" ? getTri("pe-eink-sb-wake") : null,
+        eink_fl_timeout_seconds: target === "eink" ? readIntOrNull("pe-eink-fl-to") : null,
+        eink_fl_always_on_usb: target === "eink" ? getTri("pe-eink-fl-usb") : null,
+        eink_power_double_press: target === "eink" ? readStrOrNull("pe-eink-pdbl") : null,
+        eink_power_triple_press: target === "eink" ? readStrOrNull("pe-eink-ptrp") : null,
+        eink_bs_enabled: target === "eink" ? getTri("pe-eink-bs-en") : null,
+        eink_bs_low_pct: target === "eink" ? readIntOrNull("pe-eink-bs-low") : null,
+        eink_bs_hyst_pct: target === "eink" ? readIntOrNull("pe-eink-bs-hyst") : null,
+        eink_bs_interval_min: target === "eink" ? readIntOrNull("pe-eink-bs-int") : null,
+        eink_bs_pause_live: target === "eink" ? getTri("pe-eink-bs-pause") : null,
+        eink_bs_fl_override: target === "eink" ? getTri("pe-eink-bs-flov") : null,
+        eink_bs_low_fl: target === "eink" ? readIntOrNull("pe-eink-bs-fl") : null,
+        eink_bs_crit_enabled: target === "eink" ? getTri("pe-eink-bs-crit-en") : null,
+        eink_bs_crit_pct: target === "eink" ? readIntOrNull("pe-eink-bs-crit") : null,
+        eink_bs_crit_wake_min: target === "eink" ? readIntOrNull("pe-eink-bs-wake") : null,
+        eink_gest_enabled: target === "eink" ? getTri("pe-eink-gest-en") : null,
+        eink_hot_corner_tl: target === "eink" ? readStrOrNull("pe-eink-tl") : null,
+        eink_hot_corner_tr: target === "eink" ? readStrOrNull("pe-eink-tr") : null,
+        eink_hot_corner_bl: target === "eink" ? readStrOrNull("pe-eink-bl") : null,
+        eink_hot_corner_br: target === "eink" ? readStrOrNull("pe-eink-br") : null,
+        eink_long_press: target === "eink" ? readStrOrNull("pe-eink-long") : null,
+        eink_manual_hold_minutes: target === "eink" ? readIntOrNull("pe-eink-hold") : null,
+        eink_widget_scroll: target === "eink" ? getTri("pe-eink-scroll") : null,
+        eink_interactive_widgets: target === "eink" ? getTri("pe-eink-inter") : null,
+        eink_show_hc_indicators: target === "eink" ? getTri("pe-eink-hc-ind") : null,
+        eink_hc_icon_size: target === "eink" ? readIntOrNull("pe-eink-hc-sz") : null,
+        eink_hc_inset: target === "eink" ? readIntOrNull("pe-eink-hc-in") : null,
+        eink_show_feedback: target === "eink" ? getTri("pe-eink-fb") : null,
+        eink_jump_page_targets: target === "eink" ? jumpTargets : {},
+        allowed_packages: target === "tablet" ? Array.from(peSelectedApps) : [],
+        page_ids: (target === "tablet" || target === "eink") ? Array.from(peSelectedPages) : [],
       };
       const assignedIds = Array.from(document.querySelectorAll("[data-pe-dev]:checked")).map((c) => c.getAttribute("data-pe-dev"));
       try {
@@ -1896,7 +2739,7 @@
           savedId = res.policy.id;
         }
         await apiFetch(`/tablet/policies/${encodeURIComponent(savedId)}/assign`, { method: "POST", body: JSON.stringify({ device_ids: assignedIds }) });
-        showToast("Policy saved & synced to tablets");
+        showToast("Policy saved & synced");
         await refreshAll();
         loadPoliciesView();
       } catch (err) {
@@ -2095,7 +2938,7 @@
     const bs = config?.battery_save || {};
     const pages = config?.pages || [];
 
-    document.title = `${dev.name} · Clere Devices`;
+    if (mdmActive) document.title = `${dev.name} · Clere — Device Management`;
     $("#eink-dev-name").textContent = dev.name;
     $("#eink-dev-dot").classList.toggle("online", online);
     $("#eink-dev-status-text").textContent = online
@@ -2344,7 +3187,10 @@
         b.classList.toggle("active", on);
         b.setAttribute("aria-selected", String(on));
         b.setAttribute("tabindex", on ? "0" : "-1");
-        if (on && focusTab) b.focus();
+        if (on && focusTab) {
+          b.focus();
+          b.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
       });
       document.querySelectorAll("[data-eink-pane]").forEach((p) => {
         p.classList.toggle("hidden", p.getAttribute("data-eink-pane") !== tabName);
@@ -2354,8 +3200,12 @@
     einkTabs.forEach((b, idx) => {
       b.addEventListener("click", () => activateEinkTab(b.getAttribute("data-eink-tab")));
       b.addEventListener("keydown", (ev) => {
-        if (ev.key === "ArrowRight") { ev.preventDefault(); activateEinkTab(einkTabs[(idx + 1) % einkTabs.length].getAttribute("data-eink-tab"), true); }
-        else if (ev.key === "ArrowLeft") { ev.preventDefault(); activateEinkTab(einkTabs[(idx - 1 + einkTabs.length) % einkTabs.length].getAttribute("data-eink-tab"), true); }
+        const nextKey = wsMq.matches ? "ArrowRight" : "ArrowDown";
+        const prevKey = wsMq.matches ? "ArrowLeft" : "ArrowUp";
+        if (ev.key === nextKey) { ev.preventDefault(); activateEinkTab(einkTabs[(idx + 1) % einkTabs.length].getAttribute("data-eink-tab"), true); }
+        else if (ev.key === prevKey) { ev.preventDefault(); activateEinkTab(einkTabs[(idx - 1 + einkTabs.length) % einkTabs.length].getAttribute("data-eink-tab"), true); }
+        else if (ev.key === "Home") { ev.preventDefault(); activateEinkTab(einkTabs[0].getAttribute("data-eink-tab"), true); }
+        else if (ev.key === "End") { ev.preventDefault(); activateEinkTab(einkTabs[einkTabs.length - 1].getAttribute("data-eink-tab"), true); }
       });
     });
 
@@ -3077,192 +3927,233 @@
     }
   }
 
-  function openEffectivePolicyModal(dev) {
+  async function openEffectivePolicyModal(dev) {
     const dlg = $("#mdm-effective-dialog");
     const body = $("#mdm-effective-body");
     if (!dlg || !body || !dev) return;
-    const isTab = dev.kind === "tablet";
-    const polById = new Map((policiesData.policies || []).map((p) => [p.id, p]));
-    const assignedPols = (dev.android_kiosk?.policy_ids || []).map((pid) => polById.get(pid)).filter(Boolean);
-
-    const resolveSec = (sec) => {
-      let winner = null;
-      for (const p of assignedPols) {
-        if ((p.managed_sections || []).includes(sec)) winner = p;
-      }
-      return winner;
-    };
 
     $("#mdm-effective-title").textContent = `Effective Policy · ${dev.name}`;
-    $("#mdm-effective-sub").textContent = `${assignedPols.length} assigned polic${assignedPols.length === 1 ? "y" : "ies"} · Read-only`;
+    $("#mdm-effective-sub").textContent = "Loading effective configuration…";
+    body.innerHTML = `<div class="muted" style="padding:12px;">Resolving per-setting precedence…</div>`;
+    dlg.showModal();
 
-    const locPol = resolveSec("location");
-    const loc = locPol || config?.location || {};
-    const tz = locPol?.timezone || config?.schedule?.timezone || "America/New_York";
-
-    const sections = [];
-    sections.push({
-      title: "Location & Timezone",
-      pol: locPol,
-      items: [
-        ["Location", loc.location_name || "New York"],
-        ["Timezone", tz],
-        ["Units", (loc.units || "imperial") === "metric" ? "Metric (°C, km/h)" : "Imperial (°F, mph)"],
-        ["Coordinates", `${loc.latitude ?? 40.7128}, ${loc.longitude ?? -74.006}`],
-      ],
-    });
-
-    if (isTab) {
-      const qPol = resolveSec("quiet_hours");
-      const dPol = resolveSec("tablet_display");
-      const mPol = resolveSec("motion_wake");
-      const gPol = resolveSec("guardrails");
-      const rPol = resolveSec("scheduled_reboot");
-      const aPol = resolveSec("allowed_apps");
-      const pPol = resolveSec("pages");
-      const ak = dev.android_kiosk || {};
-      const td = config?.tablet_display || {};
-      const ovTab = (pagesOverview.tablets || []).find((t) => t.id === dev.id);
-      const pgMap = new Map((pagesOverview.pages || []).map((p) => [p.id, p.name]));
-      const effPageNames = (ovTab?.effective_page_ids || []).map((id) => pgMap.get(id) || id);
-
-      sections.push({
-        title: "Quiet Hours & Brightness",
-        pol: qPol,
-        items: [
-          ["Quiet Action", qPol ? qPol.quiet_mode : (ak.quiet_mode || "off")],
-          ["Quiet Window", `${qPol ? qPol.quiet_start_hour : (ak.quiet_start_hour ?? 23)}:00 – ${qPol ? qPol.quiet_end_hour : (ak.quiet_end_hour ?? 6)}:00`],
-          ["Quiet / Day Brightness", `${qPol ? qPol.quiet_brightness : (ak.quiet_brightness ?? 15)} / ${qPol ? qPol.day_brightness : (ak.day_brightness ?? 180)}`],
-          ["Auto Brightness", (qPol ? qPol.auto_brightness : ak.auto_brightness) ? "Enabled" : "Off"],
-        ],
-      });
-      sections.push({
-        title: "Display, Layout & Theme",
-        pol: dPol,
-        items: [
-          ["Orientation", dPol ? dPol.tablet_orientation : (dev.orientation || td.orientation || "landscape_cw")],
-          ["Default Theme", dPol ? dPol.tablet_theme : (dev.theme || td.theme || "ambient_dark")],
-          ["Idle Return", `${dPol ? dPol.tablet_idle_return_seconds : (td.idle_return_seconds ?? 0)} sec`],
-          ["Padding / Gap", `${dPol ? dPol.tablet_padding_px : (td.padding_px ?? 14)}px / ${dPol ? dPol.tablet_gap_px : (td.gap_px ?? 12)}px`],
-          ["Reduced-Motion Mode", (dPol ? dPol.tablet_is_eink_webview : dev.is_eink_webview) ? "Enabled" : "Off"],
-        ],
-      });
-      sections.push({
-        title: "Motion Wake",
-        pol: mPol,
-        items: [
-          ["Status", (mPol ? mPol.motion_wake_enabled : ak.motion_wake_enabled) ? "Enabled" : "Disabled"],
-          ["Sensitivity", mPol ? mPol.motion_sensitivity : (ak.motion_sensitivity || "medium")],
-          ["Auto-Sleep Timeout", `${mPol ? mPol.motion_timeout_seconds : (ak.motion_timeout_seconds ?? 120)} sec`],
-          ["Allow in Quiet Hours", (mPol ? mPol.motion_wake_in_quiet_hours : ak.motion_wake_in_quiet_hours) ? "Yes" : "No"],
-        ],
-      });
-      sections.push({
-        title: "Hardware Guardrails & PIN",
-        pol: gPol,
-        items: [
-          ["Lock Task Mode", (gPol ? gPol.lock_task_enabled : ak.lock_task_enabled !== false) ? "Pinned" : "Unlocked"],
-          ["Orientation Lock", gPol ? gPol.orientation_lock : (ak.orientation_lock || "auto")],
-          ["Volume Keys", (gPol ? gPol.disallow_volume_keys : ak.disallow_volume_keys) ? "Locked" : "Allowed"],
-          ["USB File Transfer", (gPol ? gPol.disallow_usb_file_transfer : ak.disallow_usb_file_transfer) ? "Blocked" : "Allowed"],
-          ["Factory Reset", (gPol ? gPol.disallow_factory_reset : ak.disallow_factory_reset) ? "Blocked" : "Allowed"],
-          ["External Storage", (gPol ? gPol.disallow_mount_physical_media : ak.disallow_mount_physical_media) ? "Blocked" : "Allowed"],
-        ],
-      });
-      sections.push({
-        title: "Scheduled Reboot",
-        pol: rPol,
-        items: [
-          ["Schedule", rPol ? rPol.reboot_schedule : (ak.reboot_schedule || "off")],
-          ["Hour", `${rPol ? rPol.reboot_hour : (ak.reboot_hour ?? 4)}:00`],
-        ],
-      });
-      const pkgs = aPol ? (aPol.allowed_packages || []) : (ak.allowed_packages || []);
-      sections.push({
-        title: "Allowed Lock-Task Apps",
-        pol: aPol,
-        items: [["Packages", pkgs.length ? pkgs.join(", ") : "None (Clere Kiosk only)"]],
-      });
-      sections.push({
-        title: "Assigned Pages",
-        pol: pPol,
-        items: [["Active Pages", effPageNames.length ? effPageNames.join(", ") : "All enabled tablet pages"]],
-      });
-    } else {
-      const qPol = resolveSec("quiet_hours");
-      const dPol = resolveSec("eink_display");
-      const pwPol = resolveSec("eink_power");
-      const tPol = resolveSec("eink_touch");
-      const pPol = resolveSec("pages");
-      const disp = config?.display || {};
-      const gest = config?.gestures || {};
-      const bs = config?.battery_save || {};
-      const sched = config?.schedule || {};
-      const ovEink = (pagesOverview.eink_devices || []).find((t) => t.id === dev.id);
-      const pgMap = new Map((pagesOverview.eink_pages || []).map((p) => [p.id, p.name]));
-      const effPageNames = (ovEink?.effective_page_ids || []).map((id) => pgMap.get(id) || id);
-
-      sections.push({
-        title: "Refresh Schedule & Quiet Hours",
-        pol: qPol,
-        items: [
-          ["Refresh Interval", `${qPol ? qPol.schedule_interval_minutes : (sched.interval_minutes ?? 15)} min`],
-          ["Multi-Page Mode", qPol ? qPol.schedule_mode : (sched.mode || "schedule")],
-          ["Quiet Window", `${qPol ? qPol.quiet_start_hour : (sched.quiet_hours?.start_hour ?? 23)}:00 – ${qPol ? qPol.quiet_end_hour : (sched.quiet_hours?.end_hour ?? 6)}:00`],
-          ["Quiet Frontlight", `${qPol ? qPol.quiet_fl_intensity : (sched.quiet_hours?.quiet_fl_intensity ?? 0)} / 24`],
-        ],
-      });
-      sections.push({
-        title: "E-Ink Display & Orientation",
-        pol: dPol,
-        items: [
-          ["Orientation", dPol ? dPol.eink_orientation : (disp.orientation || "portrait")],
-          ["Theme", dPol ? dPol.eink_theme : (disp.theme || "auto")],
-          ["Daytime Frontlight", `${dPol ? dPol.eink_frontlight : (disp.kindle_fl_intensity ?? 0)} / 24`],
-          ["Contrast / Dither", `${dPol ? dPol.eink_contrast : (disp.contrast ?? 1.15)} · ${(dPol ? dPol.eink_dither : disp.dither) ? "1-bit Dither" : "8-bit Gray"}`],
-          ["Page Transition", dPol ? dPol.eink_page_transition : (disp.page_transition || "sweep_lr")],
-        ],
-      });
-      sections.push({
-        title: "Power, Standby & Battery Save",
-        pol: pwPol,
-        items: [
-          ["Standby Screen", (pwPol ? pwPol.eink_standby_page_id : disp.standby_page_id) || "Freeze Current Page"],
-          ["Frontlight Timeout", `${pwPol ? pwPol.eink_fl_timeout_seconds : (disp.fl_timeout_seconds ?? 0)} sec`],
-          ["Battery Save", (pwPol ? pwPol.eink_bs_enabled : bs.enabled !== false) ? `Stage 1 ≤ ${pwPol ? pwPol.eink_bs_low_pct : (bs.low_threshold_percent ?? 20)}% · Stage 2 ≤ ${pwPol ? pwPol.eink_bs_crit_pct : (bs.critical_threshold_percent ?? 10)}%` : "Disabled"],
-        ],
-      });
-      sections.push({
-        title: "Touch & Hot-Corners",
-        pol: tPol,
-        items: [
-          ["Touch Controls", (tPol ? tPol.eink_gest_enabled : gest.enabled !== false) ? "Enabled" : "Disabled"],
-          ["Top-Left / Top-Right", `${tPol ? tPol.eink_hot_corner_tl : (gest.hot_corner_tl || "disabled")} / ${tPol ? tPol.eink_hot_corner_tr : (gest.hot_corner_tr || "open_settings")}`],
-          ["Bottom-Left / Bottom-Right", `${tPol ? tPol.eink_hot_corner_bl : (gest.hot_corner_bl || "prev_page")} / ${tPol ? tPol.eink_hot_corner_br : (gest.hot_corner_br || "next_page")}`],
-          ["Long-Press", tPol ? tPol.eink_long_press : (gest.long_press || "exit_dashboard")],
-        ],
-      });
-      sections.push({
-        title: "Assigned Pages",
-        pol: pPol,
-        items: [["Active Pages", effPageNames.length ? effPageNames.join(", ") : "All enabled E-Ink pages"]],
-      });
+    let data;
+    try {
+      data = await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/effective-policy`);
+    } catch (err) {
+      body.innerHTML = `<div class="muted" style="padding:12px;">Failed to load effective policy: ${escapeHtml(err.message)}</div>`;
+      return;
     }
 
-    body.innerHTML = sections.map((sec) => `
+    const assigned = data.assigned_policies || [];
+    const conflicts = data.conflicts || [];
+    const fs = data.field_sources || {};
+    $("#mdm-effective-sub").textContent = `${assigned.length} assigned polic${assigned.length === 1 ? "y" : "ies"}${conflicts.length ? ` · ${conflicts.length} override${conflicts.length === 1 ? "" : "s"}` : ""} · Read-only`;
+
+    const fmtVal = (v, type = "text") => {
+      if (v === null || v === undefined || v === "") return "—";
+      if (typeof v === "boolean") return v ? "On" : "Off";
+      if (type === "hour") return `${v}:00`;
+      if (type === "sec") return `${v} sec`;
+      if (type === "min") return `${v} min`;
+      if (type === "px") return `${v} px`;
+      if (type === "pct") return `${v}%`;
+      if (type === "fl") return `${v} / 24`;
+      return String(v);
+    };
+
+    const renderFieldRow = (label, fieldKey, fmtType = "text", defaultTag = "Default") => {
+      const info = fs[fieldKey];
+      if (!info) return "";
+      const isPol = info.source_type === "policy";
+      const srcBadge = isPol
+        ? `<button type="button" class="mdm-pill accent" style="cursor:pointer;" data-eff-edit-pol="${escapeHtml(info.policy_id)}" title="Edit ${escapeHtml(info.policy_name)}">#${info.priority} ${escapeHtml(info.policy_name)}</button>`
+        : `<span class="mdm-pill">${escapeHtml(defaultTag)}</span>`;
+      const conflictBadges = (info.overridden || []).map((ov) =>
+        `<span class="mdm-conflict-pill" title="${escapeHtml(info.policy_name)} (#${info.priority}) overrides ${escapeHtml(ov.policy_name)} (#${ov.priority})">Overrides #${ov.priority} ${escapeHtml(ov.policy_name)}: ${escapeHtml(fmtVal(ov.value, fmtType))}</span>`
+      ).join("");
+      return `
+        <div class="mdm-eff-item">
+          <span class="mdm-eff-item-label">${escapeHtml(label)}</span>
+          <span class="mdm-eff-item-val">${escapeHtml(fmtVal(info.value, fmtType))}</span>
+          <div class="mdm-eff-item-src">${srcBadge}${conflictBadges}</div>
+        </div>`;
+    };
+
+    const groups = [
+      {
+        title: "Location & Timezone",
+        fields: [
+          ["Location", "location_name"],
+          ["Timezone", "timezone"],
+          ["Units", "units"],
+          ["Latitude", "latitude"],
+          ["Longitude", "longitude"],
+        ],
+      },
+    ];
+
+    if (dev.kind === "tablet") {
+      groups.push(
+        {
+          title: "Quiet Behavior & Brightness",
+          fields: [
+            ["Quiet Action", "quiet_mode"],
+            ["Quiet Start", "quiet_start_hour", "hour"],
+            ["Quiet End", "quiet_end_hour", "hour"],
+            ["Quiet Brightness", "quiet_brightness"],
+            ["Day Brightness", "day_brightness"],
+            ["Auto Brightness", "auto_brightness"],
+          ],
+        },
+        {
+          title: "Display, Layout & Theme",
+          fields: [
+            ["Orientation", "tablet_orientation"],
+            ["Default Theme", "tablet_theme"],
+            ["Idle Return", "tablet_idle_return_seconds", "sec"],
+            ["Canvas Padding", "tablet_padding_px", "px"],
+            ["Widget Gap", "tablet_gap_px", "px"],
+            ["Reduced-Motion Mode", "tablet_is_eink_webview"],
+          ],
+        },
+        {
+          title: "Motion Wake",
+          fields: [
+            ["Motion Wake", "motion_wake_enabled"],
+            ["Sensitivity", "motion_sensitivity"],
+            ["Auto-Sleep Timeout", "motion_timeout_seconds", "sec"],
+            ["Wake in Quiet Hours", "motion_wake_in_quiet_hours"],
+          ],
+        },
+        {
+          title: "Hardware Guardrails & PIN",
+          fields: [
+            ["Lock Task Mode", "lock_task_enabled"],
+            ["Orientation Lock", "orientation_lock"],
+            ["Lock Volume Keys", "disallow_volume_keys"],
+            ["Block USB Transfer", "disallow_usb_file_transfer"],
+            ["Block Factory Reset", "disallow_factory_reset"],
+            ["Block External Storage", "disallow_mount_physical_media"],
+            ["Admin PIN", "kiosk_pin"],
+          ],
+        },
+        {
+          title: "Scheduled Reboot",
+          fields: [
+            ["Schedule", "reboot_schedule"],
+            ["Reboot Hour", "reboot_hour", "hour"],
+            ["Weekday (0=Mon…6=Sun)", "reboot_weekday"],
+          ],
+        }
+      );
+    } else {
+      groups.push(
+        {
+          title: "Refresh Schedule & Quiet Hours",
+          fields: [
+            ["Refresh Interval", "schedule_interval_minutes", "min"],
+            ["Multi-Page Mode", "schedule_mode"],
+            ["Overnight Slowdown", "quiet_hours_enabled"],
+            ["Quiet Start", "quiet_start_hour", "hour"],
+            ["Quiet End", "quiet_end_hour", "hour"],
+            ["Quiet Interval", "quiet_interval_minutes", "min"],
+            ["Quiet Frontlight", "quiet_fl_intensity", "fl"],
+            ["Auto-Dim Frontlight", "quiet_fl_override"],
+          ],
+        },
+        {
+          title: "E-Ink Display & Orientation",
+          fields: [
+            ["Orientation", "eink_orientation"],
+            ["Theme", "eink_theme"],
+            ["Daytime Frontlight", "eink_frontlight", "fl"],
+            ["Grayscale Contrast", "eink_contrast"],
+            ["1-Bit Dithering", "eink_dither"],
+            ["Partial Refresh", "eink_fast_page_flip"],
+            ["Clean Every N Flips", "eink_clean_every_n_flips"],
+            ["Page Transition", "eink_page_transition"],
+          ],
+        },
+        {
+          title: "Power, Standby & Battery Save",
+          fields: [
+            ["Standby Screen", "eink_standby_page_id"],
+            ["Wake on Tap", "eink_standby_wake_on_tap"],
+            ["Frontlight Timeout", "eink_fl_timeout_seconds", "sec"],
+            ["Always On via USB", "eink_fl_always_on_usb"],
+            ["Battery Save", "eink_bs_enabled"],
+            ["Low Battery Threshold", "eink_bs_low_pct", "pct"],
+            ["Critical Threshold", "eink_bs_crit_pct", "pct"],
+          ],
+        },
+        {
+          title: "Touch & Hot-Corners",
+          fields: [
+            ["Touch Controls", "eink_gest_enabled"],
+            ["Top-Left", "eink_hot_corner_tl"],
+            ["Top-Right", "eink_hot_corner_tr"],
+            ["Bottom-Left", "eink_hot_corner_bl"],
+            ["Bottom-Right", "eink_hot_corner_br"],
+            ["Long-Press", "eink_long_press"],
+            ["Page Hold", "eink_manual_hold_minutes", "min"],
+          ],
+        }
+      );
+    }
+
+    const htmlParts = groups.map((g, gIdx) => {
+      const defTag = gIdx === 0 ? "Global Default" : (dev.kind === "tablet" ? "Tablet Default" : "E-Ink Default");
+      return `
+      <div class="mdm-eff-sec">
+        <div class="mdm-eff-sec-head"><strong style="font-size:13px;">${escapeHtml(g.title)}</strong></div>
+        <div class="mdm-eff-table">
+          ${g.fields.map(([lbl, key, fmt]) => renderFieldRow(lbl, key, fmt, defTag)).join("")}
+        </div>
+      </div>`;
+    });
+
+    // Additive union: Allowed Apps (tablet only)
+    if (dev.kind === "tablet") {
+      const pkgs = data.allowed_packages || [];
+      htmlParts.push(`
+        <div class="mdm-eff-sec">
+          <div class="mdm-eff-sec-head">
+            <strong style="font-size:13px;">Allowed Lock-Task Apps</strong>
+            <span class="mdm-pill">Additive union</span>
+          </div>
+          <div class="mdm-eff-table">
+            ${pkgs.length
+              ? pkgs.map((p) => `
+                  <div class="mdm-eff-item">
+                    <span class="mdm-eff-item-val" style="grid-column:1/3;">${escapeHtml(p.package)}</span>
+                    <div class="mdm-eff-item-src">${(p.policies || []).map((nm) => `<span class="mdm-pill accent">${escapeHtml(nm)}</span>`).join("")}</div>
+                  </div>`).join("")
+              : `<div class="mdm-eff-item"><span class="muted">None (Clere Kiosk only)</span></div>`}
+          </div>
+        </div>`);
+    }
+
+    // Additive union: Assigned Pages
+    const pgs = data.pages || [];
+    htmlParts.push(`
       <div class="mdm-eff-sec">
         <div class="mdm-eff-sec-head">
-          <strong style="font-size:13px;">${escapeHtml(sec.title)}</strong>
-          <div class="mdm-inline">
-            <span class="mdm-pill ${sec.pol ? "accent" : ""}">${escapeHtml(sec.pol ? `Policy: ${sec.pol.name}` : "Device default")}</span>
-            ${sec.pol ? `<button type="button" class="btn btn-secondary btn-sm" data-eff-edit-pol="${escapeHtml(sec.pol.id)}">Edit Policy</button>` : ""}
-          </div>
+          <strong style="font-size:13px;">Assigned Pages</strong>
+          <span class="mdm-pill">Additive union</span>
         </div>
-        <div class="mdm-eff-kv-grid">
-          ${sec.items.map(([k, v]) => `<div class="mdm-eff-kv"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join("")}
+        <div class="mdm-eff-table">
+          ${pgs.length
+            ? pgs.map((pg) => `
+                <div class="mdm-eff-item">
+                  <span class="mdm-eff-item-val" style="grid-column:1/3;">${escapeHtml(pg.name)}</span>
+                  <div class="mdm-eff-item-src">${(pg.sources || []).map((nm) => `<span class="mdm-pill ${nm === "Direct" ? "" : "accent"}">${escapeHtml(nm)}</span>`).join("")}</div>
+                </div>`).join("")
+            : `<div class="mdm-eff-item"><span class="muted">All enabled ${dev.kind === "tablet" ? "tablet" : "E-Ink"} pages</span></div>`}
         </div>
-      </div>`).join("");
+      </div>`);
 
+    body.innerHTML = htmlParts.join("");
     body.querySelectorAll("[data-eff-edit-pol]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const pid = btn.getAttribute("data-eff-edit-pol");
@@ -3272,18 +4163,49 @@
         openPolicyEditor(pid);
       });
     });
-    dlg.showModal();
   }
 
-  wireUi();
-  const initialSection = new URLSearchParams(window.location.search).get("section");
-  refreshAll().then(() => {
-    if (initialSection && ["devices", "policies", "pages", "apps"].includes(initialSection)) {
-      switchNav(initialSection);
-    } else if (selectedDeviceId && currentAnyDevice()) {
-      showDeviceDetail(selectedDeviceId);
-    } else {
-      showFleetList();
+  function activateMdm(opts = {}) {
+    mdmActive = true;
+    if (!mdmWired) {
+      mdmWired = true;
+      wireUi();
     }
-  });
+    if (opts.deviceId !== undefined) {
+      selectedDeviceId = opts.deviceId || "";
+    }
+    const targetSection = opts.section || new URLSearchParams(window.location.search).get("section");
+    return refreshAll().then(() => {
+      if (!mdmActive) return;
+      if (targetSection && ["devices", "policies", "pages", "apps"].includes(targetSection)) {
+        switchNav(targetSection);
+      } else if (selectedDeviceId && currentAnyDevice()) {
+        showDeviceDetail(selectedDeviceId);
+      } else {
+        showFleetList();
+      }
+    });
+  }
+
+  function deactivateMdm() {
+    mdmActive = false;
+    try {
+      const dlg = $("#mdm-remote-dialog");
+      if (dlg?.open) dlg.close();
+    } catch {}
+  }
+
+  window.ClereMDM = {
+    activate: activateMdm,
+    deactivate: deactivateMdm,
+    refreshAll,
+  };
+
+  if (window.ClereShell?.isDevicesActive?.() || /\/(?:devices|mdm)\/?$/.test(window.location.pathname)) {
+    const sp = new URLSearchParams(window.location.search);
+    activateMdm({
+      deviceId: sp.get("device") || "",
+      section: sp.get("section") || undefined,
+    });
+  }
 })();

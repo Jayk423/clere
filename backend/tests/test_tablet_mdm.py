@@ -662,19 +662,29 @@ def test_mdm_v2_guardrails_audio_logs_and_page_route(tmp_path: Path, monkeypatch
     assert tel["media_volume_pct"] == 65
     assert tel["media_muted"] is False
 
-    # /mdm/ serves mdm.html and /mdm redirects to /mdm/; respects STUDIO_PASSWORD
+    # /devices/ serves unified SPA index.html (with <base href="../">); /devices & /mdm* redirect to /devices/; respects STUDIO_PASSWORD
     monkeypatch.setenv("DASHBOARD_FRONTEND_DIR", str(Path(__file__).resolve().parents[2] / "frontend"))
     client = TestClient(app)
-    r_redir = client.get("/mdm", follow_redirects=False)
+    r_redir = client.get("/devices", follow_redirects=False)
     assert r_redir.status_code == 307
-    assert r_redir.headers["location"].endswith("/mdm/")
+    assert r_redir.headers["location"].endswith("/devices/")
 
-    r_mdm = client.get("/mdm/")
-    assert r_mdm.status_code == 200
-    assert "Clere Devices" in r_mdm.text
+    r_mdm_redir = client.get("/mdm?section=policies", follow_redirects=False)
+    assert r_mdm_redir.status_code == 307
+    assert r_mdm_redir.headers["location"].endswith("/devices/?section=policies")
+
+    r_mdm_slash_redir = client.get("/mdm/", follow_redirects=False)
+    assert r_mdm_slash_redir.status_code == 307
+    assert r_mdm_slash_redir.headers["location"].endswith("/devices/")
+
+    r_dev = client.get("/devices/")
+    assert r_dev.status_code == 200
+    assert '<base href="../">' in r_dev.text
+    assert 'id="view-devices"' in r_dev.text
+    assert "Device Management" in r_dev.text
 
     monkeypatch.setenv("STUDIO_PASSWORD", "topsecret")
-    assert client.get("/mdm/").status_code == 401
+    assert client.get("/devices/").status_code == 401
     monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
 
     # /api/tablet/{id}/logs calls device.logs RPC
@@ -880,3 +890,122 @@ def test_mdm_hybrid_policies_pages_app_library_and_fleet(tmp_path: Path, monkeyp
     assert client.delete(f"/api/tablet/library/apps/{app_id}").status_code == 200
     assert client.delete("/api/tablet/policies/bedtime").status_code == 200
     assert client.delete("/api/tablet/policies/wall-guard").status_code == 200
+
+
+def test_sparse_tri_state_policies_priority_reorder_and_migration(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.setenv("DASHBOARDS_MEDIA_DIR", str(tmp_path / "media"))
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    cfg.tablet_pages = [
+        PageConfig(id="tp-a", name="Page A", widgets=[]),
+        PageConfig(id="tp-b", name="Page B", widgets=[]),
+    ]
+    main_store.save(cfg)
+
+    # 1. Legacy auto-migration: unmanaged fields become None, managed section keeps values
+    from app.schemas import MdmPolicy
+    legacy_pol = MdmPolicy.model_validate({
+        "id": "legacy-motion",
+        "name": "Legacy Motion",
+        "managed_sections": ["motion_wake"],
+        "motion_wake_enabled": True,
+        "motion_sensitivity": "high",
+        "lock_task_enabled": True,
+        "disallow_volume_keys": True,
+        "quiet_mode": "blackout",
+    })
+    assert legacy_pol.sparse_migrated is True
+    assert legacy_pol.motion_wake_enabled is True
+    assert legacy_pol.motion_sensitivity == "high"
+    assert legacy_pol.lock_task_enabled is None
+    assert legacy_pol.disallow_volume_keys is None
+    assert legacy_pol.quiet_mode is None
+    assert legacy_pol.managed_sections == ["motion_wake"]
+
+    client = TestClient(app)
+
+    # 2. Sparse independent settings within the same category + conflict on one field + additive unions
+    r1 = client.post("/api/tablet/policies", json={
+        "id": "strict-lock",
+        "name": "Strict Lock",
+        "target": "tablet",
+        "lock_task_enabled": True,
+        "disallow_volume_keys": True,
+        "allowed_packages": ["com.app.one"],
+        "page_ids": ["tp-a"],
+    })
+    assert r1.status_code == 200
+    assert r1.json()["policy"]["priority"] == 1
+
+    r2 = client.post("/api/tablet/policies", json={
+        "id": "relaxed-vol",
+        "name": "Relaxed Volume",
+        "target": "tablet",
+        "disallow_volume_keys": False,
+        "disallow_usb_file_transfer": True,
+        "allowed_packages": ["com.app.two"],
+        "page_ids": ["tp-b"],
+    })
+    assert r2.status_code == 200
+    assert r2.json()["policy"]["priority"] == 2
+
+    assert client.post("/api/tablet/policies/strict-lock/assign", json={"device_ids": [tab.id]}).status_code == 200
+    assert client.post("/api/tablet/policies/relaxed-vol/assign", json={"device_ids": [tab.id]}).status_code == 200
+
+    # Priority #1 (strict-lock) wins disallow_volume_keys=True, while relaxed-vol contributes disallow_usb_file_transfer=True
+    eff1 = client.get(f"/api/tablet/{tab.id}/effective-policy").json()
+    fs1 = eff1["field_sources"]
+    assert fs1["lock_task_enabled"]["value"] is True
+    assert fs1["lock_task_enabled"]["policy_id"] == "strict-lock"
+    assert fs1["disallow_volume_keys"]["value"] is True
+    assert fs1["disallow_volume_keys"]["policy_id"] == "strict-lock"
+    assert len(fs1["disallow_volume_keys"]["overridden"]) == 1
+    assert fs1["disallow_volume_keys"]["overridden"][0]["policy_id"] == "relaxed-vol"
+    assert fs1["disallow_volume_keys"]["overridden"][0]["value"] is False
+    assert fs1["disallow_usb_file_transfer"]["value"] is True
+    assert fs1["disallow_usb_file_transfer"]["policy_id"] == "relaxed-vol"
+    # Additive unions
+    assert [p["package"] for p in eff1["allowed_packages"]] == ["com.app.one", "com.app.two"]
+    assert [p["id"] for p in eff1["pages"]] == ["tp-a", "tp-b"]
+    assert len(eff1["conflicts"]) == 1
+
+    # 3. Reorder via POST /api/tablet/policies/reorder -> relaxed-vol becomes #1 and wins disallow_volume_keys=False
+    reord = client.post("/api/tablet/policies/reorder", json={"policy_ids": ["relaxed-vol", "strict-lock"]})
+    assert reord.status_code == 200
+    pols = reord.json()["policies"]
+    assert [(p["id"], p["priority"]) for p in pols] == [("relaxed-vol", 1), ("strict-lock", 2)]
+
+    eff2 = client.get(f"/api/tablet/{tab.id}/effective-policy").json()
+    fs2 = eff2["field_sources"]
+    assert fs2["disallow_volume_keys"]["value"] is False
+    assert fs2["disallow_volume_keys"]["policy_id"] == "relaxed-vol"
+    assert fs2["disallow_volume_keys"]["overridden"][0]["policy_id"] == "strict-lock"
+    assert fs2["lock_task_enabled"]["value"] is True
+    assert fs2["lock_task_enabled"]["policy_id"] == "strict-lock"
+    assert [p["package"] for p in eff2["allowed_packages"]] == ["com.app.two", "com.app.one"]
+
+    # 4. Fleet Policy Defaults API (GET + PUT) feeds fallback values when no policy sets a field
+    d_get = client.get("/api/tablet/policy-defaults")
+    assert d_get.status_code == 200
+    assert "global" in d_get.json() and "tablet" in d_get.json() and "eink" in d_get.json()
+
+    d_put = client.put("/api/tablet/policy-defaults", json={
+        "global": {"location_name": "Austin", "timezone": "America/Chicago"},
+        "tablet": {"day_brightness": 210, "tablet_theme": "mcm_dark"},
+        "eink": {"eink_frontlight": 8},
+    })
+    assert d_put.status_code == 200
+    eff3 = client.get(f"/api/tablet/{tab.id}/effective-policy").json()
+    assert eff3["field_sources"]["location_name"]["value"] == "Austin"
+    assert eff3["field_sources"]["location_name"]["source_type"] == "default"
+    assert eff3["field_sources"]["day_brightness"]["value"] == 210
+    assert eff3["field_sources"]["tablet_theme"]["value"] == "mcm_dark"
+    # Policy override still wins over fleet default
+    assert eff3["field_sources"]["disallow_volume_keys"]["policy_id"] == "relaxed-vol"
+
+
