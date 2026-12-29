@@ -48,12 +48,21 @@
 
   function scheduleSave() {
     clearTimeout(saveTimer);
+    if ($("#mdm-sync-pill")) {
+      $("#mdm-sync-pill").textContent = "Saving…";
+      $("#mdm-sync-pill").classList.remove("ok");
+    }
     saveTimer = setTimeout(async () => {
       if (!config) return;
       try {
         config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        if ($("#mdm-sync-pill")) {
+          $("#mdm-sync-pill").textContent = "Synced";
+          $("#mdm-sync-pill").classList.add("ok");
+        }
         showToast("Policy saved & synced");
       } catch (err) {
+        if ($("#mdm-sync-pill")) $("#mdm-sync-pill").textContent = "Save error";
         showToast(`Save failed: ${err.message}`);
       }
     }, 350);
@@ -122,7 +131,7 @@
         const batt = st.battery_percent != null ? `${st.battery_percent}%${st.charging ? " ⚡" : ""}` : "—";
         const ver = st.app_version ? `v${st.app_version}` : (d.android_kiosk?.enabled ? "Waiting" : "Disabled");
         return `
-          <button type="button" class="mdm-dev-item ${d.id === selectedDeviceId ? "active" : ""}" data-select-dev="${escapeHtml(d.id)}">
+          <button type="button" class="mdm-dev-item ${d.id === selectedDeviceId ? "active" : ""}" ${d.id === selectedDeviceId ? 'aria-current="true"' : ""} data-select-dev="${escapeHtml(d.id)}">
             <div class="mdm-dev-item-top">
               <span class="mdm-inline"><span class="dev-dot ${online ? "online" : ""}"></span>${escapeHtml(d.name)}</span>
               <span class="muted" style="font-size:11.5px;">${escapeHtml(ver)}</span>
@@ -161,6 +170,7 @@
     const caps = new Set(Array.isArray(st.capabilities) ? st.capabilities : []);
 
     $("#mdm-dev-name").textContent = dev.name;
+    document.title = `${dev.name} · Clere MDM`;
     $("#mdm-dev-dot")?.classList.toggle("online", online);
     $("#mdm-dev-status-text").textContent = !ak.enabled
       ? "MDM agent disabled — toggle MDM Enabled to pair"
@@ -459,18 +469,37 @@
   }
 
   function wireUi() {
-    // Tabs
-    document.querySelectorAll("[data-mdm-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const target = btn.getAttribute("data-mdm-tab");
-        document.querySelectorAll("[data-mdm-tab]").forEach((b) => {
-          const active = b === btn;
-          b.classList.toggle("active", active);
-          b.setAttribute("aria-selected", String(active));
-        });
-        document.querySelectorAll("[data-mdm-pane]").forEach((p) => {
-          p.classList.toggle("hidden", p.getAttribute("data-mdm-pane") !== target);
-        });
+    // Tabs with roving tabindex & Arrow/Home/End keyboard navigation (Modern Web Guidance)
+    const tabBtns = Array.from(document.querySelectorAll("[data-mdm-tab]"));
+    function activateTab(btn, focusTab = false) {
+      const target = btn.getAttribute("data-mdm-tab");
+      tabBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+        b.setAttribute("tabindex", active ? "0" : "-1");
+      });
+      document.querySelectorAll("[data-mdm-pane]").forEach((p) => {
+        p.classList.toggle("hidden", p.getAttribute("data-mdm-pane") !== target);
+      });
+      if (focusTab) btn.focus();
+    }
+    tabBtns.forEach((btn, idx) => {
+      btn.addEventListener("click", () => activateTab(btn));
+      btn.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight") {
+          ev.preventDefault();
+          activateTab(tabBtns[(idx + 1) % tabBtns.length], true);
+        } else if (ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          activateTab(tabBtns[(idx - 1 + tabBtns.length) % tabBtns.length], true);
+        } else if (ev.key === "Home") {
+          ev.preventDefault();
+          activateTab(tabBtns[0], true);
+        } else if (ev.key === "End") {
+          ev.preventDefault();
+          activateTab(tabBtns[tabBtns.length - 1], true);
+        }
       });
     });
 
@@ -802,6 +831,9 @@
       };
     };
     canvas?.addEventListener("pointerdown", (ev) => {
+      if (document.activeElement && document.activeElement !== document.body) {
+        try { document.activeElement.blur(); } catch {}
+      }
       if (ev.button !== 0 || !remoteLive || !remoteA11y || remoteWs?.readyState !== WebSocket.OPEN) return;
       canvas.setPointerCapture(ev.pointerId);
       const { x, y } = norm(ev);

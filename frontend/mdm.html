@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere MDM — Tablet Fleet Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=1">
+  <link rel="stylesheet" href="../mdm.css?v=2">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -33,9 +33,9 @@
     <aside class="mdm-sidebar" aria-label="Tablet Fleet">
       <div class="mdm-sidebar-head">
         <h2>Tablets</h2>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh-fleet">Refresh</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh-fleet" aria-label="Refresh tablet fleet">Refresh</button>
       </div>
-      <div id="mdm-device-list" class="mdm-device-list" role="listbox" aria-label="Configured Android tablets"></div>
+      <div id="mdm-device-list" class="mdm-device-list"></div>
     </aside>
 
     <main class="mdm-main" id="mdm-main">
@@ -54,25 +54,26 @@
             </div>
           </div>
           <div class="mdm-dev-header-actions">
+            <span class="mdm-pill" id="mdm-sync-pill" role="status" aria-live="polite">Synced</span>
             <span class="mdm-pill" id="mdm-mode-badge">—</span>
             <label class="mdm-toggle">
               <input type="checkbox" id="mdm-enabled">
               <span>MDM Enabled</span>
             </label>
             <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-remote" disabled>Remote Control</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh">Refresh</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh" aria-label="Refresh selected tablet">Refresh</button>
           </div>
         </div>
 
-        <nav class="mdm-tabs" role="tablist" aria-label="Device management sections">
-          <button type="button" class="mdm-tab active" role="tab" aria-selected="true" data-mdm-tab="overview">Overview &amp; Controls</button>
-          <button type="button" class="mdm-tab" role="tab" aria-selected="false" data-mdm-tab="apps">Apps &amp; Provisioning</button>
-          <button type="button" class="mdm-tab" role="tab" aria-selected="false" data-mdm-tab="policies">Policies &amp; Guardrails</button>
-          <button type="button" class="mdm-tab" role="tab" aria-selected="false" data-mdm-tab="diagnostics">Diagnostics &amp; Logs</button>
-        </nav>
+        <div class="mdm-tabs" role="tablist" aria-label="Device management sections">
+          <button type="button" class="mdm-tab active" id="tab-overview" role="tab" aria-selected="true" aria-controls="pane-overview" tabindex="0" data-mdm-tab="overview">Overview &amp; Controls</button>
+          <button type="button" class="mdm-tab" id="tab-apps" role="tab" aria-selected="false" aria-controls="pane-apps" tabindex="-1" data-mdm-tab="apps">Apps &amp; Provisioning</button>
+          <button type="button" class="mdm-tab" id="tab-policies" role="tab" aria-selected="false" aria-controls="pane-policies" tabindex="-1" data-mdm-tab="policies">Policies &amp; Guardrails</button>
+          <button type="button" class="mdm-tab" id="tab-diagnostics" role="tab" aria-selected="false" aria-controls="pane-diagnostics" tabindex="-1" data-mdm-tab="diagnostics">Diagnostics &amp; Logs</button>
+        </div>
 
         <!-- TAB 1: Overview & Controls -->
-        <section class="mdm-pane" data-mdm-pane="overview" role="tabpanel">
+        <section class="mdm-pane" id="pane-overview" data-mdm-pane="overview" role="tabpanel" aria-labelledby="tab-overview">
           <div class="mdm-card">
             <div class="mdm-telemetry-grid">
               <div class="mdm-tel-item"><span>Battery</span><strong id="tel-batt">—</strong></div>
@@ -97,7 +98,7 @@
               </div>
               <div class="mdm-slider-row">
                 <input type="range" id="mdm-br-slider" min="0" max="255" value="180">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-br">Apply</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-br" aria-label="Apply screen brightness">Apply</button>
               </div>
               <div class="mdm-btn-row" style="margin-top:12px;">
                 <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="screen.on">Wake</button>
@@ -118,7 +119,7 @@
               </div>
               <div class="mdm-slider-row">
                 <input type="range" id="mdm-vol-slider" min="0" max="100" value="50">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-vol">Apply</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-vol" aria-label="Apply media volume">Apply</button>
               </div>
               <div class="mdm-btn-row" style="margin-top:12px;">
                 <button type="button" class="btn btn-secondary btn-sm" data-media-act="previous">⏮ Prev</button>
@@ -145,7 +146,7 @@
         </section>
 
         <!-- TAB 2: Apps & Provisioning -->
-        <section class="mdm-pane hidden" data-mdm-pane="apps" role="tabpanel">
+        <section class="mdm-pane hidden" id="pane-apps" data-mdm-pane="apps" role="tabpanel" aria-labelledby="tab-apps">
           <div class="mdm-card">
             <div class="mdm-card-head">
               <div>
@@ -199,7 +200,7 @@
             <div class="mdm-adb-box">
               <div class="mdm-adb-head">
                 <span class="muted" style="font-size:11.5px;font-weight:600;">USB Upgrade to Device Owner MDM</span>
-                <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-do">Copy</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-do" aria-label="Copy Device Owner ADB command">Copy</button>
               </div>
               <code id="mdm-adb-do">adb shell dpm set-device-owner com.clere.kiosk/.ClereDeviceAdminReceiver</code>
             </div>
@@ -214,7 +215,7 @@
         </section>
 
         <!-- TAB 3: Policies & Guardrails -->
-        <section class="mdm-pane hidden" data-mdm-pane="policies" role="tabpanel">
+        <section class="mdm-pane hidden" id="pane-policies" data-mdm-pane="policies" role="tabpanel" aria-labelledby="tab-policies">
           <div class="mdm-grid-2">
             <div class="mdm-card">
               <h3>Hardware Guardrails (Device Owner)</h3>
@@ -327,7 +328,7 @@
         </section>
 
         <!-- TAB 4: Diagnostics & Logs -->
-        <section class="mdm-pane hidden" data-mdm-pane="diagnostics" role="tabpanel">
+        <section class="mdm-pane hidden" id="pane-diagnostics" data-mdm-pane="diagnostics" role="tabpanel" aria-labelledby="tab-diagnostics">
           <div class="mdm-card">
             <div class="mdm-card-head">
               <div>
@@ -336,8 +337,8 @@
               </div>
               <div class="mdm-btn-row">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-load-logs">Load Logs</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-copy-logs">Copy</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-clear-logs">Clear</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-copy-logs" aria-label="Copy logcat output">Copy</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-clear-logs" aria-label="Clear logcat output">Clear</button>
               </div>
             </div>
             <pre id="mdm-logs-pre" class="mdm-logs-pre">Click "Load Logs" to fetch recent logs from the tablet.</pre>
@@ -381,14 +382,14 @@
         <div class="mdm-adb-box" style="margin-top:8px;">
           <div class="mdm-adb-head">
             <span class="muted" style="font-size:11.5px;font-weight:600;">1. Enable Touch, Keys &amp; Keyboard (Accessibility Service)</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-a11y">Copy</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-a11y" aria-label="Copy Accessibility ADB command">Copy</button>
           </div>
           <code id="mdm-adb-a11y">adb shell settings put secure enabled_accessibility_services com.clere.kiosk/com.clere.kiosk.ClereAccessibilityService &amp;&amp; adb shell settings put secure accessibility_enabled 1</code>
         </div>
         <div class="mdm-adb-box" style="margin-top:8px;">
           <div class="mdm-adb-head">
             <span class="muted" style="font-size:11.5px;font-weight:600;">2. Silent Full-Screen Capture (MediaProjection AppOps)</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-media">Copy</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-media" aria-label="Copy MediaProjection ADB command">Copy</button>
           </div>
           <code id="mdm-adb-media">adb shell appops set com.clere.kiosk PROJECT_MEDIA allow</code>
         </div>
@@ -439,6 +440,6 @@
   </dialog>
 
   <div id="mdm-toast" class="mdm-toast" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=1" defer></script>
+  <script src="../mdm.js?v=2" defer></script>
 </body>
 </html>
