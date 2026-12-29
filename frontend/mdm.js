@@ -24,6 +24,11 @@
     eink: ["location", "quiet_hours", "eink_display", "eink_power", "eink_touch", "pages"],
   };
   const TARGET_LABELS = { all: "Shared", tablet: "Tablet", eink: "E-Ink" };
+  const TARGET_ICONS = {
+    all: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+    tablet: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="18" y1="12" x2="18.01" y2="12"/></svg>`,
+    eink: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="13" y2="15"/></svg>`,
+  };
   function sectionsForTarget(target) { return TARGET_SECTIONS[target] || TARGET_SECTIONS.tablet; }
 
   const HELP_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
@@ -200,13 +205,17 @@
       });
     }
 
-    // 2. Indented Policies
+    // 2. Indented Policies (with Shared / Tablet / E-Ink SVG indicator)
     const polWrap = $("#rail-children-policies");
     if (polWrap) {
       polWrap.innerHTML = (policiesData.policies || []).map((p) => {
         const active = activeNav === "policies" && editingPolicyId === p.id;
+        const tgt = p.target || "tablet";
+        const tgtLabel = TARGET_LABELS[tgt] || "Tablet";
+        const icon = TARGET_ICONS[tgt] || TARGET_ICONS.tablet;
         return `
-          <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-pol="${escapeHtml(p.id)}">
+          <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-pol="${escapeHtml(p.id)}" title="${escapeHtml(tgtLabel)} Policy">
+            <span class="mdm-inline" style="color:var(--muted);flex-shrink:0;">${icon}</span>
             <span class="mdm-rail-child-label">${escapeHtml(p.name)}</span>
           </button>`;
       }).join("");
@@ -710,7 +719,7 @@
 
   // ==================== POLICIES ====================
   async function loadPoliciesView() {
-    document.title = "Policies · Clere MDM";
+    document.title = "Policies · Clere Devices";
     $("#policies-list-view").classList.remove("hidden");
     $("#policy-editor-view").classList.add("hidden");
     try { policiesData = await apiFetch("/tablet/policies"); } catch {}
@@ -1035,7 +1044,7 @@
   // ==================== PAGES ====================
   async function loadPagesView() {
     selectedPageId = null;
-    document.title = "Pages · Clere MDM";
+    document.title = "Pages · Clere Devices";
     $("#pages-overview-view").classList.remove("hidden");
     $("#page-detail-view").classList.add("hidden");
     try { pagesOverview = await apiFetch("/tablet/pages-overview"); } catch {}
@@ -1271,7 +1280,7 @@
 
   // ==================== APPS ====================
   async function loadAppsView() {
-    document.title = "Apps · Clere MDM";
+    document.title = "Apps · Clere Devices";
     try { libraryData = await apiFetch("/tablet/library/apps"); } catch {}
     renderAppsView();
   }
