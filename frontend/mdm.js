@@ -13,9 +13,18 @@
     const el = $("#mdm-toast");
     if (!el) return;
     el.textContent = msg;
+    if (typeof el.showPopover === "function") {
+      try { el.hidePopover(); } catch {}
+      try { el.showPopover(); } catch {}
+    }
     el.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("show");
+      if (typeof el.hidePopover === "function") {
+        try { el.hidePopover(); } catch {}
+      }
+    }, 2600);
   }
 
   const BOLT_SVG = `<svg class="ico ico-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
@@ -432,6 +441,19 @@
             $("#mdm-remote-overlay-text").textContent = msg.error || "Stream failed";
             $("#mdm-remote-overlay").classList.remove("hidden");
             $("#mdm-remote-status").textContent = "Error";
+          } else if (msg.type === "input_ok") {
+            const r = msg.result || {};
+            if (r.media_volume_pct != null) {
+              showToast(`Volume: ${r.media_volume_pct}%`);
+            } else if (msg.cmd === "browser.reload") {
+              showToast("Dashboard reloaded");
+            } else if (msg.cmd === "screen.on") {
+              showToast("Tablet woken");
+            } else if (msg.cmd === "screen.off") {
+              showToast("Tablet put to sleep");
+            } else if (msg.cmd === "input.key" && r.key) {
+              showToast(`Sent ${r.key}`);
+            }
           } else if (msg.type === "input_error") {
             showToast(msg.error || "Input failed");
           } else if (msg.type === "pong" && typeof msg.ts === "number") {

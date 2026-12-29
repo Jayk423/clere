@@ -221,6 +221,7 @@ def create_mdm_router(
                 "type": "remote_ready",
                 "device_id": dev.id,
                 "accessibility_enabled": bool(st.get("accessibility_enabled", False)),
+                "lock_task_active": bool(st.get("lock_task_active", False)),
                 "adb_accessibility_cmd": ADB_ACCESSIBILITY_CMD,
                 "adb_project_media_cmd": ADB_PROJECT_MEDIA_CMD,
             })
@@ -267,7 +268,8 @@ def create_mdm_router(
                     if act not in allowed_remote_actions:
                         continue
                     try:
-                        await tablet_hub.run_action(dev.id, act, {}, timeout=6.0)
+                        res = await tablet_hub.run_action(dev.id, act, {}, timeout=6.0)
+                        await websocket.send_json({"type": "input_ok", "cmd": act, "result": res.get("result") or {}})
                     except Exception as exc:
                         await websocket.send_json({"type": "input_error", "cmd": act, "error": str(exc)})
                     continue
@@ -291,7 +293,9 @@ def create_mdm_router(
                     continue
                 cmd, params = cmd_map[mtype]
                 try:
-                    await tablet_hub.run_action(dev.id, cmd, params, timeout=5.0)
+                    res = await tablet_hub.run_action(dev.id, cmd, params, timeout=5.0)
+                    if mtype in ("key", "text"):
+                        await websocket.send_json({"type": "input_ok", "cmd": cmd, "result": res.get("result") or {}})
                 except Exception as exc:
                     await websocket.send_json({"type": "input_error", "cmd": cmd, "error": str(exc)})
         except WebSocketDisconnect:

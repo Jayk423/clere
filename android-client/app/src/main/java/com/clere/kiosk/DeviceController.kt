@@ -302,7 +302,7 @@ class DeviceController(private val context: Context) {
         am.adjustStreamVolume(
             AudioManager.STREAM_MUSIC,
             if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
-            0
+            AudioManager.FLAG_SHOW_UI
         )
         return getMediaVolumePercent()
     }

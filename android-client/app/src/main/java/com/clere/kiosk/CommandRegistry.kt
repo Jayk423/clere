@@ -141,12 +141,37 @@ class CommandRegistry(
         register("input.key") { params ->
             val key = params.optString("key", "").trim().lowercase()
             if (key.isBlank()) throw IllegalArgumentException("Missing 'key' parameter")
-            if (key == "vol_up" || key == "vol_down") {
-                val vol = controller.adjustMediaVolume(raise = key == "vol_up")
-                JSONObject().put("key", key).put("media_volume_pct", vol).put("dispatched", true)
-            } else {
-                val ok = ClereAccessibilityService.requireInstance().pressKey(key)
-                JSONObject().put("key", key).put("dispatched", ok)
+            when (key) {
+                "vol_up", "vol_down" -> {
+                    val vol = controller.adjustMediaVolume(raise = key == "vol_up")
+                    JSONObject().put("key", key).put("media_volume_pct", vol).put("dispatched", true)
+                }
+                "recents", "overview" -> {
+                    if (controller.isLockTaskActive()) {
+                        throw IllegalStateException("Recents is blocked by Android while Lock Task Mode is active")
+                    }
+                    val ok = ClereAccessibilityService.requireInstance().pressKey("recents")
+                    JSONObject().put("key", key).put("dispatched", ok)
+                }
+                "back" -> {
+                    if (KioskActivity.isForeground && KioskActivity.currentInstance?.goBackIfPossible() == true) {
+                        JSONObject().put("key", key).put("dispatched", true).put("source", "webview")
+                    } else {
+                        val ok = ClereAccessibilityService.requireInstance().pressKey("back")
+                        JSONObject().put("key", key).put("dispatched", ok)
+                    }
+                }
+                "home" -> {
+                    val ok = ClereAccessibilityService.requireInstance().pressKey("home")
+                    if (!KioskActivity.isForeground) {
+                        controller.bringToForeground()
+                    }
+                    JSONObject().put("key", key).put("dispatched", ok)
+                }
+                else -> {
+                    val ok = ClereAccessibilityService.requireInstance().pressKey(key)
+                    JSONObject().put("key", key).put("dispatched", ok)
+                }
             }
         }
         register("input.text") { params ->

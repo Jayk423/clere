@@ -490,6 +490,23 @@ class KioskActivity : AppCompatActivity() {
         }
     }
 
+    fun goBackIfPossible(): Boolean {
+        val latch = CountDownLatch(1)
+        var wentBack = false
+        runOnUiThread {
+            try {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    webView.goBack()
+                    wentBack = true
+                }
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await(1, TimeUnit.SECONDS)
+        return wentBack
+    }
+
     fun currentWebUrl(): String = loadedUrl
 
     fun applyWindowBrightness(fraction: Float) {

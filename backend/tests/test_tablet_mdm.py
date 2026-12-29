@@ -616,6 +616,9 @@ def test_remote_control_ws_relay_and_guaranteed_stop(tmp_path: Path, monkeypatch
 
                 viewer_ws.send_json({"type": "tap", "x_norm": 0.5, "y_norm": 0.25})
                 viewer_ws.send_json({"type": "key", "key": "home"})
+                key_ack = viewer_ws.receive_json()
+                assert key_ack["type"] == "input_ok"
+                assert key_ack["cmd"] == "input.key"
                 viewer_ws.send_json({"type": "ping", "ts": 123})
                 pong = viewer_ws.receive_json()
                 assert pong["type"] == "pong"
