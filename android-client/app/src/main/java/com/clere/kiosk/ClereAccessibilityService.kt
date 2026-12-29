@@ -86,13 +86,77 @@ class ClereAccessibilityService : AccessibilityService() {
     }
 
     fun pressKey(key: String): Boolean {
-        val action = when (key.trim().lowercase()) {
-            "back" -> GLOBAL_ACTION_BACK
-            "home" -> GLOBAL_ACTION_HOME
-            "recents", "overview" -> GLOBAL_ACTION_RECENTS
-            else -> throw IllegalArgumentException("Unsupported key: '$key' (expected back, home, or recents)")
+        return when (key.trim().lowercase()) {
+            "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+            "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+            "recents", "overview" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            "enter" -> sendImeEnter()
+            "backspace" -> sendBackspace()
+            "tab" -> moveFocusNext()
+            else -> throw IllegalArgumentException(
+                "Unsupported key: '$key' (expected back, home, recents, enter, backspace, or tab)"
+            )
         }
-        return performGlobalAction(action)
+    }
+
+    private fun sendImeEnter(): Boolean {
+        val focused = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            } else {
+                val existing = focused.text?.toString() ?: ""
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "$existing\n")
+                }
+                focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            focused.recycle()
+        }
+    }
+
+    private fun sendBackspace(): Boolean {
+        val focused = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return false
+        return try {
+            val existing = focused.text?.toString() ?: ""
+            if (existing.isEmpty()) return true
+            val args = Bundle().apply {
+                putCharSequence(
+                    AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                    existing.dropLast(1)
+                )
+            }
+            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } finally {
+            @Suppress("DEPRECATION")
+            focused.recycle()
+        }
+    }
+
+    private fun moveFocusNext(): Boolean {
+        val focused = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return false
+        return try {
+            val next = focused.focusSearch(android.view.View.FOCUS_FORWARD)
+            if (next != null) {
+                val ok = next.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                @Suppress("DEPRECATION")
+                next.recycle()
+                ok
+            } else {
+                false
+            }
+        } finally {
+            @Suppress("DEPRECATION")
+            focused.recycle()
+        }
     }
 
     fun inputText(text: String): Boolean {

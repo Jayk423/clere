@@ -46,6 +46,13 @@ class ConfigStore:
         if sup_tok and not (cfg.home_assistant.token or "").strip():
             cfg.home_assistant.url = os.environ.get("HOME_ASSISTANT_URL", "http://supervisor/core").strip() or "http://supervisor/core"
             cfg.home_assistant.token = sup_tok
+        # Normalize policy priorities to sequential 1..N when uninitialized or duplicated
+        if cfg.mdm_policies:
+            prios = [p.priority for p in cfg.mdm_policies]
+            if len(set(prios)) != len(prios) or all(pr == 100 for pr in prios):
+                cfg.mdm_policies.sort(key=lambda p: p.priority)
+                for idx, pol in enumerate(cfg.mdm_policies, start=1):
+                    pol.priority = idx
         return ensure_default_devices(cfg)
 
     def save(self, config: DashboardConfig) -> DashboardConfig:

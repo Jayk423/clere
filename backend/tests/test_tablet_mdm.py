@@ -616,6 +616,9 @@ def test_remote_control_ws_relay_and_guaranteed_stop(tmp_path: Path, monkeypatch
 
                 viewer_ws.send_json({"type": "tap", "x_norm": 0.5, "y_norm": 0.25})
                 viewer_ws.send_json({"type": "key", "key": "home"})
+                key_ack = viewer_ws.receive_json()
+                assert key_ack["type"] == "input_ok"
+                assert key_ack["cmd"] == "input.key"
                 viewer_ws.send_json({"type": "ping", "ts": 123})
                 pong = viewer_ws.receive_json()
                 assert pong["type"] == "pong"
@@ -627,3 +630,382 @@ def test_remote_control_ws_relay_and_guaranteed_stop(tmp_path: Path, monkeypatch
     assert "input.tap" in cmds
     assert "input.key" in cmds
     assert cmds[-1] == "stream.stop"
+
+
+def test_mdm_v2_guardrails_audio_logs_and_page_route(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    tab.android_kiosk.disallow_volume_keys = True
+    tab.android_kiosk.disallow_usb_file_transfer = True
+    tab.android_kiosk.orientation_lock = "landscape"
+    tab.android_kiosk.reboot_schedule = "weekly"
+    tab.android_kiosk.reboot_hour = 3
+    tab.android_kiosk.reboot_weekday = 6
+    main_store.save(cfg)
+
+    pol = build_tablet_policy(tab, cfg)
+    assert pol["disallow_volume_keys"] is True
+    assert pol["disallow_usb_file_transfer"] is True
+    assert pol["disallow_factory_reset"] is False
+    assert pol["orientation_lock"] == "landscape"
+
+    assert normalize_command("set_volume", {"percent": 40}) == ("audio.volume", {"percent": 40})
+    assert normalize_command("mute", {"muted": True}) == ("audio.mute", {"muted": True})
+    assert normalize_command("logs", {"lines": 100}) == ("device.logs", {"lines": 100})
+
+    tel = normalize_telemetry({"media_volume_pct": 65, "media_muted": False}, connected=True)
+    assert tel["media_volume_pct"] == 65
+    assert tel["media_muted"] is False
+
+    # /devices/ serves unified SPA index.html (with <base href="../">); /devices & /mdm* redirect to /devices/; respects STUDIO_PASSWORD
+    monkeypatch.setenv("DASHBOARD_FRONTEND_DIR", str(Path(__file__).resolve().parents[2] / "frontend"))
+    client = TestClient(app)
+    r_redir = client.get("/devices", follow_redirects=False)
+    assert r_redir.status_code == 307
+    assert r_redir.headers["location"].endswith("/devices/")
+
+    r_mdm_redir = client.get("/mdm?section=policies", follow_redirects=False)
+    assert r_mdm_redir.status_code == 307
+    assert r_mdm_redir.headers["location"].endswith("/devices/?section=policies")
+
+    r_mdm_slash_redir = client.get("/mdm/", follow_redirects=False)
+    assert r_mdm_slash_redir.status_code == 307
+    assert r_mdm_slash_redir.headers["location"].endswith("/devices/")
+
+    r_dev = client.get("/devices/")
+    assert r_dev.status_code == 200
+    assert '<base href="../">' in r_dev.text
+    assert 'id="view-devices"' in r_dev.text
+    assert "Device Management" in r_dev.text
+
+    monkeypatch.setenv("STUDIO_PASSWORD", "topsecret")
+    assert client.get("/devices/").status_code == 401
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+
+    # /api/tablet/{id}/logs calls device.logs RPC
+    async def fake_run(dev_id, cmd, params=None, **kw):
+        assert dev_id == tab.id and cmd == "device.logs"
+        return {"command": cmd, "result": {"lines": ["line 1", "line 2"]}}
+
+    monkeypatch.setattr(tablet_hub, "run_action", fake_run)
+    r_logs = client.get(f"/api/tablet/{tab.id}/logs?lines=50")
+    assert r_logs.status_code == 200
+    assert r_logs.json()["lines"] == ["line 1", "line 2"]
+
+
+def test_scheduler_tablet_scheduled_reboots(tmp_path: Path, monkeypatch):
+    async def _run():
+        cs = ConfigStore(tmp_path / "config.json")
+        cfg = ensure_default_devices(build_default_config())
+        tab = next(d for d in cfg.devices if d.kind == "tablet")
+        tab.android_kiosk.enabled = True
+        tab.android_kiosk.reboot_schedule = "weekly"
+        tab.android_kiosk.reboot_hour = 4
+        tab.android_kiosk.reboot_weekday = 6  # Sunday
+        cs.save(cfg)
+
+        calls = []
+        monkeypatch.setattr(tablet_hub, "is_connected", lambda dev_id: dev_id == tab.id)
+        monkeypatch.setattr(tablet_hub, "get_status", lambda dev_id: {"is_device_owner": True})
+
+        async def fake_run(dev_id, cmd, params=None, **kw):
+            calls.append((dev_id, cmd))
+            return {"command": cmd, "result": {}}
+
+        monkeypatch.setattr(tablet_hub, "run_action", fake_run)
+        sched = RenderScheduler(cs)
+        tz = ZoneInfo("America/New_York")
+
+        # Monday 4am -> wrong weekday (weekly=Sunday)
+        await sched.sync_tablet_scheduled_reboots(cfg, datetime(2026, 12, 28, 4, 10, tzinfo=tz))
+        assert calls == []
+
+        # Sunday 4am -> triggers once
+        await sched.sync_tablet_scheduled_reboots(cfg, datetime(2026, 12, 27, 4, 5, tzinfo=tz))
+        assert calls == [(tab.id, "system.reboot")]
+
+        # Same Sunday 4:30am -> deduplicated
+        await sched.sync_tablet_scheduled_reboots(cfg, datetime(2026, 12, 27, 4, 30, tzinfo=tz))
+        assert calls == [(tab.id, "system.reboot")]
+
+    asyncio.run(_run())
+
+
+def test_mdm_hybrid_policies_pages_app_library_and_fleet(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.setenv("DASHBOARDS_MEDIA_DIR", str(tmp_path / "media"))
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    # Ensure 2 tablet pages exist
+    cfg.tablet_pages = [
+        PageConfig(id="tp-home", name="Home", widgets=[]),
+        PageConfig(id="tp-kitchen", name="Kitchen", widgets=[]),
+    ]
+    main_store.save(cfg)
+
+    client = TestClient(app)
+
+    # 1. Create two focused policies: Quiet Hours + Guardrails/Pages
+    p1 = client.post(
+        "/api/tablet/policies",
+        json={
+            "id": "bedtime",
+            "name": "Bedtime Quiet",
+            "managed_sections": ["quiet_hours"],
+            "quiet_mode": "blackout",
+            "quiet_brightness": 10,
+        },
+    )
+    assert p1.status_code == 200
+    p2 = client.post(
+        "/api/tablet/policies",
+        json={
+            "id": "wall-guard",
+            "name": "Wall Guardrails",
+            "managed_sections": ["guardrails", "pages"],
+            "disallow_volume_keys": True,
+            "orientation_lock": "landscape",
+            "page_ids": ["tp-kitchen"],
+        },
+    )
+    assert p2.status_code == 200
+
+    # Assign both policies to the tablet
+    assert client.post("/api/tablet/policies/bedtime/assign", json={"device_ids": [tab.id]}).status_code == 200
+    assert client.post("/api/tablet/policies/wall-guard/assign", json={"device_ids": [tab.id]}).status_code == 200
+
+    # Effective status reflects merged sections & sources
+    st = client.get(f"/api/tablet/{tab.id}/status").json()
+    assert st["section_sources"]["quiet_hours"] == "Bedtime Quiet"
+    assert st["section_sources"]["guardrails"] == "Wall Guardrails"
+    assert st["effective_policy"]["quiet_mode"] == "blackout"
+    assert st["effective_policy"]["orientation_lock"] == "landscape"
+    assert st["effective_page_ids"] == ["tp-kitchen"]
+    assert st["page_sources"]["tp-kitchen"] == "Wall Guardrails"
+
+    # /api/kiosk/pages honors policy-assigned pages
+    kp = client.get(f"/api/kiosk/pages?device={tab.id}").json()
+    assert [p["id"] for p in kp["pages"]] == ["tp-kitchen"]
+
+    # Direct page assignment merges with policy pages
+    dp = client.put(f"/api/tablet/{tab.id}/pages", json={"page_ids": ["tp-home"], "reload": False})
+    assert dp.status_code == 200
+    assert dp.json()["effective_page_ids"] == ["tp-home", "tp-kitchen"]
+
+    ov = client.get("/api/tablet/pages-overview").json()
+    assert len(ov["pages"]) == 2
+    assert ov["tablets"][0]["effective_page_ids"] == ["tp-home", "tp-kitchen"]
+
+    # 2. App Library v1: upload, list, download, deploy, delete
+    fake_apk = b"PK\x03\x04" + b"\x00" * 2048
+    up = client.post(
+        "/api/tablet/library/apps",
+        files={"file": ("spotify.apk", fake_apk, "application/vnd.android.package-archive")},
+        data={"name": "Spotify", "package_name": "com.spotify.music", "version_name": "8.9"},
+    )
+    assert up.status_code == 200
+    app_id = up.json()["app"]["id"]
+    assert app_id == "spotify"
+
+    lib = client.get("/api/tablet/library/apps").json()
+    assert any(a["id"] == "spotify" for a in lib["apps"])
+
+    dl = client.get(f"/api/tablet/library/apps/{app_id}/apk")
+    assert dl.status_code == 200 and dl.content == fake_apk
+
+    # Deploy to offline tablet reports clean per-device offline error
+    dep = client.post(f"/api/tablet/library/apps/{app_id}/deploy", json={"device_ids": [tab.id]})
+    assert dep.status_code == 200
+    assert dep.json()["results"][tab.id]["ok"] is False
+
+    # Fleet bulk action & fleet app discovery & atomic page assign endpoints work cleanly
+    fl = client.post("/api/tablet/fleet/action", json={"action": "screen.on", "device_ids": [tab.id]})
+    assert fl.status_code == 200
+    assert tab.id in fl.json()["results"]
+
+    fa = client.get("/api/tablet/fleet/apps")
+    assert fa.status_code == 200
+    assert any(a["package"] == "com.spotify.music" for a in fa.json()["apps"])
+
+    pa = client.put(
+        "/api/tablet/pages/tp-home/assign",
+        json={"device_ids": [tab.id], "policy_ids": ["bedtime"], "reload": False},
+    )
+    assert pa.status_code == 200
+    assert pa.json()["policy_ids"] == ["bedtime"]
+
+    # Unified Pages overview also includes E-Ink pages and supports E-Ink assignment
+    ov2 = client.get("/api/tablet/pages-overview").json()
+    assert len(ov2["eink_pages"]) >= 1
+    assert len(ov2["eink_devices"]) >= 1
+    eink_pg_id = ov2["eink_pages"][0]["id"]
+    eink_dev_id = ov2["eink_devices"][0]["id"]
+    pa_eink = client.put(
+        f"/api/tablet/pages/{eink_pg_id}/assign",
+        json={"device_ids": [eink_dev_id], "policy_ids": [], "reload": False},
+    )
+    assert pa_eink.status_code == 200
+    assert pa_eink.json()["kind"] == "eink"
+    assert pa_eink.json()["device_ids"] == [eink_dev_id]
+
+    # Location & Schedule policy can be assigned to both Tablets and E-Ink displays
+    loc_pol = client.post(
+        "/api/tablet/policies",
+        json={
+            "id": "cabin-loc",
+            "name": "Cabin Location",
+            "managed_sections": ["location", "quiet_hours"],
+            "location_name": "Denver",
+            "latitude": 39.7392,
+            "longitude": -104.9903,
+            "units": "imperial",
+            "timezone": "America/Denver",
+            "schedule_interval_minutes": 30,
+            "quiet_start_hour": 22,
+            "quiet_end_hour": 7,
+        },
+    )
+    assert loc_pol.status_code == 200
+    asgn_both = client.post(
+        "/api/tablet/policies/cabin-loc/assign",
+        json={"device_ids": [tab.id, eink_dev_id]},
+    )
+    assert asgn_both.status_code == 200
+    cfg_after = main_store.load()
+    assert cfg_after.location.location_name == "Denver"
+    assert cfg_after.schedule.timezone == "America/Denver"
+    assert cfg_after.schedule.interval_minutes == 30
+    assert client.delete("/api/tablet/policies/cabin-loc").status_code == 200
+
+    # Delete library app and policy cleanly
+    assert client.delete(f"/api/tablet/library/apps/{app_id}").status_code == 200
+    assert client.delete("/api/tablet/policies/bedtime").status_code == 200
+    assert client.delete("/api/tablet/policies/wall-guard").status_code == 200
+
+
+def test_sparse_tri_state_policies_priority_reorder_and_migration(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.setenv("DASHBOARDS_MEDIA_DIR", str(tmp_path / "media"))
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    cfg.tablet_pages = [
+        PageConfig(id="tp-a", name="Page A", widgets=[]),
+        PageConfig(id="tp-b", name="Page B", widgets=[]),
+    ]
+    main_store.save(cfg)
+
+    # 1. Legacy auto-migration: unmanaged fields become None, managed section keeps values
+    from app.schemas import MdmPolicy
+    legacy_pol = MdmPolicy.model_validate({
+        "id": "legacy-motion",
+        "name": "Legacy Motion",
+        "managed_sections": ["motion_wake"],
+        "motion_wake_enabled": True,
+        "motion_sensitivity": "high",
+        "lock_task_enabled": True,
+        "disallow_volume_keys": True,
+        "quiet_mode": "blackout",
+    })
+    assert legacy_pol.sparse_migrated is True
+    assert legacy_pol.motion_wake_enabled is True
+    assert legacy_pol.motion_sensitivity == "high"
+    assert legacy_pol.lock_task_enabled is None
+    assert legacy_pol.disallow_volume_keys is None
+    assert legacy_pol.quiet_mode is None
+    assert legacy_pol.managed_sections == ["motion_wake"]
+
+    client = TestClient(app)
+
+    # 2. Sparse independent settings within the same category + conflict on one field + additive unions
+    r1 = client.post("/api/tablet/policies", json={
+        "id": "strict-lock",
+        "name": "Strict Lock",
+        "target": "tablet",
+        "lock_task_enabled": True,
+        "disallow_volume_keys": True,
+        "allowed_packages": ["com.app.one"],
+        "page_ids": ["tp-a"],
+    })
+    assert r1.status_code == 200
+    assert r1.json()["policy"]["priority"] == 1
+
+    r2 = client.post("/api/tablet/policies", json={
+        "id": "relaxed-vol",
+        "name": "Relaxed Volume",
+        "target": "tablet",
+        "disallow_volume_keys": False,
+        "disallow_usb_file_transfer": True,
+        "allowed_packages": ["com.app.two"],
+        "page_ids": ["tp-b"],
+    })
+    assert r2.status_code == 200
+    assert r2.json()["policy"]["priority"] == 2
+
+    assert client.post("/api/tablet/policies/strict-lock/assign", json={"device_ids": [tab.id]}).status_code == 200
+    assert client.post("/api/tablet/policies/relaxed-vol/assign", json={"device_ids": [tab.id]}).status_code == 200
+
+    # Priority #1 (strict-lock) wins disallow_volume_keys=True, while relaxed-vol contributes disallow_usb_file_transfer=True
+    eff1 = client.get(f"/api/tablet/{tab.id}/effective-policy").json()
+    fs1 = eff1["field_sources"]
+    assert fs1["lock_task_enabled"]["value"] is True
+    assert fs1["lock_task_enabled"]["policy_id"] == "strict-lock"
+    assert fs1["disallow_volume_keys"]["value"] is True
+    assert fs1["disallow_volume_keys"]["policy_id"] == "strict-lock"
+    assert len(fs1["disallow_volume_keys"]["overridden"]) == 1
+    assert fs1["disallow_volume_keys"]["overridden"][0]["policy_id"] == "relaxed-vol"
+    assert fs1["disallow_volume_keys"]["overridden"][0]["value"] is False
+    assert fs1["disallow_usb_file_transfer"]["value"] is True
+    assert fs1["disallow_usb_file_transfer"]["policy_id"] == "relaxed-vol"
+    # Additive unions
+    assert [p["package"] for p in eff1["allowed_packages"]] == ["com.app.one", "com.app.two"]
+    assert [p["id"] for p in eff1["pages"]] == ["tp-a", "tp-b"]
+    assert len(eff1["conflicts"]) == 1
+
+    # 3. Reorder via POST /api/tablet/policies/reorder -> relaxed-vol becomes #1 and wins disallow_volume_keys=False
+    reord = client.post("/api/tablet/policies/reorder", json={"policy_ids": ["relaxed-vol", "strict-lock"]})
+    assert reord.status_code == 200
+    pols = reord.json()["policies"]
+    assert [(p["id"], p["priority"]) for p in pols] == [("relaxed-vol", 1), ("strict-lock", 2)]
+
+    eff2 = client.get(f"/api/tablet/{tab.id}/effective-policy").json()
+    fs2 = eff2["field_sources"]
+    assert fs2["disallow_volume_keys"]["value"] is False
+    assert fs2["disallow_volume_keys"]["policy_id"] == "relaxed-vol"
+    assert fs2["disallow_volume_keys"]["overridden"][0]["policy_id"] == "strict-lock"
+    assert fs2["lock_task_enabled"]["value"] is True
+    assert fs2["lock_task_enabled"]["policy_id"] == "strict-lock"
+    assert [p["package"] for p in eff2["allowed_packages"]] == ["com.app.two", "com.app.one"]
+
+    # 4. Fleet Policy Defaults API (GET + PUT) feeds fallback values when no policy sets a field
+    d_get = client.get("/api/tablet/policy-defaults")
+    assert d_get.status_code == 200
+    assert "global" in d_get.json() and "tablet" in d_get.json() and "eink" in d_get.json()
+
+    d_put = client.put("/api/tablet/policy-defaults", json={
+        "global": {"location_name": "Austin", "timezone": "America/Chicago"},
+        "tablet": {"day_brightness": 210, "tablet_theme": "mcm_dark"},
+        "eink": {"eink_frontlight": 8},
+    })
+    assert d_put.status_code == 200
+    eff3 = client.get(f"/api/tablet/{tab.id}/effective-policy").json()
+    assert eff3["field_sources"]["location_name"]["value"] == "Austin"
+    assert eff3["field_sources"]["location_name"]["source_type"] == "default"
+    assert eff3["field_sources"]["day_brightness"]["value"] == 210
+    assert eff3["field_sources"]["tablet_theme"]["value"] == "mcm_dark"
+    # Policy override still wins over fleet default
+    assert eff3["field_sources"]["disallow_volume_keys"]["policy_id"] == "relaxed-vol"
+
+

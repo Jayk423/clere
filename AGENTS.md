@@ -21,6 +21,9 @@ clere/
 │   ├── requirements.txt        # Python dependencies (FastAPI, Pydantic v2, httpx, Pillow, etc.)
 │   ├── app/
 │   │   ├── main.py             # FastAPI app, REST/SSE/WebSocket routes, static mounts, auth
+│   │   ├── mdm_router.py       # Device Management API (tablets, policies, pages, apps, OTA)
+│   │   ├── tablet_hub.py       # Persistent tablet WebSocket hub, telemetry & remote control
+│   │   ├── backup_manager.py   # Full/encrypted ZIP & JSON config backup/restore + snapshots
 │   │   ├── schemas.py          # Pydantic v2 models for devices, pages, widgets, themes, settings
 │   │   ├── config_store.py     # Atomic JSON config persistence + migrations + defaults
 │   │   ├── device_catalog.py   # Built-in hardware profiles (Kindle, Kobo, PocketBook, Tablets)
@@ -34,11 +37,13 @@ clere/
 │   │   ├── hue_sse.py          # Philips Hue CLIP v2 EventStream (SSE) live state listener
 │   │   ├── media_store.py      # Photo & ffmpeg crossfaded video wallpaper storage
 │   │   └── fetchers/           # 19 async data fetchers (weather, calendar, feeds, hue, AI, etc.)
-│   └── tests/                  # Pytest suite (test_backend.py, test_hue.py)
+│   └── tests/                  # Pytest suite (test_backend.py, test_backup.py, test_hue.py, test_tablet_mdm.py)
+├── android-client/             # Native Kotlin Android Kiosk APK & Device Owner MDM agent
 ├── frontend/                   # Zero-build vanilla HTML/CSS/ES6 frontend
-│   ├── index.html              # Clere Visual Studio (drag-and-drop canvas editor)
-│   ├── app.js                  # Studio state, canvas interactions, widget inspector, device switcher
-│   ├── style.css               # Studio light/dark theme tokens (--accent, --fg, --bg)
+│   ├── index.html              # Unified SPA shell: Clere Studio (#view-studio) + Device Management (#view-devices)
+│   ├── app.js                  # Studio state, canvas interactions, widget inspector, ClereShell SPA router
+│   ├── style.css               # Shared Studio/topbar light/dark tokens (--accent, --text, --bg)
+│   ├── mdm.js / mdm.css        # Device Management console controller & scoped styles (#view-devices)
 │   ├── kiosk.html / kiosk.js   # Full-screen interactive Tablet / Wall Kiosk shell
 │   ├── eink.html / eink.js     # Live E-Ink display preview & remote page controls
 │   ├── logo.svg / favicon.svg  # B3 Polished Clere SVG brand mark (light/dark adaptive)
@@ -80,6 +85,7 @@ DASHBOARDS_MEDIA_DIR=/tmp/clere-dev/media \
 .venv/bin/python run.py
 ```
 - Studio UI: `http://127.0.0.1:8087/`
+- Device Management: `http://127.0.0.1:8087/devices/` (legacy `/mdm/` redirects here)
 - Tablet Kiosk: `http://127.0.0.1:8087/kiosk/`
 - Live E-Ink Preview: `http://127.0.0.1:8087/eink/` (or `http://127.0.0.1:8087/<url_slug>/` for any device with a custom `url_slug`)
 - Health Check: `http://127.0.0.1:8087/api/health`
@@ -90,8 +96,10 @@ DASHBOARDS_MEDIA_DIR=/tmp/clere-dev/media \
 
 ### Frontend (Zero Build Step)
 - `frontend/` is intentionally **vanilla HTML, CSS, and JavaScript** with no bundler or npm step. Keep it directly servable by FastAPI / Caddy.
-- When editing `frontend/style.css` or `frontend/app.js`, bump the `?v=` cache-busting query string in `frontend/index.html` if needed.
-- Respect both **Light** and **Dark** themes using CSS variables (`--accent`, `--fg`, `--bg`, `--border`) and maintain WCAG contrast.
+- When editing `frontend/style.css`, `frontend/mdm.css`, `frontend/app.js`, or `frontend/mdm.js`, bump the `?v=` cache-busting query string in `frontend/index.html`.
+- Respect both **Light** and **Dark** themes using CSS variables (`--accent`, `--text`, `--bg`, `--border`) and maintain WCAG contrast.
+- **Unified Studio ↔ Device Management SPA**: Studio (`#view-studio`) and Device Management (`#view-devices`) live inside `frontend/index.html` and switch instantaneously via `window.ClereShell.switchView(...)` + `history.pushState` (`/` ↔ `/devices/`). Both `app.js` and `mdm.js` compute an immutable `ROOT_BASE` at boot from `document.baseURI` (with `<base href="../">` injected by `main.py` on `/devices/`) so API calls and links stay safe under reverse-proxy subpath mounts and Home Assistant Ingress.
+- **Scoped Device Management CSS & Checkboxes**: Keep all Device Management rules in `frontend/mdm.css` scoped under `#view-devices` / `#topbar-devices-controls`. Because `frontend/style.css` globally styles `input[type="checkbox"]` as `34×20px` pill toggles, selection checkboxes inside `#view-devices` (such as `.mdm-col-check` and `.mdm-chip-check`) must explicitly reset `appearance: auto; -webkit-appearance: checkbox;` and `::after { content: none; display: none; }` so they do not render as squished pill switches.
 
 ### Dual Display Rendering (`html_builder.py`)
 - Every widget must degrade cleanly between **full-color interactive Tablet Kiosk** mode and **high-contrast monochrome E-Ink** mode (`is_tablet` / device mode flags).
@@ -115,5 +123,5 @@ DASHBOARDS_MEDIA_DIR=/tmp/clere-dev/media \
 ## 5. Deployment & Security Guardrails
 
 - **Never commit secrets or local runtime state**: `.gitignore` excludes `*.env` (except `*.env.example`), `config.json`, `media/`, SSH keys (`*.key`, `*.pem`, `id_ed25519*`), and `kindle-client/bin/`. Double-check `git status` before committing.
-- **Raspberry Pi / Linux deploys**: Managed via `./scripts/deploy.sh` using `/opt/clere`, `/srv/web-apps/clere`, `/var/www/clere`, `/etc/clere`, `/var/lib/clere`, `caddy/clere.caddyfile`, and `systemd/clere.service`.
+- **Raspberry Pi / Linux deploys**: Managed via `./scripts/deploy.sh` using `/opt/clere`, `/srv/web-apps/clere`, `/var/www/clere`, `/etc/clere`, `/var/lib/clere`, `caddy/clere.caddyfile`, and `systemd/clere.service`. Use the workspace skill `.agents/skills/deploy-and-ship/SKILL.md` for end-to-end verification, apps-server deploys (`https://apps.home.lan/dashboards/`), and GitHub PR/merge shipping.
 - **Docker / Home Assistant Add-on**: Pushing to `main` or tagging `v*.*.*` triggers `.github/workflows/docker-publish.yml`, which publishes multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/jayk423/clere`.

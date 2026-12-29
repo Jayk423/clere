@@ -19,7 +19,7 @@ from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional, Protoc
 import segno
 
 from .kindle_control import wifi_signal_to_bars
-from .schemas import DashboardConfig, DeviceProfile
+from .schemas import AndroidKioskConfig, DashboardConfig, DeviceProfile, MdmPolicy
 
 logger = logging.getLogger("clere.tablet_hub")
 
@@ -45,6 +45,10 @@ COMMAND_ALIASES: Dict[str, str] = {
     "reboot": "system.reboot",
     "ota_update": "system.ota",
     "sync_policy": "policy.sync",
+    "set_volume": "audio.volume",
+    "volume": "audio.volume",
+    "mute": "audio.mute",
+    "logs": "device.logs",
 }
 
 KNOWN_COMMANDS = frozenset({
@@ -53,12 +57,16 @@ KNOWN_COMMANDS = frozenset({
     "display.brightness",
     "display.auto_brightness",
     "display.blackout",
+    "audio.volume",
+    "audio.mute",
+    "media.control",
     "app.launch",
     "app.list",
     "app.foreground",
     "app.install",
     "browser.reload",
     "device.screenshot",
+    "device.logs",
     "system.reboot",
     "system.ota",
     "system.wipe",
@@ -133,9 +141,674 @@ def normalize_command(raw_cmd: str, params: Optional[Dict[str, Any]] = None) -> 
     return canonical, out_params
 
 
+def _ordered_assigned_policies(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> List[MdmPolicy]:
+    """Return policies assigned to `device`, sorted by global priority ascending (1 = highest)."""
+    assigned_set = set(device.android_kiosk.policy_ids or [])
+    if not assigned_set:
+        return []
+    indexed: List[tuple[int, int, MdmPolicy]] = []
+    for idx, pol in enumerate(config.mdm_policies or []):
+        if pol.id in assigned_set:
+            indexed.append((int(pol.priority or 100), idx, pol))
+    indexed.sort(key=lambda item: (item[0], item[1]))
+    return [item[2] for item in indexed]
+
+
+def _resolve_sparse_fields(
+    policies: List[MdmPolicy],
+    field_specs: List[tuple[str, str]],
+    defaults: Dict[str, Any],
+) -> tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
+    """Resolve scalar fields sparsely across priority-ordered policies (first non-None wins).
+
+    `field_specs` is a list of `(policy_attr, output_key)`.
+    Returns `(effective_values, field_provenance)`.
+    """
+    effective: Dict[str, Any] = dict(defaults)
+    provenance: Dict[str, Dict[str, Any]] = {}
+    for pol_attr, out_key in field_specs:
+        winner: Optional[MdmPolicy] = None
+        winner_val: Any = None
+        overridden: List[Dict[str, Any]] = []
+        for pol in policies:
+            val = getattr(pol, pol_attr, None)
+            if val is None:
+                continue
+            if winner is None:
+                winner = pol
+                winner_val = val
+            else:
+                overridden.append({
+                    "policy_id": pol.id,
+                    "policy_name": pol.name,
+                    "priority": int(pol.priority or 100),
+                    "value": val,
+                })
+        if winner is not None:
+            effective[out_key] = winner_val
+            provenance[pol_attr] = {
+                "value": winner_val,
+                "source_type": "policy",
+                "policy_id": winner.id,
+                "policy_name": winner.name,
+                "priority": int(winner.priority or 100),
+                "overridden": overridden,
+            }
+        else:
+            provenance[pol_attr] = {
+                "value": defaults.get(out_key),
+                "source_type": "default",
+                "policy_id": None,
+                "policy_name": None,
+                "priority": None,
+                "overridden": [],
+            }
+    return effective, provenance
+
+
+def _summarize_section_source(
+    provenance: Dict[str, Dict[str, Any]],
+    policy_fields: List[str],
+) -> Optional[str]:
+    """Return a concise section source label (winning policy name, or 'Multiple policies' if mixed)."""
+    names: List[str] = []
+    for f in policy_fields:
+        info = provenance.get(f)
+        if info and info.get("source_type") == "policy" and info.get("policy_name"):
+            nm = str(info["policy_name"])
+            if nm not in names:
+                names.append(nm)
+    if not names:
+        return None
+    if len(names) == 1:
+        return names[0]
+    return f"{names[0]} (+{len(names) - 1})"
+
+
+_AK_SYSTEM_DEFAULTS = AndroidKioskConfig()
+
+
+def _tablet_fallback_val(device_ak: AndroidKioskConfig, fleet_ak: AndroidKioskConfig, field: str) -> Any:
+    """Return device-level legacy override if customized away from system default, else fleet tablet_defaults."""
+    dev_val = getattr(device_ak, field)
+    sys_val = getattr(_AK_SYSTEM_DEFAULTS, field)
+    if dev_val != sys_val:
+        return dev_val
+    return getattr(fleet_ak, field)
+
+
+def resolve_effective_android_kiosk(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[AndroidKioskConfig, Dict[str, str]]:
+    """Sparsely merge assigned MDM policies in global priority order over fleet tablet_defaults / device.android_kiosk."""
+    base = device.android_kiosk.model_copy(deep=True)
+    fleet_def = config.tablet_defaults
+    policies = _ordered_assigned_policies(device, config)
+    sources: Dict[str, str] = {}
+
+    scalar_specs = [
+        ("quiet_mode", "quiet_mode"),
+        ("quiet_use_custom_hours", "quiet_use_custom_hours"),
+        ("quiet_start_hour", "quiet_start_hour"),
+        ("quiet_end_hour", "quiet_end_hour"),
+        ("quiet_brightness", "quiet_brightness"),
+        ("day_brightness", "day_brightness"),
+        ("auto_brightness", "auto_brightness"),
+        ("motion_wake_enabled", "motion_wake_enabled"),
+        ("motion_sensitivity", "motion_sensitivity"),
+        ("motion_wake_in_quiet_hours", "motion_wake_in_quiet_hours"),
+        ("motion_timeout_seconds", "motion_timeout_seconds"),
+        ("kiosk_pin", "kiosk_pin"),
+        ("lock_task_enabled", "lock_task_enabled"),
+        ("disallow_volume_keys", "disallow_volume_keys"),
+        ("disallow_usb_file_transfer", "disallow_usb_file_transfer"),
+        ("disallow_factory_reset", "disallow_factory_reset"),
+        ("disallow_mount_physical_media", "disallow_mount_physical_media"),
+        ("orientation_lock", "orientation_lock"),
+        ("reboot_schedule", "reboot_schedule"),
+        ("reboot_hour", "reboot_hour"),
+        ("reboot_weekday", "reboot_weekday"),
+    ]
+    defaults = {k: _tablet_fallback_val(base, fleet_def, k) for _, k in scalar_specs}
+    # Quiet Hours window is governed globally unless a legacy device config explicitly set quiet_use_custom_hours
+    if not defaults.get("quiet_use_custom_hours"):
+        defaults["quiet_start_hour"] = config.schedule.quiet_hours.start_hour
+        defaults["quiet_end_hour"] = config.schedule.quiet_hours.end_hour
+    eff_vals, prov = _resolve_sparse_fields(policies, scalar_specs, defaults)
+    for k, v in eff_vals.items():
+        setattr(base, k, v)
+
+    # Additive union for allowed_packages across all assigned policies (ordered by priority)
+    pkg_union: List[str] = []
+    pkg_seen: set[str] = set()
+    pkg_policies: List[str] = []
+    for pol in policies:
+        if pol.allowed_packages:
+            if pol.name not in pkg_policies:
+                pkg_policies.append(pol.name)
+            for pkg in pol.allowed_packages:
+                p = str(pkg or "").strip()
+                if p and p not in pkg_seen:
+                    pkg_seen.add(p)
+                    pkg_union.append(p)
+    if pkg_policies:
+        base.allowed_packages = pkg_union
+        sources["allowed_apps"] = pkg_policies[0] if len(pkg_policies) == 1 else f"{pkg_policies[0]} (+{len(pkg_policies) - 1})"
+
+    section_map = {
+        "quiet_hours": ["quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour", "quiet_brightness", "day_brightness", "auto_brightness"],
+        "motion_wake": ["motion_wake_enabled", "motion_sensitivity", "motion_wake_in_quiet_hours", "motion_timeout_seconds"],
+        "guardrails": ["kiosk_pin", "lock_task_enabled", "disallow_volume_keys", "disallow_usb_file_transfer", "disallow_factory_reset", "disallow_mount_physical_media", "orientation_lock"],
+        "scheduled_reboot": ["reboot_schedule", "reboot_hour", "reboot_weekday"],
+    }
+    for sec, flist in section_map.items():
+        src = _summarize_section_source(prov, flist)
+        if src:
+            sources[sec] = src
+
+    # Also surface location & tablet_display section summaries for status compatibility
+    _, _, loc_src = resolve_effective_location_and_schedule(device, config)
+    if "location" in loc_src:
+        sources["location"] = loc_src["location"]
+    _, td_src = resolve_effective_tablet_display(device, config)
+    if td_src:
+        sources["tablet_display"] = td_src
+
+    return base, sources
+
+
+def resolve_effective_tablet_display(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[Dict[str, Any], Optional[str]]:
+    """Sparsely resolve Tablet Display & Layout overrides (hardware W/H & HiDPI Scale stay per-device)."""
+    policies = _ordered_assigned_policies(device, config)
+    specs = [
+        ("tablet_orientation", "orientation"),
+        ("tablet_theme", "theme"),
+        ("tablet_idle_return_seconds", "idle_return_seconds"),
+        ("tablet_padding_px", "padding_px"),
+        ("tablet_gap_px", "gap_px"),
+        ("tablet_is_eink_webview", "is_eink_webview"),
+    ]
+    defaults = {
+        "orientation": device.orientation,
+        "theme": device.theme,
+        "idle_return_seconds": device.idle_return_seconds if device.idle_return_seconds is not None else config.tablet_display.idle_return_seconds,
+        "padding_px": device.padding_px if device.padding_px is not None else config.tablet_display.padding_px,
+        "gap_px": device.gap_px if device.gap_px is not None else config.tablet_display.gap_px,
+        "is_eink_webview": bool(device.eink_webview),
+    }
+    eff_vals, prov = _resolve_sparse_fields(policies, specs, defaults)
+    updates: Dict[str, Any] = {}
+    for pol_attr, out_key in specs:
+        if prov[pol_attr]["source_type"] == "policy":
+            val = eff_vals[out_key]
+            if out_key in ("idle_return_seconds", "padding_px", "gap_px"):
+                updates[out_key] = int(val)
+            elif out_key == "is_eink_webview":
+                updates[out_key] = bool(val)
+            else:
+                updates[out_key] = val
+    source = _summarize_section_source(prov, [p for p, _ in specs])
+    return updates, source
+
+
+def resolve_effective_eink_settings(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[Any, Any, Any, Dict[str, str]]:
+    """Sparsely merge assigned E-Ink policy settings (display, power, touch) in priority order."""
+    disp = config.display.model_copy(deep=True)
+    gest = config.gestures.model_copy(deep=True)
+    bs = config.battery_save.model_copy(deep=True)
+    policies = _ordered_assigned_policies(device, config)
+    sources: Dict[str, str] = {}
+
+    disp_specs = [
+        ("eink_orientation", "orientation"),
+        ("eink_frontlight", "kindle_fl_intensity"),
+        ("eink_theme", "theme"),
+        ("eink_contrast", "contrast"),
+        ("eink_padding_px", "padding_px"),
+        ("eink_gap_px", "gap_px"),
+        ("eink_dither", "dither"),
+        ("eink_fast_page_flip", "fast_page_flip"),
+        ("eink_clean_every_n_flips", "clean_every_n_flips"),
+        ("eink_page_transition", "page_transition"),
+        ("eink_standby_page_id", "standby_page_id"),
+        ("eink_standby_wake_on_tap", "standby_wake_on_tap"),
+        ("eink_fl_timeout_seconds", "fl_timeout_seconds"),
+        ("eink_fl_always_on_usb", "fl_always_on_usb"),
+    ]
+    disp_defaults = {k: getattr(disp, k) for _, k in disp_specs}
+    disp_vals, disp_prov = _resolve_sparse_fields(policies, disp_specs, disp_defaults)
+    for k, v in disp_vals.items():
+        setattr(disp, k, v)
+
+    bs_specs = [
+        ("eink_bs_enabled", "enabled"),
+        ("eink_bs_low_pct", "low_threshold_percent"),
+        ("eink_bs_hyst_pct", "hysteresis_percent"),
+        ("eink_bs_interval_min", "interval_minutes"),
+        ("eink_bs_pause_live", "pause_live_updates"),
+        ("eink_bs_fl_override", "frontlight_override"),
+        ("eink_bs_low_fl", "low_fl_intensity"),
+        ("eink_bs_crit_enabled", "critical_enabled"),
+        ("eink_bs_crit_pct", "critical_threshold_percent"),
+        ("eink_bs_crit_wake_min", "critical_wake_minutes"),
+    ]
+    bs_defaults = {k: getattr(bs, k) for _, k in bs_specs}
+    bs_vals, bs_prov = _resolve_sparse_fields(policies, bs_specs, bs_defaults)
+    for k, v in bs_vals.items():
+        setattr(bs, k, v)
+
+    gest_specs = [
+        ("eink_power_double_press", "power_double_press"),
+        ("eink_power_triple_press", "power_triple_press"),
+        ("eink_gest_enabled", "enabled"),
+        ("eink_hot_corner_tl", "hot_corner_tl"),
+        ("eink_hot_corner_tr", "hot_corner_tr"),
+        ("eink_hot_corner_bl", "hot_corner_bl"),
+        ("eink_hot_corner_br", "hot_corner_br"),
+        ("eink_long_press", "long_press"),
+        ("eink_manual_hold_minutes", "manual_hold_minutes"),
+        ("eink_widget_scroll", "widget_scroll_enabled"),
+        ("eink_interactive_widgets", "interactive_widgets"),
+        ("eink_show_hc_indicators", "show_hot_corner_indicators"),
+        ("eink_hc_icon_size", "hot_corner_icon_size_px"),
+        ("eink_hc_inset", "hot_corner_inset_px"),
+        ("eink_show_feedback", "show_gesture_feedback"),
+    ]
+    gest_defaults = {k: getattr(gest, k) for _, k in gest_specs}
+    gest_vals, gest_prov = _resolve_sparse_fields(policies, gest_specs, gest_defaults)
+    for k, v in gest_vals.items():
+        setattr(gest, k, v)
+
+    # Jump page targets: highest-priority policy setting a key wins
+    merged_targets = dict(gest.jump_page_targets or {})
+    seen_jkeys: set[str] = set()
+    for pol in policies:
+        for k, v in (pol.eink_jump_page_targets or {}).items():
+            if k not in seen_jkeys and v:
+                merged_targets[k] = v
+                seen_jkeys.add(k)
+    gest.jump_page_targets = merged_targets
+
+    all_prov = {**disp_prov, **bs_prov, **gest_prov}
+    eink_disp_src = _summarize_section_source(all_prov, [p for p, _ in disp_specs[:10]])
+    if eink_disp_src:
+        sources["eink_display"] = eink_disp_src
+    eink_pow_src = _summarize_section_source(
+        all_prov,
+        [p for p, _ in disp_specs[10:]] + [p for p, _ in bs_specs] + ["eink_power_double_press", "eink_power_triple_press"],
+    )
+    if eink_pow_src:
+        sources["eink_power"] = eink_pow_src
+    eink_touch_src = _summarize_section_source(all_prov, [p for p, _ in gest_specs[2:]])
+    if eink_touch_src:
+        sources["eink_touch"] = eink_touch_src
+
+    return disp, gest, bs, sources
+
+
+def resolve_effective_location_and_schedule(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[Any, Any, Dict[str, str]]:
+    """Sparsely merge assigned policy Location & Schedule fields over global config defaults."""
+    loc = config.location.model_copy(deep=True)
+    sched = config.schedule.model_copy(deep=True)
+    policies = _ordered_assigned_policies(device, config)
+    sources: Dict[str, str] = {}
+
+    loc_specs = [
+        ("location_name", "location_name"),
+        ("latitude", "latitude"),
+        ("longitude", "longitude"),
+        ("units", "units"),
+    ]
+    loc_defaults = {k: getattr(loc, k) for _, k in loc_specs}
+    loc_vals, loc_prov = _resolve_sparse_fields(policies, loc_specs, loc_defaults)
+    for k, v in loc_vals.items():
+        setattr(loc, k, v)
+
+    tz_vals, tz_prov = _resolve_sparse_fields(policies, [("timezone", "timezone")], {"timezone": sched.timezone})
+    sched.timezone = tz_vals["timezone"]
+
+    sched_specs = [
+        ("schedule_interval_minutes", "interval_minutes"),
+        ("schedule_mode", "mode"),
+    ]
+    sched_defaults = {k: getattr(sched, k) for _, k in sched_specs}
+    sched_vals, sched_prov = _resolve_sparse_fields(policies, sched_specs, sched_defaults)
+    for k, v in sched_vals.items():
+        setattr(sched, k, v)
+
+    qh_specs = [
+        ("quiet_hours_enabled", "enabled"),
+        ("quiet_start_hour", "start_hour"),
+        ("quiet_end_hour", "end_hour"),
+        ("quiet_interval_minutes", "interval_minutes"),
+        ("quiet_fl_intensity", "quiet_fl_intensity"),
+        ("quiet_fl_override", "frontlight_override"),
+    ]
+    qh_defaults = {k: getattr(sched.quiet_hours, k) for _, k in qh_specs}
+    qh_vals, qh_prov = _resolve_sparse_fields(policies, qh_specs, qh_defaults)
+    for k, v in qh_vals.items():
+        setattr(sched.quiet_hours, k, v)
+
+    loc_src = _summarize_section_source({**loc_prov, **tz_prov}, ["location_name", "latitude", "longitude", "units", "timezone"])
+    if loc_src:
+        sources["location"] = loc_src
+    qh_src = _summarize_section_source({**sched_prov, **qh_prov}, [p for p, _ in sched_specs] + [p for p, _ in qh_specs])
+    if qh_src:
+        sources["quiet_hours"] = qh_src
+
+    return loc, sched, sources
+
+
+def resolve_effective_page_ids(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[List[str], Dict[str, str]]:
+    """Resolve effective ordered page_ids via additive union of direct device assignments + priority-ordered policies."""
+    pool = (config.tablet_pages or []) if device.kind == "tablet" else (config.pages or [])
+    valid_ids = {p.id for p in pool}
+    page_sources: Dict[str, str] = {}
+    ordered: List[str] = []
+
+    def _add(pid: str, src: str) -> None:
+        if pid not in valid_ids:
+            return
+        if pid not in page_sources:
+            ordered.append(pid)
+            page_sources[pid] = src
+
+    for pid in device.page_ids or []:
+        _add(pid, "direct")
+
+    for pol in _ordered_assigned_policies(device, config):
+        if not pol.page_ids:
+            continue
+        for pid in pol.page_ids:
+            _add(pid, pol.name)
+
+    return ordered, page_sources
+
+
+def resolve_effective_policy_detail(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> Dict[str, Any]:
+    """Return complete per-field effective values, winning policy provenance, conflicts, and additive unions."""
+    policies = _ordered_assigned_policies(device, config)
+    field_sources: Dict[str, Dict[str, Any]] = {}
+
+    # Shared: Location & Timezone
+    loc = config.location
+    sched = config.schedule
+    loc_specs = [
+        ("location_name", "location_name"),
+        ("latitude", "latitude"),
+        ("longitude", "longitude"),
+        ("units", "units"),
+        ("timezone", "timezone"),
+    ]
+    _, loc_prov = _resolve_sparse_fields(
+        policies,
+        loc_specs,
+        {
+            "location_name": loc.location_name,
+            "latitude": loc.latitude,
+            "longitude": loc.longitude,
+            "units": loc.units,
+            "timezone": sched.timezone,
+        },
+    )
+    field_sources.update(loc_prov)
+
+    if device.kind == "tablet":
+        ak = device.android_kiosk
+        fleet_def = config.tablet_defaults
+        td = config.tablet_display
+        tab_specs = [
+            ("quiet_mode", "quiet_mode"),
+            ("quiet_use_custom_hours", "quiet_use_custom_hours"),
+            ("quiet_start_hour", "quiet_start_hour"),
+            ("quiet_end_hour", "quiet_end_hour"),
+            ("quiet_brightness", "quiet_brightness"),
+            ("day_brightness", "day_brightness"),
+            ("auto_brightness", "auto_brightness"),
+            ("tablet_orientation", "tablet_orientation"),
+            ("tablet_theme", "tablet_theme"),
+            ("tablet_idle_return_seconds", "tablet_idle_return_seconds"),
+            ("tablet_padding_px", "tablet_padding_px"),
+            ("tablet_gap_px", "tablet_gap_px"),
+            ("tablet_is_eink_webview", "tablet_is_eink_webview"),
+            ("motion_wake_enabled", "motion_wake_enabled"),
+            ("motion_sensitivity", "motion_sensitivity"),
+            ("motion_wake_in_quiet_hours", "motion_wake_in_quiet_hours"),
+            ("motion_timeout_seconds", "motion_timeout_seconds"),
+            ("kiosk_pin", "kiosk_pin"),
+            ("lock_task_enabled", "lock_task_enabled"),
+            ("disallow_volume_keys", "disallow_volume_keys"),
+            ("disallow_usb_file_transfer", "disallow_usb_file_transfer"),
+            ("disallow_factory_reset", "disallow_factory_reset"),
+            ("disallow_mount_physical_media", "disallow_mount_physical_media"),
+            ("orientation_lock", "orientation_lock"),
+            ("reboot_schedule", "reboot_schedule"),
+            ("reboot_hour", "reboot_hour"),
+            ("reboot_weekday", "reboot_weekday"),
+        ]
+        tab_defaults = {
+            "quiet_mode": _tablet_fallback_val(ak, fleet_def, "quiet_mode"),
+            "quiet_use_custom_hours": False,
+            "quiet_start_hour": config.schedule.quiet_hours.start_hour,
+            "quiet_end_hour": config.schedule.quiet_hours.end_hour,
+            "quiet_brightness": _tablet_fallback_val(ak, fleet_def, "quiet_brightness"),
+            "day_brightness": _tablet_fallback_val(ak, fleet_def, "day_brightness"),
+            "auto_brightness": _tablet_fallback_val(ak, fleet_def, "auto_brightness"),
+            "tablet_orientation": td.orientation,
+            "tablet_theme": td.theme,
+            "tablet_idle_return_seconds": td.idle_return_seconds,
+            "tablet_padding_px": td.padding_px,
+            "tablet_gap_px": td.gap_px,
+            "tablet_is_eink_webview": bool(td.is_eink_webview),
+            "motion_wake_enabled": _tablet_fallback_val(ak, fleet_def, "motion_wake_enabled"),
+            "motion_sensitivity": _tablet_fallback_val(ak, fleet_def, "motion_sensitivity"),
+            "motion_wake_in_quiet_hours": _tablet_fallback_val(ak, fleet_def, "motion_wake_in_quiet_hours"),
+            "motion_timeout_seconds": _tablet_fallback_val(ak, fleet_def, "motion_timeout_seconds"),
+            "kiosk_pin": _tablet_fallback_val(ak, fleet_def, "kiosk_pin"),
+            "lock_task_enabled": _tablet_fallback_val(ak, fleet_def, "lock_task_enabled"),
+            "disallow_volume_keys": _tablet_fallback_val(ak, fleet_def, "disallow_volume_keys"),
+            "disallow_usb_file_transfer": _tablet_fallback_val(ak, fleet_def, "disallow_usb_file_transfer"),
+            "disallow_factory_reset": _tablet_fallback_val(ak, fleet_def, "disallow_factory_reset"),
+            "disallow_mount_physical_media": _tablet_fallback_val(ak, fleet_def, "disallow_mount_physical_media"),
+            "orientation_lock": _tablet_fallback_val(ak, fleet_def, "orientation_lock"),
+            "reboot_schedule": _tablet_fallback_val(ak, fleet_def, "reboot_schedule"),
+            "reboot_hour": _tablet_fallback_val(ak, fleet_def, "reboot_hour"),
+            "reboot_weekday": _tablet_fallback_val(ak, fleet_def, "reboot_weekday"),
+        }
+        _, tab_prov = _resolve_sparse_fields(policies, tab_specs, tab_defaults)
+        field_sources.update(tab_prov)
+    else:
+        disp = config.display
+        gest = config.gestures
+        bs = config.battery_save
+        qh = sched.quiet_hours
+        eink_specs = [
+            ("schedule_interval_minutes", "schedule_interval_minutes"),
+            ("schedule_mode", "schedule_mode"),
+            ("quiet_hours_enabled", "quiet_hours_enabled"),
+            ("quiet_start_hour", "quiet_start_hour"),
+            ("quiet_end_hour", "quiet_end_hour"),
+            ("quiet_interval_minutes", "quiet_interval_minutes"),
+            ("quiet_fl_intensity", "quiet_fl_intensity"),
+            ("quiet_fl_override", "quiet_fl_override"),
+            ("eink_orientation", "eink_orientation"),
+            ("eink_frontlight", "eink_frontlight"),
+            ("eink_theme", "eink_theme"),
+            ("eink_contrast", "eink_contrast"),
+            ("eink_padding_px", "eink_padding_px"),
+            ("eink_gap_px", "eink_gap_px"),
+            ("eink_dither", "eink_dither"),
+            ("eink_fast_page_flip", "eink_fast_page_flip"),
+            ("eink_clean_every_n_flips", "eink_clean_every_n_flips"),
+            ("eink_page_transition", "eink_page_transition"),
+            ("eink_standby_page_id", "eink_standby_page_id"),
+            ("eink_standby_wake_on_tap", "eink_standby_wake_on_tap"),
+            ("eink_fl_timeout_seconds", "eink_fl_timeout_seconds"),
+            ("eink_fl_always_on_usb", "eink_fl_always_on_usb"),
+            ("eink_power_double_press", "eink_power_double_press"),
+            ("eink_power_triple_press", "eink_power_triple_press"),
+            ("eink_bs_enabled", "eink_bs_enabled"),
+            ("eink_bs_low_pct", "eink_bs_low_pct"),
+            ("eink_bs_hyst_pct", "eink_bs_hyst_pct"),
+            ("eink_bs_interval_min", "eink_bs_interval_min"),
+            ("eink_bs_pause_live", "eink_bs_pause_live"),
+            ("eink_bs_fl_override", "eink_bs_fl_override"),
+            ("eink_bs_low_fl", "eink_bs_low_fl"),
+            ("eink_bs_crit_enabled", "eink_bs_crit_enabled"),
+            ("eink_bs_crit_pct", "eink_bs_crit_pct"),
+            ("eink_bs_crit_wake_min", "eink_bs_crit_wake_min"),
+            ("eink_gest_enabled", "eink_gest_enabled"),
+            ("eink_hot_corner_tl", "eink_hot_corner_tl"),
+            ("eink_hot_corner_tr", "eink_hot_corner_tr"),
+            ("eink_hot_corner_bl", "eink_hot_corner_bl"),
+            ("eink_hot_corner_br", "eink_hot_corner_br"),
+            ("eink_long_press", "eink_long_press"),
+            ("eink_manual_hold_minutes", "eink_manual_hold_minutes"),
+            ("eink_widget_scroll", "eink_widget_scroll"),
+            ("eink_interactive_widgets", "eink_interactive_widgets"),
+            ("eink_show_hc_indicators", "eink_show_hc_indicators"),
+            ("eink_hc_icon_size", "eink_hc_icon_size"),
+            ("eink_hc_inset", "eink_hc_inset"),
+            ("eink_show_feedback", "eink_show_feedback"),
+        ]
+        eink_defaults = {
+            "schedule_interval_minutes": sched.interval_minutes,
+            "schedule_mode": sched.mode,
+            "quiet_hours_enabled": qh.enabled,
+            "quiet_start_hour": qh.start_hour,
+            "quiet_end_hour": qh.end_hour,
+            "quiet_interval_minutes": qh.interval_minutes,
+            "quiet_fl_intensity": qh.quiet_fl_intensity,
+            "quiet_fl_override": qh.frontlight_override,
+            "eink_orientation": disp.orientation,
+            "eink_frontlight": disp.kindle_fl_intensity,
+            "eink_theme": disp.theme,
+            "eink_contrast": disp.contrast,
+            "eink_padding_px": disp.padding_px,
+            "eink_gap_px": disp.gap_px,
+            "eink_dither": disp.dither,
+            "eink_fast_page_flip": disp.fast_page_flip,
+            "eink_clean_every_n_flips": disp.clean_every_n_flips,
+            "eink_page_transition": disp.page_transition,
+            "eink_standby_page_id": disp.standby_page_id,
+            "eink_standby_wake_on_tap": disp.standby_wake_on_tap,
+            "eink_fl_timeout_seconds": disp.fl_timeout_seconds,
+            "eink_fl_always_on_usb": disp.fl_always_on_usb,
+            "eink_power_double_press": gest.power_double_press,
+            "eink_power_triple_press": gest.power_triple_press,
+            "eink_bs_enabled": bs.enabled,
+            "eink_bs_low_pct": bs.low_threshold_percent,
+            "eink_bs_hyst_pct": bs.hysteresis_percent,
+            "eink_bs_interval_min": bs.interval_minutes,
+            "eink_bs_pause_live": bs.pause_live_updates,
+            "eink_bs_fl_override": bs.frontlight_override,
+            "eink_bs_low_fl": bs.low_fl_intensity,
+            "eink_bs_crit_enabled": bs.critical_enabled,
+            "eink_bs_crit_pct": bs.critical_threshold_percent,
+            "eink_bs_crit_wake_min": bs.critical_wake_minutes,
+            "eink_gest_enabled": gest.enabled,
+            "eink_hot_corner_tl": gest.hot_corner_tl,
+            "eink_hot_corner_tr": gest.hot_corner_tr,
+            "eink_hot_corner_bl": gest.hot_corner_bl,
+            "eink_hot_corner_br": gest.hot_corner_br,
+            "eink_long_press": gest.long_press,
+            "eink_manual_hold_minutes": gest.manual_hold_minutes,
+            "eink_widget_scroll": gest.widget_scroll_enabled,
+            "eink_interactive_widgets": gest.interactive_widgets,
+            "eink_show_hc_indicators": gest.show_hot_corner_indicators,
+            "eink_hc_icon_size": gest.hot_corner_icon_size_px,
+            "eink_hc_inset": gest.hot_corner_inset_px,
+            "eink_show_feedback": gest.show_gesture_feedback,
+        }
+        _, eink_prov = _resolve_sparse_fields(policies, eink_specs, eink_defaults)
+        field_sources.update(eink_prov)
+
+    # Additive unions: allowed_packages & page_ids
+    pkg_items: List[Dict[str, Any]] = []
+    pkg_by_name: Dict[str, List[str]] = {}
+    for pol in policies:
+        for pkg in pol.allowed_packages or []:
+            p = str(pkg or "").strip()
+            if not p:
+                continue
+            pkg_by_name.setdefault(p, [])
+            if pol.name not in pkg_by_name[p]:
+                pkg_by_name[p].append(pol.name)
+    if pkg_by_name:
+        for p, pnames in pkg_by_name.items():
+            pkg_items.append({"package": p, "policies": pnames})
+    else:
+        for p in device.android_kiosk.allowed_packages or []:
+            pkg_items.append({"package": p, "policies": ["Device default"]})
+
+    eff_page_ids, page_sources = resolve_effective_page_ids(device, config)
+    page_pool = (config.tablet_pages or []) if device.kind == "tablet" else (config.pages or [])
+    page_names = {p.id: p.name for p in page_pool}
+    page_contributors: Dict[str, List[str]] = {}
+    for pid in device.page_ids or []:
+        if pid in page_names:
+            page_contributors.setdefault(pid, []).append("Direct")
+    for pol in policies:
+        for pid in pol.page_ids or []:
+            if pid in page_names:
+                lst = page_contributors.setdefault(pid, [])
+                if pol.name not in lst:
+                    lst.append(pol.name)
+    page_items = [
+        {"id": pid, "name": page_names.get(pid, pid), "sources": page_contributors.get(pid, [page_sources.get(pid, "Direct")])}
+        for pid in eff_page_ids
+    ]
+
+    conflicts = [
+        {
+            "field": fname,
+            "winner_policy_id": info["policy_id"],
+            "winner_policy_name": info["policy_name"],
+            "winner_priority": info["priority"],
+            "winner_value": info["value"],
+            "overridden": info["overridden"],
+        }
+        for fname, info in field_sources.items()
+        if info.get("overridden")
+    ]
+
+    return {
+        "device_id": device.id,
+        "device_name": device.name,
+        "device_kind": device.kind,
+        "assigned_policies": [
+            {"id": p.id, "name": p.name, "priority": int(p.priority or 100), "target": p.target}
+            for p in policies
+        ],
+        "field_sources": field_sources,
+        "allowed_packages": pkg_items,
+        "pages": page_items,
+        "conflicts": conflicts,
+    }
+
+
 def build_tablet_policy(device: DeviceProfile, config: DashboardConfig) -> Dict[str, Any]:
     """Build declarative, idempotent MDM policy document pushed to the tablet."""
-    ak = device.android_kiosk
+    ak, _ = resolve_effective_android_kiosk(device, config)
     idle_sec = (
         device.idle_return_seconds
         if device.idle_return_seconds is not None
@@ -162,6 +835,11 @@ def build_tablet_policy(device: DeviceProfile, config: DashboardConfig) -> Dict[
         "motion_sensitivity": ak.motion_sensitivity,
         "motion_wake_in_quiet_hours": bool(ak.motion_wake_in_quiet_hours),
         "motion_timeout_seconds": int(ak.motion_timeout_seconds),
+        "disallow_volume_keys": bool(ak.disallow_volume_keys),
+        "disallow_usb_file_transfer": bool(ak.disallow_usb_file_transfer),
+        "disallow_factory_reset": bool(ak.disallow_factory_reset),
+        "disallow_mount_physical_media": bool(ak.disallow_mount_physical_media),
+        "orientation_lock": ak.orientation_lock,
     }
 
 
@@ -237,6 +915,12 @@ def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Op
         "screen_on": raw.get("screen_on"),
         "screen_brightness": br,
         "auto_brightness": bool(raw.get("auto_brightness", False)),
+        "media_volume_pct": (
+            max(0, min(100, _int_or_none(raw.get("media_volume_pct"))))
+            if _int_or_none(raw.get("media_volume_pct")) is not None
+            else None
+        ),
+        "media_muted": bool(raw.get("media_muted", False)),
         "fl_intensity": fl_intensity,
         "blackout_active": bool(raw.get("blackout_active", False)),
         "ram_free_mb": _int_or_none(raw.get("ram_free_mb")),
@@ -530,6 +1214,15 @@ class AndroidAgentHub:
                 pass
         elif canonical == "display.auto_brightness" and device_id in self._telemetry:
             self._telemetry[device_id]["auto_brightness"] = bool(norm_params.get("enabled", True))
+        elif canonical == "audio.volume" and "percent" in norm_params and device_id in self._telemetry:
+            try:
+                pct = max(0, min(100, int(norm_params["percent"])))
+                self._telemetry[device_id]["media_volume_pct"] = pct
+                self._telemetry[device_id]["media_muted"] = pct == 0
+            except (TypeError, ValueError):
+                pass
+        elif canonical == "audio.mute" and device_id in self._telemetry:
+            self._telemetry[device_id]["media_muted"] = bool(norm_params.get("muted", True))
         elif canonical == "app.list" and isinstance(res.get("result"), list):
             self._apps[device_id] = self._sanitize_apps(res["result"])
 
@@ -544,6 +1237,39 @@ class AndroidAgentHub:
             except Exception as exc:
                 logger.warning("Failed to refresh installed apps from %s: %s", device_id, exc)
         return list(self._apps.get(device_id, []))
+
+    async def list_fleet_apps(
+        self,
+        device_ids: List[str],
+        *,
+        refresh: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """Aggregate deduplicated discovered apps (with icons) across all tablets in the fleet."""
+        if refresh:
+            for dev_id in device_ids:
+                if self.is_connected(dev_id):
+                    await self.list_apps(dev_id, refresh=True)
+        merged: Dict[str, Dict[str, Any]] = {}
+        for dev_id in device_ids:
+            for app in self._apps.get(dev_id, []):
+                pkg = app.get("package", "")
+                if not pkg:
+                    continue
+                if pkg not in merged:
+                    merged[pkg] = {
+                        "package": pkg,
+                        "label": app.get("label") or pkg,
+                        "icon_data_uri": app.get("icon_data_uri") or "",
+                        "device_ids": [dev_id],
+                    }
+                else:
+                    if dev_id not in merged[pkg]["device_ids"]:
+                        merged[pkg]["device_ids"].append(dev_id)
+                    if not merged[pkg]["icon_data_uri"] and app.get("icon_data_uri"):
+                        merged[pkg]["icon_data_uri"] = app["icon_data_uri"]
+        out = list(merged.values())
+        out.sort(key=lambda a: (str(a["label"]).lower(), str(a["package"]).lower()))
+        return out
 
     async def get_screenshot(self, device_id: str, *, timeout: float = 12.0) -> bytes:
         res = await self.run_action(device_id, "device.screenshot", {}, timeout=timeout)

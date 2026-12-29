@@ -3,6 +3,7 @@ package com.clere.kiosk
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -89,6 +90,7 @@ class KioskActivity : AppCompatActivity() {
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         selectHighestRefreshRate()
+        applyOrientationLock()
 
         rootLayout = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#090d16"))
@@ -226,6 +228,7 @@ class KioskActivity : AppCompatActivity() {
         isForeground = true
         currentInstance = this
         applyImmersiveFullscreen()
+        applyOrientationLock()
         ClereAgentService.notifyKioskResumed()
         if (prefs.isPaired()) {
             ClereAgentService.start(this)
@@ -455,6 +458,16 @@ class KioskActivity : AppCompatActivity() {
         }
     }
 
+    fun applyOrientationLock() {
+        runOnUiThread {
+            requestedOrientation = when (prefs.orientationLock.lowercase()) {
+                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
     fun loadConfiguredUrlIfChanged() {
         runOnUiThread {
             val target = prefs.effectiveKioskUrl()
@@ -475,6 +488,23 @@ class KioskActivity : AppCompatActivity() {
                 webView.reload()
             }
         }
+    }
+
+    fun goBackIfPossible(): Boolean {
+        val latch = CountDownLatch(1)
+        var wentBack = false
+        runOnUiThread {
+            try {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    webView.goBack()
+                    wentBack = true
+                }
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await(1, TimeUnit.SECONDS)
+        return wentBack
     }
 
     fun currentWebUrl(): String = loadedUrl

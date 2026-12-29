@@ -63,12 +63,13 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 - **Drag-and-Drop Quick Launcher**: Launch URLs, tablet actions, or discovered native Android apps complete with real app icons synced from the tablet.
 - **Interactive Kiosk Games Widget**: Daily Wordle (13k-word dictionary), Connections (with optional Gemini AI puzzles & hints), 2048, Minesweeper, Snake, and Brick Breaker (with AI-generated levels and 8 vector power-ups).
 
-### Clere Android Kiosk APK & DIY MDM *(Self-Hosted)*
+### Clere Android Kiosk APK & Device Management *(Self-Hosted)*
+- **Unified Studio ↔ Device Management Console (`/devices/`)**: Switch instantaneously between **Studio** and **Device Management** from the top header switch without reloading — preserving unsaved Studio edits and jumping straight from any managed page into Studio.
 - **Native Android Kiosk App (`android-client/`)**: Hardware-accelerated full-screen WebView kiosk with persistent outbound WebSocket telemetry and RPC (`backend/app/tablet_hub.py`) — no cloud dependency or third-party kiosk license required.
-- **One-Scan QR Auto-Enrollment & Zero-Touch MDM**: Scan a QR code from **Devices & Settings → Devices & Profiles** to auto-create and pair a new tablet in one step, or provision Device Owner MDM via Zero-Touch QR / ADB.
-- **Live Telemetry & Remote Controls**: Real-time battery/temperature, Wi-Fi signal, RAM/storage, live screenshots, Wake/Sleep/Blackout, native **Auto Brightness** + manual brightness slider, and front-camera **Motion Wake** (camera activates only while the screen is asleep).
-- **Per-Tablet Quiet Hours**: Follow the global **Schedule & Quiet Hours** window or set a custom per-tablet overnight schedule (`Dim`, `Blackout`, or `Screen Off`) with automatic brightness restoration.
-- **Device Owner MDM & Fleet Management**: Lock Task Mode with searchable allowed-app checklists, PIN-protected on-device Admin Control panel, silent **Push OTA APK** self-updates, remote **third-party APK installer**, and safeguarded **Emergency Remote Wipe**.
+- **One-Scan QR Auto-Enrollment & Zero-Touch MDM**: Click **Add Device** in **Device Management** to scan a QR code and auto-create/pair a new tablet in one step, or provision Device Owner MDM via Zero-Touch QR / ADB.
+- **Sparse Tri-State Policies & Fleet Controls**: Layer reusable Global, Tablet, and E-Ink policies (Location, Quiet Hours, Display, Motion Wake, Guardrails & PIN, Scheduled Reboot, Allowed Apps, and Page Assignments) with priority ordering, effective-configuration previews, bulk Wake/Sleep/Reload/OTA actions, and live remote screen/touch control.
+- **Live Telemetry & Hardware Controls**: Real-time battery/temperature, Wi-Fi signal, RAM/storage, live screenshots, Wake/Sleep/Blackout, native **Auto Brightness** + manual brightness slider, and front-camera **Motion Wake** (camera activates only while the screen is asleep).
+- **Device Owner MDM & Encrypted Backups**: Lock Task Mode with searchable allowed-app checklists, PIN-protected on-device Admin Control panel, silent **Push OTA APK** self-updates, remote **third-party APK installer**, safeguarded **Emergency Remote Wipe**, and encrypted ZIP/JSON backup & snapshot restore.
 
 ---
 
@@ -92,13 +93,13 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 ## Architecture Overview
 
 ```text
-┌───────────────────────────┐       HTTP / WebSocket        ┌─────────────────────────────┐
-│  Clere Studio (Browser)   │ ◄───────────────────────────► │   FastAPI Backend (:8087)   │
-│  frontend/index.html      │                               │  • config_store & schemas   │
-├───────────────────────────┤                               │  • 19 async data fetchers   │
-│  Tablet Kiosk (/kiosk/)   │ ◄── Live HA WS / Hue SSE ───► │  • html_builder + Chromium  │
-│  Clere Android APK + MDM  │ ◄── Outbound WS / RPC ──────► │  • tablet_hub & push_hub    │
-└───────────────────────────┘                               └──────────────┬──────────────┘
+┌───────────────────────────────────┐       HTTP / WebSocket        ┌─────────────────────────────┐
+│  Clere Studio & Device Management │ ◄───────────────────────────► │   FastAPI Backend (:8087)   │
+│  frontend/index.html (/,/devices/)│                               │  • config_store & schemas   │
+├───────────────────────────────────┤                               │  • 19 async data fetchers   │
+│  Tablet Kiosk (/kiosk/)           │ ◄── Live HA WS / Hue SSE ───► │  • html_builder + Chromium  │
+│  Clere Android APK + MDM          │ ◄── Outbound WS / RPC ──────► │  • tablet_hub & push_hub    │
+└───────────────────────────────────┘                               └──────────────┬──────────────┘
                                                                            │ Plain HTTP / zlib
                                                                            ▼
                                                             ┌─────────────────────────────┐
@@ -123,6 +124,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 - **Clere Studio**: `http://<your-server>:8087/`
+- **Device Management**: `http://<your-server>:8087/devices/`
 - **Tablet / Wall Kiosk**: `http://<your-server>:8087/kiosk/`
 - **Live E-Ink Preview**: `http://<your-server>:8087/eink/`
 
@@ -147,8 +149,8 @@ docker compose up -d --build
    ```bash
    ./scripts/build_android_client.sh
    ```
-2. Deploy or upload the APK to Clere (`./scripts/deploy.sh --skip-kindle` syncs it automatically, or upload it in **Devices & Settings → Clere App**).
-3. Install `clere-kiosk.apk` on your Android tablet, open it, and scan the **Quick-Enroll Android Tablet** QR code in **Devices & Settings → Devices & Profiles** to auto-create and pair the tablet.
+2. Deploy or upload the APK to Clere (`./scripts/deploy.sh --skip-kindle` syncs it automatically, or upload it in **Device Management → Apps**).
+3. Install `clere-kiosk.apk` on your Android tablet, open it, and click **Add Device** in **Device Management** to scan the QR code and auto-create/pair the tablet.
 4. *(Optional — Device Owner MDM)* On a freshly reset tablet or one with no accounts signed in, enable full Lock Task Mode, silent OTA updates, remote APK installs, reboot, and emergency wipe via ADB:
    ```bash
    adb shell dpm set-device-owner com.clere.kiosk/.ClereDeviceAdminReceiver
@@ -165,7 +167,7 @@ docker compose up -d --build
 ### Other Popular E-Readers *(Conceptual · Untested)*
 > **Note:** The workflows below have **not** been tested on physical hardware yet — they are conceptual starting points built around Clere's device-agnostic HTTP endpoints (`GET /api/devices/<device_id>/render.png` and `GET /api/devices/<device_id>/meta.json`). Community testing and PRs are very welcome!
 
-For any device below, start by adding a matching profile in **Devices & Settings → Devices & Profiles** in Clere and copying its `device_id`.
+For any device below, start by adding a matching profile in **Device Management → Add Device** in Clere and copying its `device_id`.
 
 - **Newer Kindles (PW2 / PW3 / PW4 / PW5 / Oasis / Scribe)**:
   - Jailbreak the device and install KUAL + USBNetwork/SSH + [`FBInk`](https://github.com/NiLuJe/FBInk).
