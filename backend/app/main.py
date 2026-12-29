@@ -1127,21 +1127,35 @@ async def kiosk_render(
         dpr=dpr,
         device_id=device,
     )
-    if native_shell and page.background.kind == "video":
-        import re as _re
-        doc = _re.sub(r"<video\b[^>]*>.*?</video>", "", doc, flags=_re.DOTALL | _re.IGNORECASE)
-        transparent_css = (
-            "<style>html,body,.page,.page-root,.page-bg-video-wrap{background:transparent!important;"
-            "background-image:none!important;}.page-bg-video-wrap{display:none!important;}</style>\n"
-        )
-        if "</head>" in doc:
-            doc = doc.replace("</head>", f"{transparent_css}</head>", 1)
+    if native_shell:
+        if page.background.kind == "video":
+            import re as _re
+            doc = _re.sub(r"<video\b[^>]*>.*?</video>", "", doc, flags=_re.DOTALL | _re.IGNORECASE)
+            transparent_css = (
+                "<style>html,body,.page,.page-root,.page-bg-video-wrap{background:transparent!important;"
+                "background-image:none!important;}.page-bg-video-wrap{display:none!important;}</style>\n"
+            )
+            if "</head>" in doc:
+                doc = doc.replace("</head>", f"{transparent_css}</head>", 1)
+            else:
+                doc = transparent_css + doc
+        bridge_script = '<script src="../native-bridge.js?v=1" defer></script>\n'
+        if "</body>" in doc:
+            doc = doc.replace("</body>", f"{bridge_script}</body>", 1)
         else:
-            doc = transparent_css + doc
+            doc = doc + bridge_script
     return HTMLResponse(
         content=doc,
         headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
     )
+
+
+@app.get("/api/kiosk/native-bridge.js", include_in_schema=False)
+async def kiosk_native_bridge_js():
+    fdir = _resolve_frontend_dir()
+    if fdir and (fdir / "kiosk-native-bridge.js").is_file():
+        return FileResponse(fdir / "kiosk-native-bridge.js", media_type="application/javascript")
+    raise HTTPException(status_code=404, detail="Not Found")
 
 
 @app.get("/api/kiosk/widgets/{page_id}")

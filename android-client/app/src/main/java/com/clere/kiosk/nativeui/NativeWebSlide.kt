@@ -50,13 +50,27 @@ fun NativeWebSlide(
     val latestOpenOverlay by rememberUpdatedState(onOpenWebOverlay)
     val latestRunAction by rememberUpdatedState(onRunTabletAction)
 
-    val slideUrl = remember(pageId, prefs.kioskUrl, prefs.serverUrl, prefs.deviceId) {
-        val base = prefs.effectiveKioskUrl().ifBlank { repo.resolveServerUrl("/kiosk/") }
+    val dm = context.resources.displayMetrics
+    val dpr = dm.density.coerceIn(1f, 3f)
+    val vw = (dm.widthPixels / dpr).toInt().coerceIn(320, 3840)
+    val vh = (dm.heightPixels / dpr).toInt().coerceIn(320, 2160)
+
+    val slideUrl = remember(pageId, prefs.serverUrl, prefs.deviceId, vw, vh) {
+        val base = repo.resolveServerUrl("/api/kiosk/render/${Uri.encode(pageId)}")
         Uri.parse(base).buildUpon()
-            .appendQueryParameter("single_page", pageId)
+            .appendQueryParameter("live", "1")
+            .appendQueryParameter("vw", vw.toString())
+            .appendQueryParameter("vh", vh.toString())
+            .appendQueryParameter("dpr", "%.2f".format(dpr))
             .appendQueryParameter("native_shell", "1")
+            .apply {
+                if (prefs.deviceId.isNotBlank()) appendQueryParameter("device", prefs.deviceId)
+            }
             .build()
             .toString()
+    }
+    val kioskGamesBaseUrl = remember(prefs.kioskUrl, prefs.serverUrl) {
+        prefs.effectiveKioskUrl().ifBlank { repo.resolveServerUrl("/kiosk/") }
     }
 
     AndroidView(
@@ -123,6 +137,19 @@ fun NativeWebSlide(
                                     WebOverlaySpec(
                                         title = title.ifBlank { "Web App" },
                                         url = url,
+                                    )
+                                )
+                            }
+                        }
+
+                        @JavascriptInterface
+                        fun openGame(gameId: String) {
+                            post {
+                                latestOpenOverlay(
+                                    WebOverlaySpec(
+                                        title = gameId.replace("_", " ").replaceFirstChar { it.uppercase() },
+                                        url = kioskGamesBaseUrl,
+                                        autoOpenGame = gameId,
                                     )
                                 )
                             }
