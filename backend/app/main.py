@@ -823,7 +823,11 @@ def _apply_tablet_device_overrides(config: DashboardConfig, device_id: Optional[
         updates["gap_px"] = dev.gap_px
     if dev.idle_return_seconds is not None:
         updates["idle_return_seconds"] = dev.idle_return_seconds
-    from .tablet_hub import resolve_effective_location_and_schedule
+    from .tablet_hub import resolve_effective_location_and_schedule, resolve_effective_tablet_display
+    pol_disp, _ = resolve_effective_tablet_display(dev, config)
+    for k in ("theme", "padding_px", "gap_px", "idle_return_seconds"):
+        if k in pol_disp:
+            updates[k] = pol_disp[k]
     eff_loc, eff_sched, loc_sources = resolve_effective_location_and_schedule(dev, config)
     top_updates: Dict[str, Any] = {}
     if updates:

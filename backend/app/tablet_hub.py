@@ -188,7 +188,106 @@ def resolve_effective_android_kiosk(
         if "allowed_apps" in sections:
             base.allowed_packages = list(pol.allowed_packages)
             sources["allowed_apps"] = pol.name
+        if "tablet_display" in sections:
+            sources["tablet_display"] = pol.name
     return base, sources
+
+
+def resolve_effective_tablet_display(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[Dict[str, Any], Optional[str]]:
+    """Resolve Tablet Display & Layout overrides from assigned policies (hardware W/H & HiDPI Scale stay per-device)."""
+    policies_by_id: Dict[str, MdmPolicy] = {p.id: p for p in (config.mdm_policies or [])}
+    updates: Dict[str, Any] = {}
+    source: Optional[str] = None
+    for pid in device.android_kiosk.policy_ids or []:
+        pol = policies_by_id.get(pid)
+        if pol is None or "tablet_display" not in (pol.managed_sections or []):
+            continue
+        updates["orientation"] = pol.tablet_orientation
+        updates["theme"] = pol.tablet_theme
+        updates["idle_return_seconds"] = int(pol.tablet_idle_return_seconds)
+        updates["padding_px"] = int(pol.tablet_padding_px)
+        updates["gap_px"] = int(pol.tablet_gap_px)
+        updates["is_eink_webview"] = bool(pol.tablet_is_eink_webview)
+        source = pol.name
+    return updates, source
+
+
+def resolve_effective_eink_settings(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[Any, Any, Any, Dict[str, str]]:
+    """Merge assigned E-Ink policy sections (display, power, touch) over global E-Ink config."""
+    disp = config.display.model_copy(deep=True)
+    gest = config.gestures.model_copy(deep=True)
+    bs = config.battery_save.model_copy(deep=True)
+    sources: Dict[str, str] = {}
+    policies_by_id: Dict[str, MdmPolicy] = {p.id: p for p in (config.mdm_policies or [])}
+    for pid in device.android_kiosk.policy_ids or []:
+        pol = policies_by_id.get(pid)
+        if pol is None:
+            continue
+        sections = set(pol.managed_sections or [])
+        if "eink_display" in sections:
+            disp.orientation = pol.eink_orientation
+            disp.kindle_fl_intensity = int(pol.eink_frontlight)
+            disp.theme = pol.eink_theme
+            disp.contrast = float(pol.eink_contrast)
+            disp.padding_px = int(pol.eink_padding_px)
+            disp.gap_px = int(pol.eink_gap_px)
+            disp.dither = bool(pol.eink_dither)
+            disp.fast_page_flip = bool(pol.eink_fast_page_flip)
+            disp.clean_every_n_flips = int(pol.eink_clean_every_n_flips)
+            disp.page_transition = pol.eink_page_transition
+            sources["eink_display"] = pol.name
+        if "eink_power" in sections:
+            disp.standby_page_id = pol.eink_standby_page_id
+            disp.standby_wake_on_tap = bool(pol.eink_standby_wake_on_tap)
+            disp.fl_timeout_seconds = int(pol.eink_fl_timeout_seconds)
+            disp.fl_always_on_usb = bool(pol.eink_fl_always_on_usb)
+            gest.power_double_press = pol.eink_power_double_press
+            gest.power_triple_press = pol.eink_power_triple_press
+            bs.enabled = bool(pol.eink_bs_enabled)
+            bs.low_threshold_percent = int(pol.eink_bs_low_pct)
+            bs.hysteresis_percent = int(pol.eink_bs_hyst_pct)
+            bs.interval_minutes = int(pol.eink_bs_interval_min)
+            bs.pause_live_updates = bool(pol.eink_bs_pause_live)
+            bs.frontlight_override = bool(pol.eink_bs_fl_override)
+            bs.low_fl_intensity = int(pol.eink_bs_low_fl)
+            bs.critical_enabled = bool(pol.eink_bs_crit_enabled)
+            bs.critical_threshold_percent = int(pol.eink_bs_crit_pct)
+            bs.critical_wake_minutes = int(pol.eink_bs_crit_wake_min)
+            if pol.eink_jump_page_targets:
+                merged_t = dict(gest.jump_page_targets or {})
+                for k in ("power_double_press", "power_triple_press"):
+                    if k in pol.eink_jump_page_targets:
+                        merged_t[k] = pol.eink_jump_page_targets[k]
+                gest.jump_page_targets = merged_t
+            sources["eink_power"] = pol.name
+        if "eink_touch" in sections:
+            gest.enabled = bool(pol.eink_gest_enabled)
+            gest.hot_corner_tl = pol.eink_hot_corner_tl
+            gest.hot_corner_tr = pol.eink_hot_corner_tr
+            gest.hot_corner_bl = pol.eink_hot_corner_bl
+            gest.hot_corner_br = pol.eink_hot_corner_br
+            gest.long_press = pol.eink_long_press
+            gest.manual_hold_minutes = int(pol.eink_manual_hold_minutes)
+            gest.widget_scroll_enabled = bool(pol.eink_widget_scroll)
+            gest.interactive_widgets = bool(pol.eink_interactive_widgets)
+            gest.show_hot_corner_indicators = bool(pol.eink_show_hc_indicators)
+            gest.hot_corner_icon_size_px = int(pol.eink_hc_icon_size)
+            gest.hot_corner_inset_px = int(pol.eink_hc_inset)
+            gest.show_gesture_feedback = bool(pol.eink_show_feedback)
+            if pol.eink_jump_page_targets:
+                merged_t = dict(gest.jump_page_targets or {})
+                for k in ("hot_corner_tl", "hot_corner_tr", "hot_corner_bl", "hot_corner_br", "long_press"):
+                    if k in pol.eink_jump_page_targets:
+                        merged_t[k] = pol.eink_jump_page_targets[k]
+                gest.jump_page_targets = merged_t
+            sources["eink_touch"] = pol.name
+    return disp, gest, bs, sources
 
 
 def resolve_effective_location_and_schedule(
@@ -229,8 +328,9 @@ def resolve_effective_page_ids(
     device: DeviceProfile,
     config: DashboardConfig,
 ) -> tuple[List[str], Dict[str, str]]:
-    """Resolve effective ordered tablet page_ids from direct device assignments + assigned policies."""
-    valid_ids = {p.id for p in (config.tablet_pages or [])}
+    """Resolve effective ordered page_ids from direct device assignments + assigned policies (Tablet or E-Ink)."""
+    pool = (config.tablet_pages or []) if device.kind == "tablet" else (config.pages or [])
+    valid_ids = {p.id for p in pool}
     page_sources: Dict[str, str] = {}
     ordered: List[str] = []
 

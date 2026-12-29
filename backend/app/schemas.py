@@ -438,13 +438,19 @@ class DeviceProfile(BaseModel):
         return normalize_url_slug(v)
 
 
+MdmPolicyTarget = Literal["all", "tablet", "eink"]
+
 MdmPolicySection = Literal[
     "location",
     "quiet_hours",
+    "tablet_display",
     "motion_wake",
     "guardrails",
     "scheduled_reboot",
     "allowed_apps",
+    "eink_display",
+    "eink_power",
+    "eink_touch",
     "pages",
 ]
 
@@ -455,14 +461,15 @@ class MdmPolicy(BaseModel):
     id: str
     name: str
     description: str = ""
+    target: MdmPolicyTarget = "tablet"
     managed_sections: List[MdmPolicySection] = Field(default_factory=list)
-    # Location & Timezone (Tablets & E-Ink)
+    # Location & Timezone (Shared / Tablet / E-Ink)
     location_name: str = "New York"
     latitude: float = Field(ge=-90.0, le=90.0, default=40.7128)
     longitude: float = Field(ge=-180.0, le=180.0, default=-74.0060)
     units: Literal["imperial", "metric"] = "imperial"
     timezone: str = "America/New_York"
-    # Schedule & Quiet Hours (Tablets & E-Ink)
+    # Schedule & Quiet Hours (Tablet & E-Ink)
     schedule_interval_minutes: int = Field(ge=1, le=360, default=15)
     schedule_mode: Literal["schedule", "rotate"] = "schedule"
     quiet_hours_enabled: bool = True
@@ -476,12 +483,19 @@ class MdmPolicy(BaseModel):
     quiet_brightness: int = Field(ge=0, le=255, default=15)
     day_brightness: int = Field(ge=1, le=255, default=180)
     auto_brightness: bool = False
-    # Motion Wake
+    # Tablet Display & Layout (Hardware W/H & HiDPI Scale stay per-device)
+    tablet_orientation: Literal["landscape_cw", "portrait"] = "landscape_cw"
+    tablet_theme: str = "ambient_dark"
+    tablet_idle_return_seconds: int = Field(ge=0, le=3600, default=0)
+    tablet_padding_px: int = Field(ge=0, le=64, default=14)
+    tablet_gap_px: int = Field(ge=0, le=40, default=12)
+    tablet_is_eink_webview: bool = False
+    # Motion Wake (Tablet)
     motion_wake_enabled: bool = False
     motion_sensitivity: MotionSensitivity = "medium"
     motion_wake_in_quiet_hours: bool = False
     motion_timeout_seconds: int = Field(ge=0, le=3600, default=120)
-    # Guardrails & PIN
+    # Guardrails & PIN (Tablet)
     kiosk_pin: str = "0000"
     lock_task_enabled: bool = True
     disallow_volume_keys: bool = False
@@ -489,11 +503,54 @@ class MdmPolicy(BaseModel):
     disallow_factory_reset: bool = False
     disallow_mount_physical_media: bool = False
     orientation_lock: Literal["auto", "landscape", "portrait"] = "auto"
-    # Scheduled Reboot
+    # Scheduled Reboot (Tablet)
     reboot_schedule: Literal["off", "daily", "weekly"] = "off"
     reboot_hour: int = Field(ge=0, le=23, default=4)
     reboot_weekday: int = Field(ge=0, le=6, default=6)
-    # Allowed Apps & Pages
+    # E-Ink Display & Orientation (Hardware W/H, HiDPI Scale & Color E-Ink stay per-device)
+    eink_orientation: Literal["portrait", "landscape_cw", "landscape_ccw"] = "portrait"
+    eink_frontlight: int = Field(ge=0, le=24, default=0)
+    eink_theme: str = "auto"
+    eink_contrast: float = Field(ge=0.7, le=1.8, default=1.15)
+    eink_padding_px: int = Field(ge=0, le=32, default=12)
+    eink_gap_px: int = Field(ge=0, le=24, default=10)
+    eink_dither: bool = False
+    eink_fast_page_flip: bool = True
+    eink_clean_every_n_flips: int = Field(ge=0, le=50, default=6)
+    eink_page_transition: str = "sweep_lr"
+    # E-Ink Power, Standby & Battery Save
+    eink_standby_page_id: str = ""
+    eink_standby_wake_on_tap: bool = True
+    eink_fl_timeout_seconds: int = Field(ge=0, le=3600, default=0)
+    eink_fl_always_on_usb: bool = True
+    eink_power_double_press: str = "disabled"
+    eink_power_triple_press: str = "disabled"
+    eink_bs_enabled: bool = True
+    eink_bs_low_pct: int = Field(ge=5, le=80, default=20)
+    eink_bs_hyst_pct: int = Field(ge=1, le=20, default=5)
+    eink_bs_interval_min: int = Field(ge=15, le=360, default=60)
+    eink_bs_pause_live: bool = True
+    eink_bs_fl_override: bool = False
+    eink_bs_low_fl: int = Field(ge=0, le=24, default=4)
+    eink_bs_crit_enabled: bool = True
+    eink_bs_crit_pct: int = Field(ge=3, le=50, default=10)
+    eink_bs_crit_wake_min: int = Field(ge=15, le=360, default=60)
+    # E-Ink Touch & Hot-Corners
+    eink_gest_enabled: bool = True
+    eink_hot_corner_tl: str = "disabled"
+    eink_hot_corner_tr: str = "open_settings"
+    eink_hot_corner_bl: str = "prev_page"
+    eink_hot_corner_br: str = "next_page"
+    eink_long_press: str = "exit_dashboard"
+    eink_manual_hold_minutes: int = Field(ge=-1, le=1440, default=60)
+    eink_widget_scroll: bool = True
+    eink_interactive_widgets: bool = True
+    eink_show_hc_indicators: bool = True
+    eink_hc_icon_size: int = Field(ge=10, le=32, default=16)
+    eink_hc_inset: int = Field(ge=4, le=60, default=22)
+    eink_show_feedback: bool = True
+    eink_jump_page_targets: Dict[str, str] = Field(default_factory=dict)
+    # Allowed Apps (Tablet) & Pages (Tablet or E-Ink)
     allowed_packages: List[str] = Field(default_factory=list)
     page_ids: List[str] = Field(default_factory=list)
 
