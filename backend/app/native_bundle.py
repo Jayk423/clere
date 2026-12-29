@@ -93,11 +93,13 @@ async def _resolve_page_bundle(
     )
 
     async def _fetch_one(w: WidgetConfig) -> Dict[str, Any]:
-        # Inject tablet context flags for telemetry widgets without mutating persisted config
+        # Inject tablet color & telemetry context flags without mutating persisted config
         w_copy = w.model_copy(deep=True)
-        if w_copy.type in ("battery", "status_bar"):
-            w_copy.settings["_tablet_mode"] = True
-            w_copy.settings["_device_id"] = device_id
+        w_copy.settings["_tablet_mode"] = True
+        w_copy.settings["_device_id"] = device_id
+        w_copy.settings["_color"] = True
+        if w_copy.type in ("photo", "ha_camera"):
+            w_copy.settings["dither"] = False
         try:
             data = await _fetch_widget_data(
                 w_copy,

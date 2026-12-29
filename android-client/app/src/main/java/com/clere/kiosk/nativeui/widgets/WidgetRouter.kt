@@ -44,19 +44,15 @@ fun RenderNativeWidget(
         return
     }
 
-    // Full-bleed media widgets skip default card padding
-    if (widget.type == "photo" || widget.type == "ha_camera") {
+    // Full-bleed camera widget skips default card padding; Photo keeps card header + rounded frame
+    if (widget.type == "ha_camera") {
         ClereCard(
             style = widget.style,
             palette = palette,
             contentPadding = 0.dp,
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (widget.type == "photo") {
-                PhotoWidgetContent(widget, palette)
-            } else {
-                HaCameraWidgetContent(widget, palette)
-            }
+            HaCameraWidgetContent(widget, palette)
         }
         return
     }
@@ -64,6 +60,7 @@ fun RenderNativeWidget(
     ClereCard(
         style = widget.style,
         palette = palette,
+        contentPadding = if (widget.type in listOf("home_assistant", "philips_hue")) 10.dp else 14.dp,
         modifier = Modifier.fillMaxSize(),
     ) {
         when (widget.type) {
@@ -83,10 +80,13 @@ fun RenderNativeWidget(
             "feeds" -> FeedsWidgetContent(widget, palette)
             "stocks" -> StocksWidgetContent(widget, palette)
             "uptime" -> UptimeWidgetContent(widget, palette)
+            "local_events" -> LocalEventsWidgetContent(widget, palette)
+            "on_this_day" -> OnThisDayWidgetContent(widget, palette)
+            "photo" -> PhotoWidgetContent(widget, palette)
             "home_assistant" -> HomeAssistantWidgetContent(widget, palette, repo)
             "philips_hue" -> PhilipsHueWidgetContent(widget, palette, repo)
             "kiosk_launcher" -> LauncherWidgetContent(widget, palette, controller, onRunTabletAction)
-            "ai_briefing", "ai_prompt", "text", "note", "on_this_day", "local_events", "sports" ->
+            "ai_briefing", "ai_prompt", "text", "note", "sports" ->
                 GenericInfoWidgetContent(widget, palette)
             else -> WebWidgetSlot(
                 pageId = page.id,

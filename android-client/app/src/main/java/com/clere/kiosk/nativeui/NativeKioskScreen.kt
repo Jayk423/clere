@@ -134,6 +134,8 @@ fun NativeKioskScreen(
                         NativeStatusBar(
                             cfg = page.statusBar,
                             pageName = page.name,
+                            pageIndex = pageIdx,
+                            pageCount = pages.size,
                             timezone = bundle.timezone,
                             palette = palette,
                             modifier = Modifier
@@ -182,6 +184,8 @@ fun NativeKioskScreen(
                         NativeStatusBar(
                             cfg = page.statusBar,
                             pageName = page.name,
+                            pageIndex = pageIdx,
+                            pageCount = pages.size,
                             timezone = bundle.timezone,
                             palette = palette,
                             modifier = Modifier
@@ -219,7 +223,7 @@ fun NativeKioskScreen(
             }
         }
 
-        // Auto-fading page indicator dots
+        // Auto-fading page indicator dots (matches Web Kiosk pill with wide blue active capsule)
         if (pages.size > 1) {
             AnimatedVisibility(
                 visible = showDots,
@@ -230,20 +234,21 @@ fun NativeKioskScreen(
                     .padding(bottom = 12.dp),
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0x880F172A))
+                        .background(Color(0xB80F172A))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     pages.forEachIndexed { idx, _ ->
                         val active = idx == pagerState.currentPage
                         Box(
                             modifier = Modifier
-                                .size(if (active) 9.dp else 7.dp)
-                                .clip(CircleShape)
-                                .background(if (active) Color.White else Color(0x66FFFFFF))
+                                .width(if (active) 20.dp else 7.dp)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) Color(0xFF60A5FA) else Color(0x55FFFFFF))
                                 .clickable {
                                     scope.launch { pagerState.animateScrollToPage(idx) }
                                 }
@@ -259,6 +264,8 @@ fun NativeKioskScreen(
 private fun NativeStatusBar(
     cfg: StatusBarCfg,
     pageName: String,
+    pageIndex: Int,
+    pageCount: Int,
     timezone: String,
     palette: ClerePalette,
     modifier: Modifier = Modifier,
@@ -283,23 +290,52 @@ private fun NativeStatusBar(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(if (cfg.style == "pill") 999.dp else 8.dp))
-            .background(if (cfg.backdrop == "transparent") Color.Transparent else palette.cardBg.copy(alpha = 0.7f))
+            .background(if (cfg.backdrop == "transparent") Color.Transparent else palette.cardBg.copy(alpha = 0.72f))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = if (cfg.showPage) pageName else "",
-            color = palette.textSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (cfg.showClock && nowText.isNotBlank()) {
-                Text(nowText, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(nowText, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                if (cfg.showPage) {
+                    Text("·", color = palette.textSecondary, fontSize = 12.sp)
+                }
             }
+            if (cfg.showPage) {
+                Text(
+                    text = pageName,
+                    color = palette.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (pageCount > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 4.dp),
+                ) {
+                    for (i in 0 until pageCount) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (i == pageIndex) 6.dp else 4.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (i == pageIndex) palette.textPrimary
+                                    else palette.textSecondary.copy(alpha = 0.45f)
+                                )
+                        )
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (cfg.showBattery && batteryPct != null) {
-                Text("${batteryPct}%", color = palette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("⚡ ${batteryPct}%", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -12,24 +12,39 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bed
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Weekend
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -42,13 +57,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +79,260 @@ import com.clere.kiosk.nativeui.BundleRepository
 import com.clere.kiosk.nativeui.ClerePalette
 import com.clere.kiosk.nativeui.NativeWidget
 import com.clere.kiosk.nativeui.decodeDataUriBitmap
+import org.json.JSONArray
 import java.net.URLEncoder
+import kotlin.math.ceil
+
+private fun smartHomeIconFor(label: String, kindOrDomain: String): ImageVector {
+    val l = label.lowercase()
+    val d = kindOrDomain.lowercase()
+    return when {
+        "lock" in d || "lock" in l -> if ("unlock" in d) Icons.Rounded.LockOpen else Icons.Rounded.Lock
+        "fan" in d || "fan" in l -> Icons.Rounded.Air
+        "bed" in l || "loft" in l -> Icons.Rounded.Bed
+        "dining" in l || "kitchen" in l -> Icons.Rounded.Restaurant
+        "dojo" in l || "gym" in l -> Icons.Rounded.FitnessCenter
+        "office" in l || "entertainment" in l || "tv" in l -> Icons.Rounded.Computer
+        "living" in l -> Icons.Rounded.Weekend
+        "all" in l -> Icons.Rounded.Home
+        "light" in d || "light" in l || "lamp" in l -> Icons.Rounded.Lightbulb
+        else -> Icons.Rounded.PowerSettingsNew
+    }
+}
+
+private fun parseRgbColor(arr: JSONArray?): Color? {
+    if (arr == null || arr.length() < 3) return null
+    val r = arr.optInt(0, -1)
+    val g = arr.optInt(1, -1)
+    val b = arr.optInt(2, -1)
+    if (r < 0 || g < 0 || b < 0) return null
+    return Color(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
+}
+
+/** Tactile pill brightness slider matching Studio's Molten Silica slider bar with icon thumb. */
+@Composable
+private fun ClerePillSlider(
+    valuePct: Float,
+    isOn: Boolean,
+    accentColor: Color,
+    isFan: Boolean,
+    onValueChange: (Float) -> Unit,
+    onCommit: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val frac = (if (isOn) valuePct else 0f).coerceIn(0f, 100f) / 100f
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0x990A0E17))
+            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(999.dp))
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val pct = ((offset.x / size.width.toFloat()) * 100f).coerceIn(1f, 100f)
+                    onValueChange(pct)
+                    onCommit(pct.toInt())
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val pct = ((change.position.x / size.width.toFloat()) * 100f).coerceIn(1f, 100f)
+                        onValueChange(pct)
+                    },
+                    onDragEnd = { onCommit(valuePct.toInt().coerceIn(1, 100)) },
+                )
+            }
+    ) {
+        if (isOn && frac > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(frac.coerceAtLeast(0.14f))
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(accentColor.copy(alpha = 0.55f), accentColor.copy(alpha = 0.92f))
+                        )
+                    )
+            )
+        }
+        // Circular icon thumb
+        val thumbSize = 32.dp
+        val maxOffset = (maxWidth - thumbSize - 8.dp).coerceAtLeast(0.dp)
+        Box(
+            modifier = Modifier
+                .padding(start = 4.dp + maxOffset * frac)
+                .align(Alignment.CenterStart)
+                .size(thumbSize)
+                .clip(CircleShape)
+                .background(Color(0xFFF8FAFC)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isFan) Icons.Rounded.Air else Icons.Rounded.WbSunny,
+                contentDescription = null,
+                tint = Color(0xFF0F172A),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (!isOn) {
+            Text(
+                text = "0%",
+                color = Color(0xCCFFFFFF),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClereControlTile(
+    label: String,
+    subtitle: String,
+    statusText: String,
+    isOn: Boolean,
+    toggleable: Boolean,
+    supportsSlider: Boolean,
+    sliderPct: Float,
+    isFan: Boolean,
+    icon: ImageVector,
+    glowColor: Color,
+    palette: ClerePalette,
+    onToggle: (Boolean) -> Unit,
+    onSliderChange: (Float) -> Unit,
+    onSliderCommit: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tileShape = RoundedCornerShape(18.dp)
+    val bgBrush = if (isOn) {
+        Brush.verticalGradient(
+            listOf(glowColor.copy(alpha = 0.28f), Color(0xCC0D121F))
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(Color(0xCC121724), Color(0xD90A0E18))
+        )
+    }
+    val borderColor = if (isOn) glowColor.copy(alpha = 0.72f) else Color(0x28FFFFFF)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .clip(tileShape)
+            .background(bgBrush)
+            .border(if (isOn) 1.5.dp else 1.dp, borderColor, tileShape)
+            .clickable(enabled = toggleable) { onToggle(!isOn) }
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Top row: Icon badge on left, Status + Switch on right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (isOn) glowColor.copy(alpha = 0.22f) else Color(0x1EFFFFFF))
+                    .border(1.dp, if (isOn) glowColor.copy(alpha = 0.65f) else Color(0x26FFFFFF), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isOn) glowColor else Color(0xDDF8FAFC),
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = statusText,
+                    color = if (isOn) glowColor else Color(0xCCCBD5E1),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                if (toggleable) {
+                    Switch(
+                        checked = isOn,
+                        onCheckedChange = onToggle,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = glowColor,
+                            checkedBorderColor = Color.Transparent,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0x38FFFFFF),
+                            uncheckedBorderColor = Color(0x44FFFFFF),
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Middle: Bold Title + optional ROOM/ZONE subtitle
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                color = Color(0xFFF8FAFC),
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle.uppercase(),
+                    color = Color(0x99CBD5E1),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // Bottom: Tactile Pill Slider or "Tap to turn on" action pill
+        if (supportsSlider) {
+            ClerePillSlider(
+                valuePct = sliderPct,
+                isOn = isOn,
+                accentColor = glowColor,
+                isFan = isFan,
+                onValueChange = onSliderChange,
+                onCommit = onSliderCommit,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (isOn) glowColor.copy(alpha = 0.25f) else Color(0x88141A28))
+                    .border(1.dp, if (isOn) glowColor.copy(alpha = 0.55f) else Color(0x28FFFFFF), RoundedCornerShape(999.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (isOn) "● Tap to turn off" else "● Tap to turn on",
+                    color = if (isOn) Color.White else Color(0xCCCBD5E1),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun HomeAssistantWidgetContent(
@@ -70,121 +342,76 @@ fun HomeAssistantWidgetContent(
 ) {
     val haptic = LocalHapticFeedback.current
     val entities = widget.data.optJSONArray("entities") ?: widget.data.optJSONArray("items")
-    Column(modifier = Modifier.fillMaxSize()) {
-        WidgetHeader(widget.title.ifBlank { "Home Assistant" }, widget, palette)
-        if (entities == null || entities.length() == 0) {
+    if (entities == null || entities.length() == 0) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            WidgetHeader(widget.title.ifBlank { "Home Assistant" }, widget, palette)
             Text(widget.data.optString("error", "No entities configured"), color = palette.textSecondary, fontSize = 13.sp)
-            return
         }
-        val count = minOf(entities.length(), 18)
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val cols = when {
-                count <= 2 -> 1
-                maxWidth >= 760.dp -> 3
-                maxWidth >= 420.dp -> 2
-                else -> 1
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(cols),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(count) { idx ->
-                    val ent = entities.optJSONObject(idx) ?: return@items
-                    val entityId = ent.optString("entity_id", "")
-                    val label = ent.optString("label", ent.optString("name", entityId))
-                    val value = ent.optString("value", ent.optString("state", ""))
-                    val toggleable = ent.optBoolean("toggleable", false)
-                    val serverOn = ent.optBoolean("is_on", value.equals("on", ignoreCase = true))
-                    var optimisticOn by remember(entityId, serverOn) { mutableStateOf(serverOn) }
-                    val supportsBri = ent.optBoolean("supports_brightness", false)
-                    val briPct = ent.optInt("brightness_pct", -1)
-                    val tileBg = if (optimisticOn) {
-                        palette.accent.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
-                    } else {
-                        if (palette.isDark) Color(0x26FFFFFF) else Color(0x140F172A)
-                    }
-                    val tileBorder = if (optimisticOn) {
-                        palette.accent.copy(alpha = 0.48f)
-                    } else {
-                        palette.cardBorder
-                    }
+        return
+    }
+    val count = minOf(entities.length(), 12)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val cols = when {
+            count >= 7 && maxWidth >= 820.dp -> 4
+            count >= 3 && maxWidth >= 600.dp -> 3
+            count >= 2 && maxWidth >= 360.dp -> 2
+            else -> 1
+        }
+        val rows = ceil(count.toDouble() / cols).toInt().coerceAtLeast(1)
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(tileBg)
-                            .border(1.dp, tileBorder, RoundedCornerShape(14.dp))
-                            .clickable(enabled = toggleable && entityId.isNotBlank()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                optimisticOn = !optimisticOn
-                                repo.toggleHaEntity(entityId)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(
-                                    text = label,
-                                    color = palette.textPrimary,
-                                    fontSize = (14.5f * widget.style.fontScale).sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = if (optimisticOn && value.equals("Off", ignoreCase = true)) "On" else value,
-                                    color = if (optimisticOn) palette.accent else palette.textSecondary,
-                                    fontSize = (12f * widget.style.fontScale).sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                )
-                            }
-                            if (toggleable && entityId.isNotBlank()) {
-                                Switch(
-                                    checked = optimisticOn,
-                                    onCheckedChange = { next ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        optimisticOn = next
-                                        repo.toggleHaEntity(entityId)
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = palette.accent,
-                                        checkedBorderColor = Color.Transparent,
-                                        uncheckedThumbColor = if (palette.isDark) Color(0xDDF8FAFC) else Color.White,
-                                        uncheckedTrackColor = if (palette.isDark) Color(0x33FFFFFF) else Color(0x330F172A),
-                                        uncheckedBorderColor = palette.cardBorder,
-                                    ),
-                                )
-                            }
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            for (r in 0 until rows) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    for (c in 0 until cols) {
+                        val idx = r * cols + c
+                        if (idx >= count) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            continue
                         }
-                        if (supportsBri && optimisticOn && entityId.isNotBlank()) {
-                            var sliderVal by remember(entityId, briPct) {
-                                mutableFloatStateOf((if (briPct > 0) briPct else 50).toFloat())
-                            }
-                            Slider(
-                                value = sliderVal,
-                                onValueChange = { sliderVal = it },
-                                onValueChangeFinished = {
-                                    repo.controlHaEntity(entityId, "brightness", sliderVal.toInt())
+                        val ent = entities.optJSONObject(idx) ?: continue
+                        val entityId = ent.optString("entity_id", "")
+                        val label = ent.optString("label", ent.optString("name", entityId))
+                        val value = ent.optString("value", ent.optString("state", ""))
+                        val toggleable = ent.optBoolean("toggleable", true)
+                        val serverOn = ent.optBoolean("is_on", value.equals("on", ignoreCase = true))
+                        var optimisticOn by remember(entityId, serverOn) { mutableStateOf(serverOn) }
+                        val supportsBri = ent.optBoolean("supports_brightness", false) || ent.optBoolean("supports_percentage", false)
+                        val briPct = ent.optInt("brightness_pct", ent.optInt("percentage", 0))
+                        var sliderVal by remember(entityId, briPct) { mutableFloatStateOf(briPct.toFloat()) }
+                        val glow = parseRgbColor(ent.optJSONArray("rgb_color")) ?: palette.accent
+                        val isFan = entityId.startsWith("fan.") || "fan" in label.lowercase()
+
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            ClereControlTile(
+                                label = label,
+                                subtitle = "",
+                                statusText = if (optimisticOn && value.equals("Off", ignoreCase = true)) "On" else value,
+                                isOn = optimisticOn,
+                                toggleable = toggleable && entityId.isNotBlank(),
+                                supportsSlider = supportsBri,
+                                sliderPct = sliderVal,
+                                isFan = isFan,
+                                icon = smartHomeIconFor(label, entityId),
+                                glowColor = glow,
+                                palette = palette,
+                                onToggle = { next ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    optimisticOn = next
+                                    repo.toggleHaEntity(entityId)
                                 },
-                                valueRange = 1f..100f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = palette.accent,
-                                    inactiveTrackColor = if (palette.isDark) Color(0x2EFFFFFF) else Color(0x240F172A),
-                                    activeTickColor = Color.Transparent,
-                                    inactiveTickColor = Color.Transparent,
-                                ),
-                                modifier = Modifier.height(26.dp),
+                                onSliderChange = { v ->
+                                    sliderVal = v
+                                    if (!optimisticOn) optimisticOn = true
+                                },
+                                onSliderCommit = { pct ->
+                                    repo.controlHaEntity(entityId, if (isFan) "percentage" else "brightness", pct)
+                                },
                             )
                         }
                     }
@@ -202,102 +429,75 @@ fun PhilipsHueWidgetContent(
 ) {
     val haptic = LocalHapticFeedback.current
     val items = widget.data.optJSONArray("items")
-    Column(modifier = Modifier.fillMaxSize()) {
-        WidgetHeader(widget.title.ifBlank { "Philips Hue" }, widget, palette)
-        if (items == null || items.length() == 0) {
+    if (items == null || items.length() == 0) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            WidgetHeader(widget.title.ifBlank { "Philips Hue" }, widget, palette)
             Text(widget.data.optString("error", "No Hue lights configured"), color = palette.textSecondary, fontSize = 13.sp)
-            return
         }
-        val count = minOf(items.length(), 14)
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val cols = when {
-                count <= 2 -> 1
-                maxWidth >= 760.dp -> 3
-                maxWidth >= 420.dp -> 2
-                else -> 1
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(cols),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(count) { idx ->
-                    val it = items.optJSONObject(idx) ?: return@items
-                    val itemId = it.optString("item_id", "")
-                    val label = it.optString("label", "Light")
-                    val value = it.optString("value", "")
-                    val serverOn = it.optBoolean("is_on", false)
-                    var optimisticOn by remember(itemId, serverOn) { mutableStateOf(serverOn) }
-                    val supportsBri = it.optBoolean("supports_brightness", false)
-                    val briPct = it.optInt("brightness_pct", -1)
-                    val tileBg = if (optimisticOn) {
-                        palette.accent.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
-                    } else {
-                        if (palette.isDark) Color(0x26FFFFFF) else Color(0x140F172A)
-                    }
+        return
+    }
+    val count = minOf(items.length(), 12)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val cols = when {
+            count >= 7 && maxWidth >= 780.dp -> 4
+            count >= 3 && maxWidth >= 560.dp -> 3
+            count >= 2 && maxWidth >= 340.dp -> 2
+            else -> 1
+        }
+        val rows = ceil(count.toDouble() / cols).toInt().coerceAtLeast(1)
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(tileBg)
-                            .border(1.dp, if (optimisticOn) palette.accent.copy(alpha = 0.48f) else palette.cardBorder, RoundedCornerShape(14.dp))
-                            .clickable(enabled = itemId.isNotBlank()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                optimisticOn = !optimisticOn
-                                repo.toggleHueItem(itemId)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(label, color = palette.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(value, color = if (optimisticOn) palette.accent else palette.textSecondary, fontSize = 12.sp, maxLines = 1)
-                            }
-                            if (itemId.isNotBlank()) {
-                                Switch(
-                                    checked = optimisticOn,
-                                    onCheckedChange = { next ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        optimisticOn = next
-                                        repo.toggleHueItem(itemId)
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = palette.accent,
-                                        checkedBorderColor = Color.Transparent,
-                                        uncheckedThumbColor = if (palette.isDark) Color(0xDDF8FAFC) else Color.White,
-                                        uncheckedTrackColor = if (palette.isDark) Color(0x33FFFFFF) else Color(0x330F172A),
-                                        uncheckedBorderColor = palette.cardBorder,
-                                    ),
-                                )
-                            }
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            for (r in 0 until rows) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    for (c in 0 until cols) {
+                        val idx = r * cols + c
+                        if (idx >= count) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            continue
                         }
-                        if (supportsBri && optimisticOn && itemId.isNotBlank()) {
-                            var sliderVal by remember(itemId, briPct) {
-                                mutableFloatStateOf((if (briPct > 0) briPct else 50).toFloat())
-                            }
-                            Slider(
-                                value = sliderVal,
-                                onValueChange = { sliderVal = it },
-                                onValueChangeFinished = {
-                                    repo.controlHueItem(itemId, "brightness", sliderVal.toInt())
+                        val it = items.optJSONObject(idx) ?: continue
+                        val itemId = it.optString("item_id", "")
+                        val label = it.optString("label", "Light")
+                        val kind = it.optString("kind", "room").replace("_", " ")
+                        val value = it.optString("value", "")
+                        val serverOn = it.optBoolean("is_on", false)
+                        var optimisticOn by remember(itemId, serverOn) { mutableStateOf(serverOn) }
+                        val supportsBri = it.optBoolean("supports_brightness", true)
+                        val briPct = it.optInt("brightness_pct", 0)
+                        var sliderVal by remember(itemId, briPct) { mutableFloatStateOf(briPct.toFloat()) }
+                        val glow = parseRgbColor(it.optJSONArray("rgb_color")) ?: Color(0xFFF59E0B)
+
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            ClereControlTile(
+                                label = label,
+                                subtitle = kind,
+                                statusText = if (optimisticOn) "On · ${sliderVal.toInt()}%" else "Off",
+                                isOn = optimisticOn,
+                                toggleable = itemId.isNotBlank(),
+                                supportsSlider = supportsBri,
+                                sliderPct = sliderVal,
+                                isFan = false,
+                                icon = smartHomeIconFor(label, kind),
+                                glowColor = glow,
+                                palette = palette,
+                                onToggle = { next ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    optimisticOn = next
+                                    repo.toggleHueItem(itemId)
                                 },
-                                valueRange = 1f..100f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = palette.accent,
-                                    inactiveTrackColor = if (palette.isDark) Color(0x2EFFFFFF) else Color(0x240F172A),
-                                    activeTickColor = Color.Transparent,
-                                    inactiveTickColor = Color.Transparent,
-                                ),
-                                modifier = Modifier.height(26.dp),
+                                onSliderChange = { v ->
+                                    sliderVal = v
+                                    if (!optimisticOn) optimisticOn = true
+                                },
+                                onSliderCommit = { pct ->
+                                    repo.controlHueItem(itemId, "brightness", pct)
+                                },
                             )
                         }
                     }
@@ -314,28 +514,48 @@ fun PhotoWidgetContent(widget: NativeWidget, palette: ClerePalette) {
     val caption = widget.data.optString("caption", "")
     val bmp = remember(dataUri) { if (dataUri.isNotBlank()) decodeDataUriBitmap(dataUri) else null }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (bmp != null) {
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = caption,
-                contentScale = if (fit == "contain") ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(widget.data.optString("empty_hint", "No photo"), color = palette.textSecondary, fontSize = 13.sp)
+    Column(modifier = Modifier.fillMaxSize()) {
+        WidgetHeader(widget.title, widget, palette)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x44000000))
+        ) {
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = caption,
+                    contentScale = if (fit == "contain") ContentScale.Fit else ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(widget.data.optString("empty_hint", "No photo"), color = palette.textSecondary, fontSize = 13.sp)
+                }
             }
-        }
-        if (caption.isNotBlank() && widget.settings.optBoolean("show_caption", true)) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(Color(0x88000000))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text(caption, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (caption.isNotBlank() && widget.settings.optBoolean("show_caption", true)) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = caption,
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -344,8 +564,11 @@ fun PhotoWidgetContent(widget: NativeWidget, palette: ClerePalette) {
 @Composable
 fun HaCameraWidgetContent(widget: NativeWidget, palette: ClerePalette) {
     val dataUri = widget.data.optString("data_uri", "")
-    val label = widget.data.optString("label", widget.title.ifBlank { "Camera" })
-    val updated = widget.data.optString("updated_at", "")
+    val entityId = widget.data.optString("entity_id", widget.settings.optString("entity_id", ""))
+    val fallbackName = entityId.substringAfter(".").replace("_", " ")
+        .split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+    val label = widget.title.ifBlank { widget.settings.optString("label", "") }.ifBlank { fallbackName }.ifBlank { "Camera" }
+    val updated = widget.data.optString("captured_at", widget.data.optString("updated_at", ""))
     val bmp = remember(dataUri) { if (dataUri.isNotBlank()) decodeDataUriBitmap(dataUri) else null }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -361,21 +584,36 @@ fun HaCameraWidgetContent(widget: NativeWidget, palette: ClerePalette) {
                 Text(widget.data.optString("error", "Camera unavailable"), color = palette.textSecondary, fontSize = 13.sp)
             }
         }
+        // Top-left dark pill with green live dot + actual camera name (matches Studio)
         Row(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(Color(0x88000000))
+                .align(Alignment.TopStart)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xB8090D16))
                 .padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(label, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-            if (updated.isNotBlank()) Text(updated, color = Color(0xFFCBD5E1), fontSize = 11.sp)
+            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF34D399)))
+            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        // Bottom-right timestamp pill
+        if (updated.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xB8090D16))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(updated, color = Color(0xFFE2E8F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LauncherWidgetContent(
     widget: NativeWidget,
@@ -385,38 +623,104 @@ fun LauncherWidgetContent(
 ) {
     val haptic = LocalHapticFeedback.current
     val items = widget.settings.optJSONArray("items")
-    Column(modifier = Modifier.fillMaxSize()) {
-        WidgetHeader(widget.title.ifBlank { "Launcher" }, widget, palette)
-        if (items == null || items.length() == 0) {
+    if (items == null || items.length() == 0) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            WidgetHeader(widget.title.ifBlank { "Launcher" }, widget, palette)
             Text("No launcher shortcuts", color = palette.textSecondary, fontSize = 13.sp)
-            return
         }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (i in 0 until items.length()) {
-                val it = items.optJSONObject(i) ?: continue
-                val label = it.optString("label", "App")
-                val kind = it.optString("kind", "")
-                val pkg = it.optString("package", it.optString("package_name", ""))
-                val action = it.optString("action", "")
+        return
+    }
+    val count = items.length()
+    val iconTints = listOf(Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFF34D399), Color(0xFFA78BFA), Color(0xFFF472B6), Color(0xFF60A5FA))
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.accent.copy(alpha = 0.16f))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            when {
-                                kind == "android_app" && pkg.isNotBlank() -> controller.launchApp(pkg)
-                                kind == "tablet_action" && action.isNotBlank() -> onRunTabletAction(action)
-                                pkg.isNotBlank() -> controller.launchApp(pkg)
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // 2x2 grid when wide (Home Hub), 1-column full-height stack when tall/narrow (Games & Apps)
+        val cols = if (maxWidth > maxHeight * 1.35f && count >= 2) 2 else 1
+        val rows = ceil(count.toDouble() / cols).toInt().coerceAtLeast(1)
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            for (r in 0 until rows) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(label, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    for (c in 0 until cols) {
+                        val idx = r * cols + c
+                        if (idx >= count) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            continue
+                        }
+                        val it = items.optJSONObject(idx) ?: continue
+                        val label = it.optString("label", "App")
+                        val sub = it.optString("subtitle", it.optString("description", ""))
+                        val kind = it.optString("kind", "")
+                        val pkg = it.optString("package", it.optString("package_name", ""))
+                        val action = it.optString("action", "")
+                        val tint = iconTints[idx % iconTints.size]
+
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xAA0C111E))
+                                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    when {
+                                        kind == "android_app" && pkg.isNotBlank() -> controller.launchApp(pkg)
+                                        kind == "tablet_action" && action.isNotBlank() -> onRunTabletAction(action)
+                                        pkg.isNotBlank() -> controller.launchApp(pkg)
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(tint.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Apps,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    color = palette.textPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (sub.isNotBlank()) {
+                                    Text(
+                                        text = sub,
+                                        color = palette.textSecondary,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -437,20 +741,26 @@ fun WebWidgetSlot(
     val context = LocalContext.current
     val prefs = remember(context) { Prefs(context) }
     val devQ = if (prefs.deviceId.isNotBlank()) "&device=${URLEncoder.encode(prefs.deviceId, "UTF-8")}" else ""
-    val url = remember(pageId, widget.id, devQ) {
-        repo.resolveServerUrl("/api/kiosk/v2/widget/${URLEncoder.encode(pageId, "UTF-8")}/${URLEncoder.encode(widget.id, "UTF-8")}.html?dpr=1$devQ")
-    }
 
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(palette.cardRadius))
+    BoxWithConstraints(
+        modifier = modifier.clip(RoundedCornerShape(palette.cardRadius))
     ) {
+        val vw = maxWidth.value.toInt().coerceIn(200, 3840)
+        val vh = maxHeight.value.toInt().coerceIn(160, 2160)
+        val url = remember(pageId, widget.id, devQ, vw, vh) {
+            repo.resolveServerUrl(
+                "/api/kiosk/v2/widget/${URLEncoder.encode(pageId, "UTF-8")}/${URLEncoder.encode(widget.id, "UTF-8")}.html?vw=$vw&vh=$vh&dpr=1$devQ"
+            )
+        }
+
         AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     setBackgroundColor(AndroidColor.TRANSPARENT)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
@@ -469,6 +779,7 @@ fun WebWidgetSlot(
                         },
                         "clereAndroid",
                     )
+                    tag = url
                     loadUrl(url)
                 }
             },

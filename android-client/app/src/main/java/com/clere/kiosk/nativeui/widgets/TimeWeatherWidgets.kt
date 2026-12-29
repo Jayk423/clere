@@ -1,6 +1,8 @@
 package com.clere.kiosk.nativeui.widgets
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +15,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbCloudy
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,12 +38,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +61,19 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+private fun weatherIconFor(code: String): ImageVector {
+    val c = code.lowercase()
+    return when {
+        "thunder" in c || "storm" in c -> Icons.Rounded.Thunderstorm
+        "snow" in c || "sleet" in c -> Icons.Rounded.AcUnit
+        "rain" in c || "drizzle" in c || "shower" in c -> Icons.Rounded.WaterDrop
+        "fog" in c || "mist" in c || "haze" in c -> Icons.Rounded.Grain
+        "partly" in c -> Icons.Rounded.WbCloudy
+        "cloud" in c || "overcast" in c -> Icons.Rounded.Cloud
+        else -> Icons.Rounded.WbSunny
+    }
+}
 
 @Composable
 fun ClockWidgetContent(
@@ -60,10 +93,7 @@ fun ClockWidgetContent(
     if (styleMode == "ai_literary") {
         val passage = widget.data.optString("passage", "Waiting for literary clock…").replace("**", "")
         val attr = widget.data.optString("attribution", "")
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-        ) {
+        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             Text(
                 text = passage,
                 color = primaryColor,
@@ -87,21 +117,52 @@ fun ClockWidgetContent(
         }
     }
 
+    // Split-Flap / Flip Clock face (matches Home Hub giant two-tile flip clock)
+    if (styleMode in listOf("split_flap", "flip", "flip_clock")) {
+        val hourStr = if (use24h) "%02d".format(now.hour) else now.format(DateTimeFormatter.ofPattern("h"))
+        val minStr = "%02d".format(now.minute)
+        val amPm = if (use24h) "" else now.format(DateTimeFormatter.ofPattern("a"))
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val digitSp = (maxHeight.value * 0.56f * widget.style.fontScale).coerceIn(32f, 110f).sp
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FlipTile(
+                    text = hourStr,
+                    badgeBottomLeft = amPm,
+                    digitSp = digitSp,
+                    primaryColor = primaryColor,
+                    palette = palette,
+                    modifier = Modifier.weight(1f).fillMaxHeight(0.88f),
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(palette.textSecondary.copy(alpha = 0.75f)))
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(palette.textSecondary.copy(alpha = 0.75f)))
+                }
+                FlipTile(
+                    text = minStr,
+                    badgeBottomLeft = "",
+                    digitSp = digitSp,
+                    primaryColor = primaryColor,
+                    palette = palette,
+                    modifier = Modifier.weight(1f).fillMaxHeight(0.88f),
+                )
+            }
+        }
+        return
+    }
+
     if (styleMode in listOf("analog", "swiss", "braun", "orbit")) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxHeight(0.92f)
-                    .aspectRatio(1f)
-            ) {
+            Canvas(modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(1f)) {
                 val radius = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(
-                    color = palette.cardBorder,
-                    radius = radius,
-                    center = center,
-                    style = Stroke(width = 2.5f),
-                )
+                drawCircle(color = palette.cardBorder, radius = radius, center = center, style = Stroke(width = 2.5f))
                 for (i in 0 until 12) {
                     val angle = (i * 30.0 - 90.0) * PI / 180.0
                     val inner = if (i % 3 == 0) radius * 0.78f else radius * 0.85f
@@ -117,28 +178,9 @@ fun ClockWidgetContent(
                 val hrAngle = (((now.hour % 12) + now.minute / 60.0) * 30.0 - 90.0) * PI / 180.0
                 val minAngle = ((now.minute + now.second / 60.0) * 6.0 - 90.0) * PI / 180.0
                 val secAngle = (now.second * 6.0 - 90.0) * PI / 180.0
-
-                drawLine(
-                    color = primaryColor,
-                    start = center,
-                    end = Offset(center.x + (cos(hrAngle) * radius * 0.52f).toFloat(), center.y + (sin(hrAngle) * radius * 0.52f).toFloat()),
-                    strokeWidth = 6f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = primaryColor,
-                    start = center,
-                    end = Offset(center.x + (cos(minAngle) * radius * 0.74f).toFloat(), center.y + (sin(minAngle) * radius * 0.74f).toFloat()),
-                    strokeWidth = 4f,
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = accentColor,
-                    start = center,
-                    end = Offset(center.x + (cos(secAngle) * radius * 0.80f).toFloat(), center.y + (sin(secAngle) * radius * 0.80f).toFloat()),
-                    strokeWidth = 2f,
-                    cap = StrokeCap.Round,
-                )
+                drawLine(primaryColor, center, Offset(center.x + (cos(hrAngle) * radius * 0.52f).toFloat(), center.y + (sin(hrAngle) * radius * 0.52f).toFloat()), 6f, StrokeCap.Round)
+                drawLine(primaryColor, center, Offset(center.x + (cos(minAngle) * radius * 0.74f).toFloat(), center.y + (sin(minAngle) * radius * 0.74f).toFloat()), 4f, StrokeCap.Round)
+                drawLine(accentColor, center, Offset(center.x + (cos(secAngle) * radius * 0.80f).toFloat(), center.y + (sin(secAngle) * radius * 0.80f).toFloat()), 2f, StrokeCap.Round)
                 drawCircle(color = accentColor, radius = 5f, center = center)
             }
         }
@@ -156,55 +198,70 @@ fun ClockWidgetContent(
         )
     }
     val amPm = if (use24h) "" else now.format(DateTimeFormatter.ofPattern("a"))
-    val dateLine = now.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
+    val fullDate = now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy"))
+    val dayOfWeek = now.format(DateTimeFormatter.ofPattern("EEEE")).uppercase()
+    val monthDayYear = now.format(DateTimeFormatter.ofPattern("MMMM d, yyyy"))
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWideHeader = maxWidth > maxHeight * 2.6f && maxHeight < 140.dp
+        val isWideHeader = maxWidth > maxHeight * 2.8f && maxHeight < 130.dp
         if (isWideHeader) {
+            // Matches News & Markets top bar: full date left, bold time right
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    text = fullDate,
+                    color = primaryColor,
+                    fontSize = (22f * widget.style.fontScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = now.format(timeFmt),
                         color = primaryColor,
-                        fontSize = (38f * widget.style.fontScale).sp,
+                        fontSize = (26f * widget.style.fontScale).sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1.2).sp,
                         maxLines = 1,
                     )
                     if (amPm.isNotBlank()) {
                         Text(
                             text = " $amPm",
                             color = palette.textSecondary,
-                            fontSize = (16f * widget.style.fontScale).sp,
+                            fontSize = (14f * widget.style.fontScale).sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = 5.dp),
+                            modifier = Modifier.padding(bottom = 3.dp),
                         )
                     }
                 }
-                if (widget.settings.optBoolean("show_date", true)) {
-                    Text(
-                        text = dateLine,
-                        color = palette.textSecondary,
-                        fontSize = (16f * widget.style.fontScale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
             }
         } else {
+            // Centered hero clock (matches Dailies): DAY / Giant Time / divider / Month Day, Year
+            val heroSp = (maxHeight.value * 0.34f * widget.style.fontScale).coerceIn(34f, 84f).sp
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (widget.settings.optBoolean("show_date", true)) {
+                    Text(
+                        text = dayOfWeek,
+                        color = palette.textSecondary,
+                        fontSize = (13f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = now.format(timeFmt),
                         color = primaryColor,
-                        fontSize = (46f * widget.style.fontScale).sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = heroSp,
+                        fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-1.5).sp,
                         maxLines = 1,
                     )
@@ -212,21 +269,67 @@ fun ClockWidgetContent(
                         Text(
                             text = " $amPm",
                             color = palette.textSecondary,
-                            fontSize = (18f * widget.style.fontScale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = 6.dp),
+                            fontSize = (heroSp.value * 0.38f).sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
                 }
                 if (widget.settings.optBoolean("show_date", true)) {
+                    HorizontalDivider(
+                        modifier = Modifier.fillMaxWidth(0.55f).padding(vertical = 8.dp),
+                        color = palette.cardBorder,
+                    )
                     Text(
-                        text = dateLine,
-                        color = palette.textSecondary,
-                        fontSize = (14f * widget.style.fontScale).sp,
-                        fontWeight = FontWeight.Medium,
+                        text = monthDayYear,
+                        color = primaryColor.copy(alpha = 0.9f),
+                        fontSize = (15f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FlipTile(
+    text: String,
+    badgeBottomLeft: String,
+    digitSp: androidx.compose.ui.unit.TextUnit,
+    primaryColor: Color,
+    palette: ClerePalette,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xCC090D16))
+            .border(1.5.dp, palette.cardBorder.copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = primaryColor,
+            fontSize = digitSp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+        )
+        HorizontalDivider(
+            color = Color(0x55FFFFFF),
+            thickness = 1.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (badgeBottomLeft.isNotBlank()) {
+            Text(
+                text = badgeBottomLeft,
+                color = palette.textSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 10.dp, bottom = 8.dp),
+            )
         }
     }
 }
@@ -245,25 +348,39 @@ fun DateWidgetContent(
             delay(30_000L)
         }
     }
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text(
-            text = now.format(DateTimeFormatter.ofPattern("EEEE")).uppercase(),
-            color = palette.accent,
-            fontSize = (13f * widget.style.fontScale).sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-        )
-        Text(
-            text = now.format(DateTimeFormatter.ofPattern("MMMM d")),
-            color = palette.textPrimary,
-            fontSize = (28f * widget.style.fontScale).sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = now.year.toString(),
-            color = palette.textSecondary,
-            fontSize = (13f * widget.style.fontScale).sp,
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val bigSp = (maxHeight.value * 0.25f * widget.style.fontScale).coerceIn(24f, 52f).sp
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = now.format(DateTimeFormatter.ofPattern("EEEE")).uppercase(),
+                color = palette.textSecondary,
+                fontSize = (bigSp.value * 0.36f).coerceIn(11f, 18f).sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.6.sp,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = now.format(DateTimeFormatter.ofPattern("MMM")).uppercase(),
+                color = palette.textPrimary,
+                fontSize = bigSp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = bigSp,
+                maxLines = 1,
+            )
+            Text(
+                text = now.dayOfMonth.toString(),
+                color = palette.textPrimary,
+                fontSize = bigSp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = bigSp,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -274,64 +391,136 @@ fun WeatherWidgetContent(
 ) {
     val d = widget.data
     val loc = d.optString("location", widget.title.ifBlank { "Weather" })
-    val temp = d.opt("temp")?.toString() ?: d.opt("temperature")?.toString() ?: "—"
-    val unit = d.optString("unit", "°")
+    val tempVal = d.opt("temp")?.toString() ?: d.opt("temperature")?.toString() ?: "—"
+    val unitSym = d.optString("unit_sym", "°F")
     val cond = d.optString("condition", d.optString("summary", ""))
-    val hi = d.opt("high")?.toString() ?: d.opt("temp_max")?.toString() ?: ""
-    val lo = d.opt("low")?.toString() ?: d.opt("temp_min")?.toString() ?: ""
-    val forecast = d.optJSONArray("daily") ?: d.optJSONArray("forecast")
+    val iconCode = d.optString("icon", cond)
+    val feels = d.opt("feels_like")?.toString() ?: ""
+    val hum = d.opt("humidity")?.toString() ?: ""
+    val wind = d.opt("wind")?.toString() ?: ""
+    val windSym = d.optString("wind_sym", "mph")
+    val forecast = d.optJSONArray("forecast") ?: d.optJSONArray("daily")
 
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Column {
-            WidgetHeader(loc, widget, palette)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (temp == "—") "—" else "$temp$unit",
-                    color = palette.textPrimary,
-                    fontSize = (38f * widget.style.fontScale).sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Column(modifier = Modifier.padding(bottom = 5.dp)) {
-                    if (cond.isNotBlank()) {
-                        Text(
-                            text = cond,
-                            color = palette.textPrimary,
-                            fontSize = (14f * widget.style.fontScale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (hi.isNotBlank() || lo.isNotBlank()) {
-                        Text(
-                            text = "H:$hi°  L:$lo°",
-                            color = palette.textSecondary,
-                            fontSize = (12f * widget.style.fontScale).sp,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (forecast != null && forecast.length() > 0) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 340.dp && forecast != null && forecast.length() > 0
+        if (isWide) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val count = minOf(forecast.length(), 5)
-                for (i in 0 until count) {
-                    val item = forecast.optJSONObject(i) ?: continue
-                    val day = item.optString("day", item.optString("label", "")).take(3)
-                    val dHi = item.opt("high")?.toString() ?: item.opt("max")?.toString() ?: "—"
-                    val dLo = item.opt("low")?.toString() ?: item.opt("min")?.toString() ?: ""
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(day, color = palette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text("$dHi°", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        if (dLo.isNotBlank()) {
-                            Text("$dLo°", color = palette.textSecondary, fontSize = 11.sp)
+                // Left: Location, Icon + Big Temp, Condition, Feels/Hum/Wind
+                Column(
+                    modifier = Modifier.weight(1.05f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = loc,
+                        color = palette.textSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(
+                            imageVector = weatherIconFor(iconCode),
+                            contentDescription = cond,
+                            tint = Color(0xFFF59E0B),
+                            modifier = Modifier.size(36.dp),
+                        )
+                        Text(
+                            text = if (tempVal == "—") "—" else "$tempVal$unitSym",
+                            color = palette.textPrimary,
+                            fontSize = (38f * widget.style.fontScale).sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (cond.isNotBlank()) {
+                            Text(cond, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        val meta1 = buildList {
+                            if (feels.isNotBlank()) add("Feels $feels$unitSym")
+                            if (hum.isNotBlank()) add("Hum $hum%")
+                        }.joinToString("  ")
+                        if (meta1.isNotBlank()) {
+                            Text(meta1, color = palette.textSecondary, fontSize = 12.sp, maxLines = 1)
+                        }
+                        if (wind.isNotBlank()) {
+                            Text("Wind $wind $windSym", color = palette.textSecondary, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
+
+                // Divider
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight(0.86f)
+                        .background(palette.cardBorder)
+                )
+
+                // Right: Vertical 4-day forecast matching Studio
+                Column(
+                    modifier = Modifier.weight(1.1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    val count = minOf(forecast!!.length(), 4)
+                    for (i in 0 until count) {
+                        val item = forecast.optJSONObject(i) ?: continue
+                        val day = item.optString("day", item.optString("label", ""))
+                        val fIcon = item.optString("icon", item.optString("condition", ""))
+                        val precip = item.optInt("precip", item.optInt("precip_prob", 0))
+                        val dHi = item.opt("high")?.toString() ?: item.opt("max")?.toString() ?: "—"
+                        val dLo = item.opt("low")?.toString() ?: item.opt("min")?.toString() ?: "—"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = day,
+                                color = palette.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width(46.dp),
+                                maxLines = 1,
+                            )
+                            Icon(
+                                imageVector = weatherIconFor(fIcon),
+                                contentDescription = null,
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = if (precip > 0) "$precip%" else "",
+                                color = Color(0xFF60A5FA),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.width(34.dp),
+                                textAlign = TextAlign.End,
+                            )
+                            Text(
+                                text = "$dHi° / $dLo°",
+                                color = palette.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                Text(loc, color = palette.textSecondary, fontSize = 12.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(weatherIconFor(iconCode), null, tint = Color(0xFFF59E0B), modifier = Modifier.size(32.dp))
+                    Text(if (tempVal == "—") "—" else "$tempVal$unitSym", color = palette.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Text(cond, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -342,72 +531,124 @@ fun HourlyWeatherWidgetContent(
     widget: NativeWidget,
     palette: ClerePalette,
 ) {
-    val hours = widget.data.optJSONArray("hours") ?: widget.data.optJSONArray("hourly")
-    val temps = remember(hours) {
+    val pointsArr = widget.data.optJSONArray("points")
+        ?: widget.data.optJSONArray("hours")
+        ?: widget.data.optJSONArray("hourly")
+
+    val pts = remember(pointsArr) {
         buildList {
-            if (hours != null) {
-                for (i in 0 until minOf(hours.length(), 12)) {
-                    val h = hours.optJSONObject(i) ?: continue
+            if (pointsArr != null) {
+                for (i in 0 until minOf(pointsArr.length(), 10)) {
+                    val h = pointsArr.optJSONObject(i) ?: continue
                     add(
                         Triple(
                             h.optString("label", h.optString("hour", "")),
                             h.optDouble("temp", Double.NaN).toFloat(),
-                            h.optInt("precip_prob", h.optInt("precip", 0)),
+                            h.optInt("precip", h.optInt("precip_prob", 0)),
                         )
                     )
                 }
             }
         }
     }
+    val peakPrecip = pts.maxOfOrNull { it.third } ?: 0
+    val curveColor = Color(0xFFE68A3E)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        WidgetHeader(widget.title.ifBlank { "Hourly Forecast" }, widget, palette)
-        if (temps.isEmpty()) {
+        Text(
+            text = if (pts.isNotEmpty()) "Peak precip chance $peakPrecip%" else widget.title.ifBlank { "Hourly Forecast" },
+            color = palette.textPrimary,
+            fontSize = (15f * widget.style.fontScale).sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        if (pts.isEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
             Text("No hourly data", color = palette.textSecondary, fontSize = 13.sp)
             return
         }
-        val valid = temps.mapNotNull { if (it.second.isNaN()) null else it.second }
-        val minT = (valid.minOrNull() ?: 0f) - 2f
-        val maxT = (valid.maxOrNull() ?: 100f) + 2f
+
+        val valid = pts.mapNotNull { if (it.second.isNaN()) null else it.second }
+        val minT = (valid.minOrNull() ?: 0f) - 2.5f
+        val maxT = (valid.maxOrNull() ?: 100f) + 2.5f
         val span = (maxT - minT).coerceAtLeast(1f)
+
+        Spacer(modifier = Modifier.height(10.dp))
+        // Temperature labels row aligned with points
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            pts.forEach { (_, t, _) ->
+                Text(
+                    text = if (t.isNaN()) "—" else "${t.toInt()}°",
+                    color = palette.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
 
         Canvas(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            val stepX = if (temps.size > 1) size.width / (temps.size - 1) else size.width
-            val path = Path()
-            temps.forEachIndexed { idx, (_, t, precip) ->
+            val stepX = if (pts.size > 1) size.width / (pts.size - 1) else size.width
+            val linePath = Path()
+            val fillPath = Path()
+            val coords = mutableListOf<Offset>()
+
+            pts.forEachIndexed { idx, (_, t, precip) ->
                 val x = idx * stepX
                 if (precip > 0) {
-                    val barH = size.height * (precip.coerceIn(0, 100) / 100f) * 0.4f
+                    val barH = size.height * (precip.coerceIn(0, 100) / 100f) * 0.35f
                     drawLine(
-                        color = palette.accent.copy(alpha = 0.25f),
+                        color = palette.textSecondary.copy(alpha = 0.25f),
                         start = Offset(x, size.height),
                         end = Offset(x, size.height - barH),
                         strokeWidth = 10f,
                         cap = StrokeCap.Round,
                     )
                 }
-                if (!t.isNaN()) {
-                    val y = size.height - ((t - minT) / span) * size.height * 0.85f - size.height * 0.08f
-                    if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                    drawCircle(color = palette.accent, radius = 4f, center = Offset(x, y))
+                val norm = if (t.isNaN()) 0.5f else ((t - minT) / span).coerceIn(0f, 1f)
+                val y = size.height - norm * (size.height * 0.78f) - size.height * 0.12f
+                coords.add(Offset(x, y))
+            }
+
+            coords.forEachIndexed { idx, pt ->
+                if (idx == 0) {
+                    linePath.moveTo(pt.x, pt.y)
+                    fillPath.moveTo(pt.x, size.height)
+                    fillPath.lineTo(pt.x, pt.y)
+                } else {
+                    val prev = coords[idx - 1]
+                    val midX = (prev.x + pt.x) / 2f
+                    linePath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
+                    fillPath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
                 }
             }
-            drawPath(path = path, color = palette.accent, style = Stroke(width = 3f, cap = StrokeCap.Round))
+            if (coords.isNotEmpty()) {
+                fillPath.lineTo(coords.last().x, size.height)
+                fillPath.close()
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(listOf(curveColor.copy(alpha = 0.32f), Color.Transparent)),
+                )
+                drawPath(path = linePath, color = curveColor, style = Stroke(width = 3f, cap = StrokeCap.Round))
+                coords.forEach { pt ->
+                    drawCircle(color = Color(0xFFFBBF24), radius = 4.5f, center = pt)
+                }
+            }
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val step = (temps.size / 5).coerceAtLeast(1)
-            for (i in temps.indices step step) {
-                val (lbl, t, _) = temps[i]
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(lbl, color = palette.textSecondary, fontSize = 10.sp)
-                    Text(if (t.isNaN()) "—" else "${t.toInt()}°", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            pts.forEach { (lbl, _, _) ->
+                Text(lbl, color = palette.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -424,26 +665,71 @@ fun SunMoonAqiWidgetContent(
     val aqi = d.opt("us_aqi")?.toString() ?: "—"
     val aqiLbl = d.optString("aqi_label", "")
     val uv = d.opt("uv_max")?.toString() ?: "—"
-    val moon = d.optJSONObject("moon")?.optString("name", "") ?: ""
+    val moonObj = d.optJSONObject("moon")
+    val moonName = moonObj?.optString("name", "Moon") ?: "Moon"
+    val moonPct = moonObj?.optInt("illumination_pct", moonObj.optInt("illumination", 50)) ?: 50
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        WidgetHeader(widget.title.ifBlank { "Sun · Moon · AQI" }, widget, palette)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // Top row: Circular Moon Phase graphic + Moon name + illumination %
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Canvas(modifier = Modifier.size(44.dp)) {
+                val r = size.minDimension / 2f
+                val c = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(color = Color(0xFF0F172A), radius = r, center = c)
+                drawArc(
+                    color = Color(0xFFF8FAFC),
+                    startAngle = 90f,
+                    sweepAngle = 180f,
+                    useCenter = true,
+                )
+                drawCircle(color = Color(0xFFF8FAFC), radius = r, center = c, style = Stroke(width = 2f))
+            }
             Column {
-                Text("SUNRISE", color = palette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(sunrise, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("SUNSET", color = palette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(sunset, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = moonName,
+                    color = palette.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 19.sp,
+                )
+                Text(
+                    text = "$moonPct% illuminated",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                )
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("AQI $aqi $aqiLbl", color = palette.positive, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("UV $uv", color = palette.textSecondary, fontSize = 13.sp)
-        }
-        if (moon.isNotBlank()) {
-            Text("Moon: $moon", color = palette.textSecondary, fontSize = 12.sp)
+
+        // Bottom 2x2 Grid: SUNRISE / SUNSET / US AQI / MAX UV
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("SUNRISE", color = palette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(sunrise, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("SUNSET", color = palette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(sunset, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("US AQI", color = palette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (aqiLbl.isNotBlank()) "$aqi ($aqiLbl)" else aqi,
+                        color = palette.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("MAX UV", color = palette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(uv, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
