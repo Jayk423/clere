@@ -1,7 +1,13 @@
 package com.clere.kiosk.nativeui.widgets
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -339,12 +345,126 @@ fun StocksWidgetContent(widget: NativeWidget, palette: ClerePalette) {
             Text("No tickers configured", color = palette.textSecondary, fontSize = 13.sp)
             return
         }
+
+        // Single-ticker Hero Card with full-bleed sparkline area chart
+        if (quotes.length() == 1) {
+            val q = quotes.optJSONObject(0) ?: return
+            val sym = q.optString("symbol", "")
+            val name = q.optString("name", "")
+            val priceNum = q.optDouble("price", Double.NaN)
+            val priceStr = q.optString("price_str", if (priceNum.isNaN()) "—" else "$${"%.2f".format(priceNum)}")
+            val pct = if (q.has("pct")) q.optDouble("pct", 0.0) else q.optDouble("change_pct", 0.0)
+            val delta = q.optDouble("delta", Double.NaN)
+            val isUp = pct >= 0.0
+            val chgColor = if (isUp) palette.positive else palette.negative
+            val histArr = q.optJSONArray("history")
+            val pts = buildList {
+                if (histArr != null) {
+                    for (i in 0 until histArr.length()) {
+                        val v = histArr.optDouble(i, Double.NaN)
+                        if (!v.isNaN()) add(v.toFloat())
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = sym,
+                        color = palette.textPrimary,
+                        fontSize = (20f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (name.isNotBlank() && !name.equals(sym, ignoreCase = true)) {
+                        Text(
+                            text = name,
+                            color = palette.textSecondary,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = priceStr,
+                        color = palette.textPrimary,
+                        fontSize = (24f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(chgColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        val sign = if (isUp) "+" else ""
+                        val deltaTxt = if (!delta.isNaN()) " ($sign${"%.2f".format(delta)})" else ""
+                        Text(
+                            text = "$sign${"%.2f".format(pct)}%$deltaTxt",
+                            color = chgColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            if (pts.size >= 2) {
+                val minP = pts.minOrNull() ?: 0f
+                val maxP = pts.maxOrNull() ?: 1f
+                val span = (maxP - minP).coerceAtLeast(0.001f)
+                Canvas(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                ) {
+                    val stepX = size.width / (pts.size - 1)
+                    val linePath = Path()
+                    val fillPath = Path()
+                    pts.forEachIndexed { idx, v ->
+                        val x = idx * stepX
+                        val y = size.height - ((v - minP) / span) * (size.height * 0.86f) - size.height * 0.06f
+                        if (idx == 0) {
+                            linePath.moveTo(x, y)
+                            fillPath.moveTo(x, size.height)
+                            fillPath.lineTo(x, y)
+                        } else {
+                            linePath.lineTo(x, y)
+                            fillPath.lineTo(x, y)
+                        }
+                    }
+                    fillPath.lineTo(size.width, size.height)
+                    fillPath.close()
+
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(chgColor.copy(alpha = 0.28f), Color.Transparent),
+                        ),
+                    )
+                    drawPath(
+                        path = linePath,
+                        color = chgColor,
+                        style = Stroke(width = 3f, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            return
+        }
+
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(minOf(quotes.length(), 10)) { idx ->
                 val q = quotes.optJSONObject(idx) ?: return@items
                 val sym = q.optString("symbol", "")
-                val price = q.optString("price_str", q.opt("price")?.toString() ?: "—")
-                val chg = q.optDouble("change_pct", 0.0)
+                val priceNum = q.optDouble("price", Double.NaN)
+                val price = q.optString("price_str", if (priceNum.isNaN()) "—" else "$${"%.2f".format(priceNum)}")
+                val chg = if (q.has("pct")) q.optDouble("pct", 0.0) else q.optDouble("change_pct", 0.0)
                 val chgColor = if (chg >= 0) palette.positive else palette.negative
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -352,14 +472,21 @@ fun StocksWidgetContent(widget: NativeWidget, palette: ClerePalette) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(sym, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(price, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = "${if (chg >= 0) "+" else ""}${"%.2f".format(chg)}%",
-                            color = chgColor,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(chgColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${if (chg >= 0) "+" else ""}${"%.2f".format(chg)}%",
+                                color = chgColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
