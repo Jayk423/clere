@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere MDM — Fleet Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=5">
+  <link rel="stylesheet" href="../mdm.css?v=6">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -465,8 +465,15 @@
                   <span class="mdm-pill" data-sec-badge="allowed_apps">Not managed</span>
                 </div>
                 <div class="mdm-sec-body hidden" data-sec-body="allowed_apps">
-                  <label for="pe-apps-input">Allowed Android package names (one per line)</label>
-                  <textarea id="pe-apps-input" rows="4" placeholder="com.spotify.music&#10;com.google.android.apps.youtube.music"></textarea>
+                  <div class="mdm-inline" style="width:100%;margin-bottom:10px;flex-wrap:wrap;">
+                    <input type="search" id="pe-apps-search" placeholder="Filter discovered fleet apps…" aria-label="Filter discovered fleet apps" autocomplete="off" style="flex:1;min-width:180px;margin-top:0;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-pe-refresh-apps">Refresh Fleet Apps</button>
+                  </div>
+                  <div id="pe-apps-grid" class="mdm-multi-grid"></div>
+                  <div class="mdm-inline" style="width:100%;margin-top:10px;">
+                    <input type="text" id="pe-custom-pkg" placeholder="Add custom package ID (e.g. com.example.app)…" aria-label="Add custom Android package ID" autocomplete="off" style="flex:1;margin-top:0;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-pe-add-pkg">Add Package</button>
+                  </div>
                 </div>
               </fieldset>
 
@@ -481,8 +488,11 @@
                   <span class="mdm-pill" data-sec-badge="pages">Not managed</span>
                 </div>
                 <div class="mdm-sec-body hidden" data-sec-body="pages">
-                  <p class="muted" style="margin:0 0 8px;font-size:12px;">Selected Studio pages will automatically be pushed to every tablet assigned this policy.</p>
-                  <div id="pe-pages-list" class="mdm-checklist-row"></div>
+                  <div class="mdm-inline" style="width:100%;margin-bottom:10px;justify-content:space-between;flex-wrap:wrap;">
+                    <p class="muted" style="margin:0;font-size:12px;">Selected Studio pages will automatically be pushed to every tablet assigned this policy.</p>
+                    <input type="search" id="pe-pages-search" placeholder="Filter pages…" aria-label="Filter kiosk pages" autocomplete="off" style="width:220px;margin-top:0;">
+                  </div>
+                  <div id="pe-pages-list" class="mdm-multi-grid"></div>
                 </div>
               </fieldset>
             </div>
@@ -709,6 +719,6 @@
   </dialog>
 
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=5" defer></script>
+  <script src="../mdm.js?v=6" defer></script>
 </body>
 </html>

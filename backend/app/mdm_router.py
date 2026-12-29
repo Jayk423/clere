@@ -614,7 +614,26 @@ def create_mdm_router(
                 results[dev.id] = {"ok": False, "error": str(exc)}
         return {"app_id": app_id, "results": results}
 
-    # --- Fleet Bulk Actions ---
+    # --- Fleet Bulk Actions & App Discovery ---
+
+    @router.get("/api/tablet/fleet/apps")
+    async def list_fleet_discovered_apps(refresh: bool = Query(default=False)):
+        config = store.load()
+        dev_ids = [d.id for d in config.devices if d.kind == "tablet"]
+        apps = await tablet_hub.list_fleet_apps(dev_ids, refresh=refresh)
+        seen = {a["package"] for a in apps}
+        for lib_app in config.mdm_app_library:
+            pkg = (lib_app.package_name or "").strip()
+            if pkg and pkg not in seen:
+                seen.add(pkg)
+                apps.append({
+                    "package": pkg,
+                    "label": lib_app.name or pkg,
+                    "icon_data_uri": "",
+                    "device_ids": [],
+                })
+        apps.sort(key=lambda a: (str(a["label"]).lower(), str(a["package"]).lower()))
+        return {"apps": apps}
 
     @router.post("/api/tablet/fleet/action")
     async def fleet_bulk_action(body: FleetActionRequest):

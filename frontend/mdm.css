@@ -147,10 +147,22 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: 
 
 .mdm-checklist { display: flex; flex-direction: column; gap: 6px; }
 .mdm-checklist-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.mdm-chip-check {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--surface-alt); font-size: 12.5px; font-weight: 600; cursor: pointer;
+.mdm-multi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+  max-height: 270px;
+  overflow: auto;
+  padding: 2px;
 }
+.mdm-chip-check {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface-alt); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  min-width: 0;
+}
+.mdm-chip-check img { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; }
+.mdm-chip-check .mdm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.mdm-chip-check .mdm-chip-sub { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mdm-effective-list { display: flex; flex-direction: column; gap: 6px; }
 .mdm-eff-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 12.5px; }
 

@@ -23,6 +23,9 @@
   let policiesData = { policies: [], assignments: {} };
   let pagesOverview = { pages: [], tablets: [], page_policies: [] };
   let libraryData = { clere_kiosk: {}, apps: [] };
+  let fleetApps = [];
+  let peSelectedApps = new Set();
+  let peSelectedPages = new Set();
   let toastTimer = null;
 
   function showToast(msg) {
@@ -108,6 +111,7 @@
       apiFetch("/tablet/policies").then((r) => { policiesData = r; }).catch(() => {}),
       apiFetch("/tablet/pages-overview").then((r) => { pagesOverview = r; }).catch(() => {}),
       apiFetch("/tablet/library/apps").then((r) => { libraryData = r; }).catch(() => {}),
+      apiFetch("/tablet/fleet/apps").then((r) => { fleetApps = r.apps || []; }).catch(() => {}),
     ]);
 
     const onlineCount = tabs.filter((d) => statusMap.get(d.id)?.reachable).length;
@@ -453,7 +457,13 @@
     $("#pe-reboot-hour").value = String(pol?.reboot_hour ?? 4);
     $("#pe-reboot-day").value = String(pol?.reboot_weekday ?? 6);
 
-    $("#pe-apps-input").value = (pol?.allowed_packages || []).join("\n");
+    peSelectedApps = new Set(pol?.allowed_packages || []);
+    peSelectedPages = new Set(pol?.page_ids || []);
+    if ($("#pe-apps-search")) $("#pe-apps-search").value = "";
+    if ($("#pe-pages-search")) $("#pe-pages-search").value = "";
+    if ($("#pe-custom-pkg")) $("#pe-custom-pkg").value = "";
+    renderPolicyAppsGrid();
+    renderPolicyPagesGrid();
 
     const assignedDevs = new Set(pol ? (policiesData.assignments?.[pol.id] || []) : []);
     $("#pe-devices-list").innerHTML = tabletDevices().map((d) => `
@@ -461,13 +471,65 @@
         <input type="checkbox" data-pe-dev="${escapeHtml(d.id)}" ${assignedDevs.has(d.id) ? "checked" : ""}>
         <span>${escapeHtml(d.name)}</span>
       </label>`).join("") || `<span class="muted">No tablets enrolled yet.</span>`;
+  }
 
-    const polPages = new Set(pol?.page_ids || []);
-    $("#pe-pages-list").innerHTML = (pagesOverview.pages || []).map((pg) => `
+  function renderPolicyAppsGrid() {
+    const grid = $("#pe-apps-grid");
+    if (!grid) return;
+    const q = ($("#pe-apps-search")?.value || "").trim().toLowerCase();
+    const byPkg = new Map();
+    fleetApps.forEach((a) => byPkg.set(a.package, a));
+    peSelectedApps.forEach((pkg) => {
+      if (!byPkg.has(pkg)) byPkg.set(pkg, { package: pkg, label: pkg, icon_data_uri: "", device_ids: [] });
+    });
+    const list = Array.from(byPkg.values())
+      .filter((a) => !q || a.label.toLowerCase().includes(q) || a.package.toLowerCase().includes(q))
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    if (!list.length) {
+      grid.innerHTML = `<div class="muted" style="font-size:12px;grid-column:1/-1;">No apps discovered yet. Click <strong>Refresh Fleet Apps</strong> while a tablet is online, or add a package ID below.</div>`;
+      return;
+    }
+    grid.innerHTML = list.map((a) => `
+      <label class="mdm-chip-check" title="${escapeHtml(a.package)}">
+        <input type="checkbox" data-pe-app="${escapeHtml(a.package)}" ${peSelectedApps.has(a.package) ? "checked" : ""}>
+        ${a.icon_data_uri ? `<img src="${a.icon_data_uri}" alt="">` : ""}
+        <span class="mdm-chip-text">${escapeHtml(a.label)}<span class="mdm-chip-sub">${escapeHtml(a.package)}</span></span>
+      </label>`).join("");
+
+    grid.querySelectorAll("[data-pe-app]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const pkg = chk.getAttribute("data-pe-app");
+        if (chk.checked) peSelectedApps.add(pkg);
+        else peSelectedApps.delete(pkg);
+        $("#pol-dirty-pill").classList.remove("hidden");
+      });
+    });
+  }
+
+  function renderPolicyPagesGrid() {
+    const grid = $("#pe-pages-list");
+    if (!grid) return;
+    const q = ($("#pe-pages-search")?.value || "").trim().toLowerCase();
+    const pages = (pagesOverview.pages || []).filter((pg) => !q || pg.name.toLowerCase().includes(q));
+    if (!pages.length) {
+      grid.innerHTML = `<div class="muted" style="font-size:12px;grid-column:1/-1;">No matching Studio tablet pages.</div>`;
+      return;
+    }
+    grid.innerHTML = pages.map((pg) => `
       <label class="mdm-chip-check">
-        <input type="checkbox" data-pe-page="${escapeHtml(pg.id)}" ${polPages.has(pg.id) ? "checked" : ""}>
-        <span>${escapeHtml(pg.name)}</span>
-      </label>`).join("") || `<span class="muted">No tablet pages created in Studio yet.</span>`;
+        <input type="checkbox" data-pe-page="${escapeHtml(pg.id)}" ${peSelectedPages.has(pg.id) ? "checked" : ""}>
+        <span class="mdm-chip-text">${escapeHtml(pg.name)}<span class="mdm-chip-sub">${pg.widget_count} widgets${pg.enabled ? "" : " · Disabled"}</span></span>
+      </label>`).join("");
+
+    grid.querySelectorAll("[data-pe-page]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const pid = chk.getAttribute("data-pe-page");
+        if (chk.checked) peSelectedPages.add(pid);
+        else peSelectedPages.delete(pid);
+        $("#pol-dirty-pill").classList.remove("hidden");
+      });
+    });
   }
 
   // ==================== PAGES ====================
@@ -885,6 +947,31 @@
     $("#btn-new-policy")?.addEventListener("click", () => openPolicyEditor(null));
     $("#btn-back-to-policies")?.addEventListener("click", () => loadPoliciesView());
     $("#btn-pol-cancel")?.addEventListener("click", () => loadPoliciesView());
+    $("#pe-apps-search")?.addEventListener("input", () => renderPolicyAppsGrid());
+    $("#pe-pages-search")?.addEventListener("input", () => renderPolicyPagesGrid());
+    $("#btn-pe-refresh-apps")?.addEventListener("click", async () => {
+      const btn = $("#btn-pe-refresh-apps");
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("/tablet/fleet/apps?refresh=true");
+        fleetApps = res.apps || [];
+        renderPolicyAppsGrid();
+        showToast(`Discovered ${fleetApps.length} fleet apps`);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    $("#btn-pe-add-pkg")?.addEventListener("click", () => {
+      const inp = $("#pe-custom-pkg");
+      const pkg = (inp?.value || "").trim();
+      if (!pkg) return;
+      peSelectedApps.add(pkg);
+      inp.value = "";
+      renderPolicyAppsGrid();
+      $("#pol-dirty-pill").classList.remove("hidden");
+    });
     $("#btn-pol-full-blueprint")?.addEventListener("click", () => {
       ALL_SECTIONS.forEach((sec) => syncSectionCardUi(sec, true));
       $("#pol-dirty-pill").classList.remove("hidden");
@@ -925,8 +1012,8 @@
         reboot_schedule: $("#pe-reboot-sched").value,
         reboot_hour: Number($("#pe-reboot-hour").value || 4),
         reboot_weekday: Number($("#pe-reboot-day").value || 6),
-        allowed_packages: ($("#pe-apps-input").value || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
-        page_ids: Array.from(document.querySelectorAll("[data-pe-page]:checked")).map((c) => c.getAttribute("data-pe-page")),
+        allowed_packages: Array.from(peSelectedApps),
+        page_ids: Array.from(peSelectedPages),
       };
       const assignedIds = Array.from(document.querySelectorAll("[data-pe-dev]:checked")).map((c) => c.getAttribute("data-pe-dev"));
       try {

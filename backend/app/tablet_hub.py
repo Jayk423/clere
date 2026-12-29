@@ -651,6 +651,39 @@ class AndroidAgentHub:
                 logger.warning("Failed to refresh installed apps from %s: %s", device_id, exc)
         return list(self._apps.get(device_id, []))
 
+    async def list_fleet_apps(
+        self,
+        device_ids: List[str],
+        *,
+        refresh: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """Aggregate deduplicated discovered apps (with icons) across all tablets in the fleet."""
+        if refresh:
+            for dev_id in device_ids:
+                if self.is_connected(dev_id):
+                    await self.list_apps(dev_id, refresh=True)
+        merged: Dict[str, Dict[str, Any]] = {}
+        for dev_id in device_ids:
+            for app in self._apps.get(dev_id, []):
+                pkg = app.get("package", "")
+                if not pkg:
+                    continue
+                if pkg not in merged:
+                    merged[pkg] = {
+                        "package": pkg,
+                        "label": app.get("label") or pkg,
+                        "icon_data_uri": app.get("icon_data_uri") or "",
+                        "device_ids": [dev_id],
+                    }
+                else:
+                    if dev_id not in merged[pkg]["device_ids"]:
+                        merged[pkg]["device_ids"].append(dev_id)
+                    if not merged[pkg]["icon_data_uri"] and app.get("icon_data_uri"):
+                        merged[pkg]["icon_data_uri"] = app["icon_data_uri"]
+        out = list(merged.values())
+        out.sort(key=lambda a: (str(a["label"]).lower(), str(a["package"]).lower()))
+        return out
+
     async def get_screenshot(self, device_id: str, *, timeout: float = 12.0) -> bytes:
         res = await self.run_action(device_id, "device.screenshot", {}, timeout=timeout)
         payload = res.get("result")
