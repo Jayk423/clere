@@ -335,21 +335,29 @@ dialog::backdrop { background: rgba(0,0,0,0.68); overflow: hidden; overscroll-be
 }
 
 /* Read-only Effective Policy Viewer Modal */
-#mdm-effective-dialog { width: min(760px, 94vw); max-width: 94vw; max-height: 88vh; }
+#mdm-effective-dialog { width: min(760px, 94vw); max-width: 94vw; height: min(680px, 88vh); max-height: 88vh; }
 #mdm-effective-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
-.mdm-eff-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-.mdm-eff-sec { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); overflow: hidden; }
+#mdm-effective-dialog .dialog-header { flex-shrink: 0; }
+.mdm-eff-body {
+  flex: 1 1 auto; min-height: 0;
+  padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+}
+.mdm-eff-sec {
+  flex-shrink: 0;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); overflow: hidden;
+}
 .mdm-eff-sec-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--surface);
 }
 .mdm-eff-kv-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 8px 14px; padding: 10px 12px;
+  gap: 10px 16px; padding: 12px 14px;
 }
-.mdm-eff-kv { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.mdm-eff-kv { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.mdm-eff-kv:only-child { grid-column: 1 / -1; }
 .mdm-eff-kv span { font-size: 11px; color: var(--muted); }
-.mdm-eff-kv strong { font-size: 12.5px; font-weight: 600; word-break: break-word; }
+.mdm-eff-kv strong { font-size: 13px; font-weight: 600; word-break: break-word; line-height: 1.4; }
 .mdm-remote-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; overflow: auto; }
 .mdm-remote-setup { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); }
 .mdm-remote-stage {
