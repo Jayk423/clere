@@ -1,0 +1,237 @@
+package com.clere.kiosk.nativeui
+
+import android.content.Context
+import android.util.Log
+import com.clere.kiosk.LocalTlsHelper
+import com.clere.kiosk.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.File
+import java.net.URLEncoder
+
+data class KioskUiState(
+    val bundle: KioskBundle? = null,
+    val isOffline: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val error: String? = null,
+    val lastUpdatedMs: Long = 0L,
+)
+
+class BundleRepository(
+    context: Context,
+    private val prefs: Prefs,
+) {
+    private val appContext = context.applicationContext
+    private val cacheFile = File(appContext.filesDir, "clere_bundle_cache_v2.json")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _state = MutableStateFlow(KioskUiState())
+    val state: StateFlow<KioskUiState> = _state.asStateFlow()
+
+    private var pollJob: Job? = null
+    private var cachedClientUrl: String = ""
+    private var cachedClientPin: String = ""
+    private var httpClient: OkHttpClient? = null
+
+    init {
+        loadFromDiskCache()
+        activeInstance = this
+    }
+
+    private fun getClient(): OkHttpClient {
+        val url = prefs.serverUrl
+        val pin = prefs.serverCertSha256
+        val existing = httpClient
+        if (existing != null && cachedClientUrl == url && cachedClientPin == pin) {
+            return existing
+        }
+        val built = LocalTlsHelper.buildClientForServer(prefs, connectTimeoutSec = 10, readTimeoutSec = 20)
+        httpClient = built
+        cachedClientUrl = url
+        cachedClientPin = pin
+        return built
+    }
+
+    fun getOkHttpClient(): OkHttpClient = getClient()
+
+    fun resolveServerUrl(path: String): String {
+        if (path.isBlank()) return ""
+        if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:")) {
+            return path
+        }
+        val base = prefs.serverUrl.trimEnd('/')
+        if (base.isBlank()) return path
+        val rel = if (path.startsWith("/")) path else "/$path"
+        return "$base$rel"
+    }
+
+    private fun loadFromDiskCache() {
+        if (!cacheFile.isFile) return
+        try {
+            val raw = cacheFile.readText(Charsets.UTF_8)
+            if (raw.isNotBlank()) {
+                val parsed = BundleParser.parse(raw)
+                _state.value = _state.value.copy(
+                    bundle = parsed,
+                    lastUpdatedMs = cacheFile.lastModified(),
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed reading disk bundle cache: ${e.message}")
+        }
+    }
+
+    fun startPolling(vw: Int = 2000, vh: Int = 1200) {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            while (isActive) {
+                refreshNow(fresh = false, vw = vw, vh = vh)
+                val intervalSec = _state.value.bundle?.display?.refreshSeconds ?: 60
+                delay(intervalSec.coerceIn(15, 300) * 1000L)
+            }
+        }
+    }
+
+    fun stopPolling() {
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    fun requestImmediateRefresh(fresh: Boolean = true) {
+        scope.launch {
+            refreshNow(fresh = fresh)
+        }
+    }
+
+    private fun refreshNow(fresh: Boolean = false, vw: Int = 2000, vh: Int = 1200) {
+        val base = prefs.serverUrl.trimEnd('/')
+        val devId = prefs.deviceId
+        if (base.isBlank()) return
+
+        _state.value = _state.value.copy(isRefreshing = true)
+        val qs = buildString {
+            append("?vw=").append(vw.coerceIn(320, 3840))
+            append("&vh=").append(vh.coerceIn(320, 2160))
+            if (devId.isNotBlank()) {
+                append("&device=").append(URLEncoder.encode(devId, "UTF-8"))
+            }
+            if (fresh) append("&fresh=true")
+        }
+        val url = "$base/api/kiosk/v2/bundle$qs"
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        try {
+            getClient().newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("HTTP ${resp.code}")
+                }
+                val body = resp.body?.string() ?: throw IllegalStateException("Empty body")
+                val parsed = BundleParser.parse(body)
+                try {
+                    val tmp = File(appContext.filesDir, "clere_bundle_cache_v2.json.tmp")
+                    tmp.writeText(body, Charsets.UTF_8)
+                    tmp.renameTo(cacheFile)
+                } catch (_: Exception) {
+                }
+                _state.value = KioskUiState(
+                    bundle = parsed,
+                    isOffline = false,
+                    isRefreshing = false,
+                    error = null,
+                    lastUpdatedMs = System.currentTimeMillis(),
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Bundle fetch failed ($url): ${e.message}")
+            _state.value = _state.value.copy(
+                isOffline = true,
+                isRefreshing = false,
+                error = e.message ?: "Connection failed",
+            )
+        }
+    }
+
+    fun toggleHaEntity(entityId: String) {
+        postJson("/api/kiosk/ha/toggle", JSONObject().put("entity_id", entityId))
+    }
+
+    fun controlHaEntity(entityId: String, action: String, value: Any? = null) {
+        val body = JSONObject()
+            .put("entity_id", entityId)
+            .put("action", action)
+        if (value != null) body.put("value", value)
+        postJson("/api/kiosk/ha/control", body)
+    }
+
+    fun toggleHueItem(itemId: String) {
+        postJson("/api/kiosk/hue/toggle", JSONObject().put("item_id", itemId))
+    }
+
+    fun controlHueItem(itemId: String, action: String, value: Any? = null) {
+        val body = JSONObject()
+            .put("item_id", itemId)
+            .put("action", action)
+        if (value != null) body.put("value", value)
+        postJson("/api/kiosk/hue/control", body)
+    }
+
+    fun interactWidget(pageId: String, widgetId: String, action: String, extra: Map<String, Any?> = emptyMap()) {
+        val body = JSONObject()
+            .put("page_id", pageId)
+            .put("widget_id", widgetId)
+            .put("action", action)
+            .put("mode", "tablet")
+        for ((k, v) in extra) {
+            if (v != null) body.put(k, v)
+        }
+        postJson("/api/kiosk/interact", body)
+    }
+
+    private fun postJson(path: String, payload: JSONObject) {
+        scope.launch {
+            val url = resolveServerUrl(path)
+            if (url.isBlank()) return@launch
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                getClient().newCall(req).execute().use { /* consume */ }
+                delay(250L)
+                refreshNow(fresh = true)
+            } catch (e: Exception) {
+                Log.w(TAG, "POST $path failed: ${e.message}")
+            }
+        }
+    }
+
+    fun onPushEvent(eventType: String) {
+        if (eventType == "bundle.invalidated" || eventType == "ha.state" || eventType == "hue.state") {
+            requestImmediateRefresh(fresh = true)
+        }
+    }
+
+    companion object {
+        private const val TAG = "ClereBundleRepo"
+
+        @Volatile
+        var activeInstance: BundleRepository? = null
+    }
+}
