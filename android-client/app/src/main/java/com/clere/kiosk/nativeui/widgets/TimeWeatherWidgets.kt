@@ -3,6 +3,7 @@ package com.clere.kiosk.nativeui.widgets
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -157,36 +158,75 @@ fun ClockWidgetContent(
     val amPm = if (use24h) "" else now.format(DateTimeFormatter.ofPattern("a"))
     val dateLine = now.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = now.format(timeFmt),
-                color = primaryColor,
-                fontSize = (46f * widget.style.fontScale).sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1.5).sp,
-                maxLines = 1,
-            )
-            if (amPm.isNotBlank()) {
-                Text(
-                    text = " $amPm",
-                    color = palette.textSecondary,
-                    fontSize = (18f * widget.style.fontScale).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWideHeader = maxWidth > maxHeight * 2.6f && maxHeight < 140.dp
+        if (isWideHeader) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = now.format(timeFmt),
+                        color = primaryColor,
+                        fontSize = (38f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1.2).sp,
+                        maxLines = 1,
+                    )
+                    if (amPm.isNotBlank()) {
+                        Text(
+                            text = " $amPm",
+                            color = palette.textSecondary,
+                            fontSize = (16f * widget.style.fontScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 5.dp),
+                        )
+                    }
+                }
+                if (widget.settings.optBoolean("show_date", true)) {
+                    Text(
+                        text = dateLine,
+                        color = palette.textSecondary,
+                        fontSize = (16f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
-        }
-        if (widget.settings.optBoolean("show_date", true)) {
-            Text(
-                text = dateLine,
-                color = palette.textSecondary,
-                fontSize = (14f * widget.style.fontScale).sp,
-                fontWeight = FontWeight.Medium,
-            )
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = now.format(timeFmt),
+                        color = primaryColor,
+                        fontSize = (46f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1.5).sp,
+                        maxLines = 1,
+                    )
+                    if (amPm.isNotBlank()) {
+                        Text(
+                            text = " $amPm",
+                            color = palette.textSecondary,
+                            fontSize = (18f * widget.style.fontScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                }
+                if (widget.settings.optBoolean("show_date", true)) {
+                    Text(
+                        text = dateLine,
+                        color = palette.textSecondary,
+                        fontSize = (14f * widget.style.fontScale).sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
         }
     }
 }
