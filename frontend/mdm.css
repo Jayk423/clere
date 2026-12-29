@@ -280,6 +280,31 @@ dialog::backdrop { background: rgba(0,0,0,0.68); overflow: hidden; overscroll-be
 }
 .mdm-toast.show { opacity: 1; }
 
+/* Question-Mark-in-Circle SVG Help Tooltips */
+.mdm-help-slot { display: inline-flex; align-items: center; vertical-align: middle; margin-left: 5px; }
+.mdm-help-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; border: none; border-radius: 999px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  transition: color 0.14s ease, transform 0.14s ease;
+}
+.mdm-help-btn:hover, .mdm-help-btn:focus-visible { color: var(--accent); transform: scale(1.08); }
+.mdm-help-btn svg { width: 15px; height: 15px; display: block; }
+.mdm-help-pop {
+  position: fixed; inset: auto; margin: 0; max-width: 290px;
+  padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: #0f172a; color: #f1f5f9; font-size: 12px; line-height: 1.48; font-weight: 400;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.42); pointer-events: none; z-index: 1000;
+}
+.mdm-geo-results { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.mdm-geo-item {
+  text-align: left; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface-alt); color: var(--text);
+  font-size: 12px; cursor: pointer;
+}
+.mdm-geo-item:hover { border-color: var(--accent); color: var(--accent); }
+.mdm-subhead { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 12px 0 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+
 :is(button, a, input, select, textarea, .mdm-tab, .mdm-rail-btn):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

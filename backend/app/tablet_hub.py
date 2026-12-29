@@ -154,6 +154,8 @@ def resolve_effective_android_kiosk(
         if pol is None:
             continue
         sections = set(pol.managed_sections or [])
+        if "location" in sections:
+            sources["location"] = pol.name
         if "quiet_hours" in sections:
             base.quiet_mode = pol.quiet_mode
             base.quiet_use_custom_hours = pol.quiet_use_custom_hours
@@ -187,6 +189,40 @@ def resolve_effective_android_kiosk(
             base.allowed_packages = list(pol.allowed_packages)
             sources["allowed_apps"] = pol.name
     return base, sources
+
+
+def resolve_effective_location_and_schedule(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[Any, Any, Dict[str, str]]:
+    """Merge assigned policy Location & Schedule sections over global config defaults."""
+    loc = config.location.model_copy(deep=True)
+    sched = config.schedule.model_copy(deep=True)
+    sources: Dict[str, str] = {}
+    policies_by_id: Dict[str, MdmPolicy] = {p.id: p for p in (config.mdm_policies or [])}
+    for pid in device.android_kiosk.policy_ids or []:
+        pol = policies_by_id.get(pid)
+        if pol is None:
+            continue
+        sections = set(pol.managed_sections or [])
+        if "location" in sections:
+            loc.location_name = pol.location_name
+            loc.latitude = pol.latitude
+            loc.longitude = pol.longitude
+            loc.units = pol.units
+            sched.timezone = pol.timezone
+            sources["location"] = pol.name
+        if "quiet_hours" in sections:
+            sched.interval_minutes = pol.schedule_interval_minutes
+            sched.mode = pol.schedule_mode
+            sched.quiet_hours.enabled = bool(pol.quiet_hours_enabled)
+            sched.quiet_hours.start_hour = pol.quiet_start_hour
+            sched.quiet_hours.end_hour = pol.quiet_end_hour
+            sched.quiet_hours.interval_minutes = pol.quiet_interval_minutes
+            sched.quiet_hours.quiet_fl_intensity = pol.quiet_fl_intensity
+            sched.quiet_hours.frontlight_override = bool(pol.quiet_fl_override)
+            sources["quiet_hours"] = pol.name
+    return loc, sched, sources
 
 
 def resolve_effective_page_ids(

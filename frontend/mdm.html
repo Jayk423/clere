@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Devices — Fleet &amp; MDM Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=10">
+  <link rel="stylesheet" href="../mdm.css?v=11">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -282,7 +282,7 @@
                     </select>
                   </div>
                   <div>
-                    <label for="set-tab-scale">HiDPI Scale Factor</label>
+                    <label for="set-tab-scale">HiDPI Scale Factor<span class="mdm-help-slot" data-help="Adjusts UI density for high-DPI displays (1.0 for standard tablets, 1.25 for iPad, 2.0 for 4K wall monitors)." data-help-label="HiDPI Scale Factor"></span></label>
                     <input type="number" id="set-tab-scale" min="0.5" max="3.0" step="0.05" value="1.0">
                   </div>
                   <div>
@@ -307,7 +307,7 @@
                     </select>
                   </div>
                   <div>
-                    <label for="set-tab-idle">Idle Return (sec, 0 = off)</label>
+                    <label for="set-tab-idle">Idle Return (sec, 0 = off)<span class="mdm-help-slot" data-help="Returns the Tablet Kiosk to the primary scheduled page after this many seconds of inactivity. Set to 0 to disable." data-help-label="Idle Return"></span></label>
                     <input type="number" id="set-tab-idle" min="0" max="3600" value="0">
                   </div>
                   <div>
@@ -531,12 +531,12 @@
                       <option value="landscape_ccw">Landscape — USB Left (90° CCW)</option>
                     </select>
                   </div>
-                  <div><label for="eink-set-scale">HiDPI Scale Factor</label><input type="number" id="eink-set-scale" min="0.5" max="3.0" step="0.05" value="1.0"></div>
+                  <div><label for="eink-set-scale">HiDPI Scale Factor<span class="mdm-help-slot" data-help="Adjusts text and card density for high-PPI E-Ink panels (1.0 for 212 PPI Kindle PW1, 1.4–1.65 for 300 PPI Kindle PW5 / Kobo / PocketBook)." data-help-label="HiDPI Scale Factor"></span></label><input type="number" id="eink-set-scale" min="0.5" max="3.0" step="0.05" value="1.0"></div>
                   <div><label for="eink-set-width">Width (px)</label><input type="number" id="eink-set-width" min="320" max="4096" step="2" value="758"></div>
                   <div><label for="eink-set-height">Height (px)</label><input type="number" id="eink-set-height" min="320" max="4096" step="2" value="1024"></div>
-                  <div><label for="eink-set-fl">Daytime Frontlight (0–24)</label><input type="number" id="eink-set-fl" min="0" max="24" value="0"></div>
+                  <div><label for="eink-set-fl">Daytime Frontlight (0–24)<span class="mdm-help-slot" data-help="Default Kindle frontlight intensity outside Quiet Hours. Level 0 turns the hardware LEDs completely off." data-help-label="Daytime Frontlight"></span></label><input type="number" id="eink-set-fl" min="0" max="24" value="0"></div>
                   <div>
-                    <label for="eink-set-theme">Global E-Ink Theme</label>
+                    <label for="eink-set-theme">Global E-Ink Theme<span class="mdm-help-slot" data-help="Auto renders Light during the day and Dark during Quiet Hours. Other themes lock the look across all pages." data-help-label="Global E-Ink Theme"></span></label>
                     <select id="eink-set-theme">
                       <option value="auto">Auto (Dark in Quiet Hours)</option>
                       <option value="light">Light</option>
@@ -556,16 +556,16 @@
               <div class="mdm-card">
                 <h3>E-Ink Rendering, Spacing &amp; Transitions</h3>
                 <div class="mdm-slider-head">
-                  <label for="eink-set-contrast">Grayscale Contrast</label>
+                  <label for="eink-set-contrast">Grayscale Contrast<span class="mdm-help-slot" data-help="Adjusts grayscale contrast before E-Ink conversion. Around 1.15 keeps typography crisp; lower values soften photo gradients." data-help-label="Grayscale Contrast"></span></label>
                   <span class="muted" id="eink-set-contrast-val">1.15</span>
                 </div>
                 <input type="range" id="eink-set-contrast" min="0.7" max="1.8" step="0.05" value="1.15">
                 <div class="mdm-form-grid" style="margin-top:12px;">
                   <div><label for="eink-set-pad">Canvas Padding (px)</label><input type="number" id="eink-set-pad" min="0" max="32" value="12"></div>
                   <div><label for="eink-set-gap">Widget Gap (px)</label><input type="number" id="eink-set-gap" min="0" max="24" value="10"></div>
-                  <div><label for="eink-set-clean-flips">Full Clean Every N Flips (0 = off)</label><input type="number" id="eink-set-clean-flips" min="0" max="50" value="6"></div>
+                  <div><label for="eink-set-clean-flips">Full Clean Every N Flips (0 = off)<span class="mdm-help-slot" data-help="Triggers a full black-white anti-ghosting flash after N partial page flips to clear faint E-Ink residue. Set to 0 to disable." data-help-label="Full Clean Every N Flips"></span></label><input type="number" id="eink-set-clean-flips" min="0" max="50" value="6"></div>
                   <div>
-                    <label for="eink-set-transition">Page Transition Effect</label>
+                    <label for="eink-set-transition">Page Transition Effect<span class="mdm-help-slot" data-help="Uses the Kindle Paperwhite's concurrent E-Ink LUT pipelines to animate full-screen page refreshes (clock ticks stay instant)." data-help-label="Page Transition Effect"></span></label>
                     <select id="eink-set-transition">
                       <option value="instant">Instant (Standard)</option>
                       <option value="sweep_lr">Sweep (Left → Right)</option>
@@ -582,11 +582,11 @@
                 </div>
                 <label class="mdm-check-row" for="eink-set-dither" style="margin-top:10px;">
                   <input type="checkbox" id="eink-set-dither">
-                  <span>Apply Floyd-Steinberg 1-bit dithering</span>
+                  <span>Apply Floyd-Steinberg 1-bit dithering<span class="mdm-help-slot" data-help="Converts grays into 1-bit stippled patterns. Helpful for photo-heavy pages; 8-bit grayscale (off) is sharper for text." data-help-label="Floyd-Steinberg dithering"></span></span>
                 </label>
                 <label class="mdm-check-row" for="eink-set-fast-flip">
                   <input type="checkbox" id="eink-set-fast-flip">
-                  <span>Flicker-free page switching (partial refresh)</span>
+                  <span>Flicker-free page switching (partial refresh)<span class="mdm-help-slot" data-help="Uses smooth partial refreshes without a full black flash when flipping pages, ticking clocks, or updating live widgets." data-help-label="Partial refresh"></span></span>
                 </label>
               </div>
             </form>
@@ -608,16 +608,16 @@
                 </div>
                 <div class="mdm-form-grid" style="margin-top:12px;">
                   <div>
-                    <label for="eink-set-standby-page">Power Button Action / Standby Screen</label>
+                    <label for="eink-set-standby-page">Power Button Action / Standby Screen<span class="mdm-help-slot" data-help="Chooses what appears when you press the Kindle's physical power button while keeping Wi-Fi, SSH, and the dashboard daemon alive." data-help-label="Power Button Action"></span></label>
                     <select id="eink-set-standby-page">
                       <option value="">Keep Current Page (Freeze Screen)</option>
                       <option value="__frontlight_only__">Frontlight Off Only (Keep Running)</option>
                       <option value="__blank_white__">Blank White Screen</option>
                     </select>
                   </div>
-                  <div><label for="eink-set-fl-timeout">Frontlight Auto-Off After Tap (sec, 0 = always on)</label><input type="number" id="eink-set-fl-timeout" min="0" max="3600" value="0"></div>
+                  <div><label for="eink-set-fl-timeout">Frontlight Auto-Off After Tap (sec)<span class="mdm-help-slot" data-help="Turns the frontlight on when you tap the screen, then drops it back to true 0 after this many seconds. Set to 0 for Always On." data-help-label="Frontlight Auto-Timeout"></span></label><input type="number" id="eink-set-fl-timeout" min="0" max="3600" value="0"></div>
                   <div>
-                    <label for="eink-gest-power-double">Power Button Double-Click</label>
+                    <label for="eink-gest-power-double">Power Button Double-Click<span class="mdm-help-slot" data-help="Pressing the physical power button twice quickly (~0.85s) runs this shortcut instead of toggling standby. Leave Disabled for instant single-press standby." data-help-label="Power Double-Click"></span></label>
                     <select id="eink-gest-power-double" class="eink-gest-select" data-slot="power_double_press"></select>
                     <select id="eink-gest-target-power_double_press" class="eink-gest-target hidden" data-for-slot="power_double_press" style="margin-top:6px;"></select>
                   </div>
@@ -650,12 +650,12 @@
                   <span>Enable two-stage automatic battery save when unplugged</span>
                 </label>
                 <div class="mdm-form-grid" style="margin-top:10px;">
-                  <div><label for="eink-set-bs-low-pct">Stage 1: Low Battery %</label><input type="number" id="eink-set-bs-low-pct" min="5" max="80" value="20"></div>
-                  <div><label for="eink-set-bs-hyst">Exit Hysteresis %</label><input type="number" id="eink-set-bs-hyst" min="1" max="20" value="5"></div>
+                  <div><label for="eink-set-bs-low-pct">Stage 1: Low Battery %<span class="mdm-help-slot" data-help="Activates Stage 1 (soft save) when unplugged and battery drops to or below this %. Keeps Wi-Fi/SSH and touch alive." data-help-label="Stage 1 Low Battery"></span></label><input type="number" id="eink-set-bs-low-pct" min="5" max="80" value="20"></div>
+                  <div><label for="eink-set-bs-hyst">Exit Hysteresis %<span class="mdm-help-slot" data-help="Extra % above the threshold required before exiting Battery Save, preventing rapid on/off toggling." data-help-label="Exit Hysteresis"></span></label><input type="number" id="eink-set-bs-hyst" min="1" max="20" value="5"></div>
                   <div><label for="eink-set-bs-interval">Stage 1 Interval (min)</label><input type="number" id="eink-set-bs-interval" min="15" max="360" value="60"></div>
                   <div><label for="eink-set-bs-fl-level">Stage 1 Max Frontlight (0–24)</label><input type="number" id="eink-set-bs-fl-level" min="0" max="24" value="4"></div>
-                  <div><label for="eink-set-bs-crit-pct">Stage 2: Critical Battery %</label><input type="number" id="eink-set-bs-crit-pct" min="3" max="50" value="10"></div>
-                  <div><label for="eink-set-bs-crit-wake">Stage 2 Periodic Wake Check (min)</label><input type="number" id="eink-set-bs-crit-wake" min="15" max="360" value="60"></div>
+                  <div><label for="eink-set-bs-crit-pct">Stage 2: Critical Battery %<span class="mdm-help-slot" data-help="Battery % at which the Kindle displays a low-battery notice, forces frontlight to 0, and disables Wi-Fi until USB power is connected." data-help-label="Stage 2 Critical Battery"></span></label><input type="number" id="eink-set-bs-crit-pct" min="3" max="50" value="10"></div>
+                  <div><label for="eink-set-bs-crit-wake">Stage 2 Periodic Wake Check (min)<span class="mdm-help-slot" data-help="While in Stage 2 and unplugged, how often the Kindle briefly turns Wi-Fi back on to check for server updates before sleeping again." data-help-label="Periodic Wake Check"></span></label><input type="number" id="eink-set-bs-crit-wake" min="15" max="360" value="60"></div>
                 </div>
                 <label class="mdm-check-row" for="eink-set-bs-pause-live" style="margin-top:10px;">
                   <input type="checkbox" id="eink-set-bs-pause-live">
@@ -714,7 +714,7 @@
                     <select id="eink-gest-long" class="eink-gest-select" data-slot="long_press"></select>
                     <select id="eink-gest-target-long_press" class="eink-gest-target hidden" data-for-slot="long_press" style="margin-top:6px;"></select>
                   </div>
-                  <div><label for="eink-gest-hold">Page Chooser Hold (min, -1 = pin)</label><input type="number" id="eink-gest-hold" min="-1" max="1440" value="60"></div>
+                  <div><label for="eink-gest-hold">Page Chooser Hold (min)<span class="mdm-help-slot" data-help="How long a page selected from the Page Chooser stays pinned before returning to the schedule. 0 = next refresh, 60 = 1 hour, -1 = pin indefinitely." data-help-label="Page Chooser Hold"></span></label><input type="number" id="eink-gest-hold" min="-1" max="1440" value="60"></div>
                 </div>
               </div>
 
@@ -726,7 +726,7 @@
                 <label class="mdm-check-row" for="eink-gest-feedback"><input type="checkbox" id="eink-gest-feedback"><span>Show instant 1-line on-screen feedback</span></label>
                 <div class="mdm-form-grid" style="margin-top:10px;">
                   <div><label for="eink-gest-hc-size">Corner Icon Size (px)</label><input type="number" id="eink-gest-hc-size" min="10" max="32" value="16"></div>
-                  <div><label for="eink-gest-hc-inset">Diagonal Offset (px)</label><input type="number" id="eink-gest-hc-inset" min="4" max="60" value="22"></div>
+                  <div><label for="eink-gest-hc-inset">Diagonal Offset (px)<span class="mdm-help-slot" data-help="Distance inward along the 45° diagonal from each screen corner where subtle hot-corner action icons are drawn." data-help-label="Diagonal Offset"></span></label><input type="number" id="eink-gest-hc-inset" min="4" max="60" value="22"></div>
                 </div>
               </div>
             </form>
@@ -836,29 +836,82 @@
             </div>
 
             <div class="mdm-card">
-              <h3>Assigned Tablets</h3>
-              <p class="muted" style="margin:0 0 10px;font-size:12px;">Changes automatically sync to all checked online tablets when you save.</p>
+              <h3>Assigned Devices</h3>
+              <p class="muted" style="margin:0 0 10px;font-size:12px;">Assign this policy to any Tablets or E-Ink displays. Changes sync immediately when you save.</p>
               <div id="pe-devices-list" class="mdm-checklist-row"></div>
             </div>
 
-            <!-- 6 Collapsible Section Toggle Cards -->
+            <!-- 7 Collapsible Section Toggle Cards -->
             <div class="mdm-section-cards">
-              <!-- Section 1: Quiet Hours -->
+              <!-- Section 1: Location & Timezone (Tablets & E-Ink) -->
+              <fieldset class="mdm-sec-card" data-sec-card="location">
+                <legend class="visually-hidden">Location and Timezone section</legend>
+                <div class="mdm-sec-head">
+                  <label class="mdm-sec-toggle" for="pe-sec-location">
+                    <input type="checkbox" id="pe-sec-location" data-sec-toggle="location">
+                    <strong>Location &amp; Timezone<span class="mdm-help-slot" data-help="Controls Weather, Sun/Moon arcs, Clocks, Quiet Hours, and Page Schedules for every Tablet and E-Ink device assigned this policy." data-help-label="Location & Timezone"></span></strong>
+                  </label>
+                  <span class="mdm-pill" data-sec-badge="location">Not managed</span>
+                </div>
+                <div class="mdm-sec-body hidden" data-sec-body="location">
+                  <div class="mdm-inline" style="justify-content:space-between;flex-wrap:wrap;margin-bottom:10px;">
+                    <div class="mdm-inline" style="flex:1;min-width:220px;">
+                      <input type="search" id="pe-geo-q" placeholder="Search city (Open-Meteo)…" aria-label="Search city" autocomplete="off" style="flex:1;margin-top:0;">
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-pe-geo">Find</button>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-pe-detect-loc">Detect My Location</button>
+                  </div>
+                  <div id="pe-geo-res" class="mdm-geo-results"></div>
+                  <div class="mdm-form-grid" style="margin-top:8px;">
+                    <div><label for="pe-loc-name">Location Label</label><input type="text" id="pe-loc-name" placeholder="New York"></div>
+                    <div>
+                      <label for="pe-loc-units">Units</label>
+                      <select id="pe-loc-units">
+                        <option value="imperial">Imperial (°F, mph)</option>
+                        <option value="metric">Metric (°C, km/h)</option>
+                      </select>
+                    </div>
+                    <div><label for="pe-loc-tz">Timezone (IANA)<span class="mdm-help-slot" data-help="Standard IANA timezone identifier such as America/New_York, Europe/London, or Asia/Tokyo. Drives clocks, quiet hours, and scheduled reboots." data-help-label="Timezone"></span></label><input type="text" id="pe-loc-tz" placeholder="America/New_York"></div>
+                    <div><label for="pe-loc-lat">Latitude</label><input type="number" step="0.0001" id="pe-loc-lat" value="40.7128"></div>
+                    <div><label for="pe-loc-lon">Longitude</label><input type="number" step="0.0001" id="pe-loc-lon" value="-74.006"></div>
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- Section 2: Schedule & Quiet Hours (Tablets & E-Ink) -->
               <fieldset class="mdm-sec-card" data-sec-card="quiet_hours">
-                <legend class="visually-hidden">Quiet Hours section</legend>
+                <legend class="visually-hidden">Schedule and Quiet Hours section</legend>
                 <div class="mdm-sec-head">
                   <label class="mdm-sec-toggle" for="pe-sec-quiet">
                     <input type="checkbox" id="pe-sec-quiet" data-sec-toggle="quiet_hours">
-                    <strong>Quiet Hours &amp; Brightness</strong>
+                    <strong>Schedule &amp; Quiet Hours<span class="mdm-help-slot" data-help="Unified refresh schedule, overnight quiet window, E-Ink night frontlight, and Android tablet dimming/blackout behavior." data-help-label="Schedule & Quiet Hours"></span></strong>
                   </label>
                   <span class="mdm-pill" data-sec-badge="quiet_hours">Not managed</span>
                 </div>
                 <div class="mdm-sec-body hidden" data-sec-body="quiet_hours">
                   <div class="mdm-form-grid">
-                    <div><label for="pe-qmode">Quiet Action</label><select id="pe-qmode"><option value="off">Off</option><option value="dim">Dim</option><option value="blackout">Blackout</option><option value="screen_off">Screen Off</option></select></div>
-                    <div><label for="pe-qsched">Schedule Source</label><select id="pe-qsched"><option value="global">Follow Global Schedule</option><option value="custom">Custom Hours</option></select></div>
-                    <div><label for="pe-qstart">Start Hour (0–23)</label><input type="number" id="pe-qstart" min="0" max="23" value="23"></div>
-                    <div><label for="pe-qend">End Hour (0–23)</label><input type="number" id="pe-qend" min="0" max="23" value="6"></div>
+                    <div><label for="pe-sched-interval">Data Refresh Interval (min)<span class="mdm-help-slot" data-help="How often full widget data (weather, calendar, RSS, stocks) is fetched and re-rendered for E-Ink displays. Pages with a Clock still tick every minute." data-help-label="Data Refresh Interval"></span></label><input type="number" id="pe-sched-interval" min="1" max="360" value="15"></div>
+                    <div>
+                      <label for="pe-sched-mode">Multi-Page Mode<span class="mdm-help-slot" data-help="Switch by Time of Day uses each page's Start/End hours. Rotate cycles through all enabled pages on every refresh." data-help-label="Multi-Page Mode"></span></label>
+                      <select id="pe-sched-mode">
+                        <option value="schedule">Switch by Time of Day</option>
+                        <option value="rotate">Rotate Pages Each Refresh</option>
+                      </select>
+                    </div>
+                    <div><label for="pe-qstart">Quiet Start Hour (0–23)</label><input type="number" id="pe-qstart" min="0" max="23" value="23"></div>
+                    <div><label for="pe-qend">Quiet End Hour (0–23)</label><input type="number" id="pe-qend" min="0" max="23" value="6"></div>
+                  </div>
+                  <div class="mdm-subhead">E-Ink Overnight Behavior</div>
+                  <label class="mdm-check-row" for="pe-qh-enabled"><input type="checkbox" id="pe-qh-enabled" checked><span>Slow down E-Ink data refreshes overnight</span></label>
+                  <label class="mdm-check-row" for="pe-qh-fl-override"><input type="checkbox" id="pe-qh-fl-override" checked><span>Auto-dim Kindle frontlight during quiet hours</span></label>
+                  <div class="mdm-form-grid" style="margin-top:8px;">
+                    <div><label for="pe-qh-interval">Quiet Refresh Interval (min)<span class="mdm-help-slot" data-help="Longer refresh interval used overnight on E-Ink displays to save battery and minimize screen flashes." data-help-label="Quiet Refresh Interval"></span></label><input type="number" id="pe-qh-interval" min="15" max="360" value="60"></div>
+                    <div><label for="pe-qh-fl">Quiet Frontlight (0–24)<span class="mdm-help-slot" data-help="Kindle frontlight level applied during Quiet Hours. Level 0 forces a true hardware LED cutoff." data-help-label="Quiet Frontlight"></span></label><input type="number" id="pe-qh-fl" min="0" max="24" value="0"></div>
+                  </div>
+                  <div class="mdm-subhead">Android Tablet Behavior</div>
+                  <div class="mdm-form-grid">
+                    <div><label for="pe-qmode">Tablet Quiet Action<span class="mdm-help-slot" data-help="What Android tablets do during Quiet Hours: Dim lowers screen brightness, Blackout covers the screen in pure black, Screen Off puts the display to sleep." data-help-label="Tablet Quiet Action"></span></label><select id="pe-qmode"><option value="off">Off</option><option value="dim">Dim</option><option value="blackout">Blackout</option><option value="screen_off">Screen Off</option></select></div>
+                    <div><label for="pe-qsched">Tablet Schedule Source<span class="mdm-help-slot" data-help="Follow Global Schedule uses the server's quiet hours; Custom Hours uses the Start/End hours set above in this policy." data-help-label="Tablet Schedule Source"></span></label><select id="pe-qsched"><option value="global">Follow Global Schedule</option><option value="custom">Custom Hours</option></select></div>
                     <div><label for="pe-qbr">Quiet Brightness (0–255)</label><input type="number" id="pe-qbr" min="0" max="255" value="15"></div>
                     <div><label for="pe-dbr">Day Brightness (1–255)</label><input type="number" id="pe-dbr" min="1" max="255" value="180"></div>
                   </div>
@@ -866,13 +919,13 @@
                 </div>
               </fieldset>
 
-              <!-- Section 2: Motion Wake -->
+              <!-- Section 3: Motion Wake -->
               <fieldset class="mdm-sec-card" data-sec-card="motion_wake">
                 <legend class="visually-hidden">Motion Wake section</legend>
                 <div class="mdm-sec-head">
                   <label class="mdm-sec-toggle" for="pe-sec-motion">
                     <input type="checkbox" id="pe-sec-motion" data-sec-toggle="motion_wake">
-                    <strong>Motion Wake (Front Camera)</strong>
+                    <strong>Motion Wake (Front Camera)<span class="mdm-help-slot" data-help="Uses the tablet's front camera locally on-device (no images leave the tablet) to wake the display when someone approaches." data-help-label="Motion Wake"></span></strong>
                   </label>
                   <span class="mdm-pill" data-sec-badge="motion_wake">Not managed</span>
                 </div>
@@ -880,24 +933,24 @@
                   <label class="mdm-check-row" for="pe-motion-en"><input type="checkbox" id="pe-motion-en"><span>Wake screen automatically when front camera detects motion</span></label>
                   <div class="mdm-form-grid" style="margin-top:8px;">
                     <div><label for="pe-motion-sens">Sensitivity</label><select id="pe-motion-sens"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
-                    <div><label for="pe-motion-timeout">Auto-Sleep Timeout (sec)</label><input type="number" id="pe-motion-timeout" min="0" max="3600" value="120"></div>
+                    <div><label for="pe-motion-timeout">Auto-Sleep Timeout (sec)<span class="mdm-help-slot" data-help="Seconds of stillness after a motion wake before the tablet turns off or dims the screen again. Set to 0 to keep the screen on." data-help-label="Auto-Sleep Timeout"></span></label><input type="number" id="pe-motion-timeout" min="0" max="3600" value="120"></div>
                   </div>
                   <label class="mdm-check-row" for="pe-motion-quiet" style="margin-top:10px;"><input type="checkbox" id="pe-motion-quiet"><span>Allow motion wake during Quiet Hours</span></label>
                 </div>
               </fieldset>
 
-              <!-- Section 3: Hardware Guardrails & PIN -->
+              <!-- Section 4: Hardware Guardrails & PIN -->
               <fieldset class="mdm-sec-card" data-sec-card="guardrails">
                 <legend class="visually-hidden">Hardware Guardrails and Admin PIN section</legend>
                 <div class="mdm-sec-head">
                   <label class="mdm-sec-toggle" for="pe-sec-guard">
                     <input type="checkbox" id="pe-sec-guard" data-sec-toggle="guardrails">
-                    <strong>Hardware Guardrails, Lock Task &amp; Admin PIN</strong>
+                    <strong>Hardware Guardrails, Lock Task &amp; Admin PIN<span class="mdm-help-slot" data-help="Enforced via Android Device Owner MDM. All hardware restrictions are automatically cleared if you unenroll the tablet." data-help-label="Hardware Guardrails"></span></strong>
                   </label>
                   <span class="mdm-pill" data-sec-badge="guardrails">Not managed</span>
                 </div>
                 <div class="mdm-sec-body hidden" data-sec-body="guardrails">
-                  <label class="mdm-check-row" for="pe-lock-task"><input type="checkbox" id="pe-lock-task" checked><span>Pin Clere Kiosk in Lock Task Mode</span></label>
+                  <label class="mdm-check-row" for="pe-lock-task"><input type="checkbox" id="pe-lock-task" checked><span>Pin Clere Kiosk in Lock Task Mode<span class="mdm-help-slot" data-help="Locks the tablet to Clere Kiosk and your Allowed Apps list, hiding system navigation bars until unlocked with the Admin PIN." data-help-label="Lock Task Mode"></span></span></label>
                   <label class="mdm-check-row" for="pe-dis-vol"><input type="checkbox" id="pe-dis-vol"><span>Lock hardware volume keys</span></label>
                   <label class="mdm-check-row" for="pe-dis-usb"><input type="checkbox" id="pe-dis-usb"><span>Block USB file transfer (MTP) — keeps ADB debugging open</span></label>
                   <label class="mdm-check-row" for="pe-dis-reset"><input type="checkbox" id="pe-dis-reset"><span>Block local factory reset in Settings</span></label>
@@ -905,20 +958,20 @@
                   <div class="mdm-form-grid" style="margin-top:10px;">
                     <div><label for="pe-orient">Orientation Lock</label><select id="pe-orient"><option value="auto">Auto (Sensor)</option><option value="landscape">Lock Landscape</option><option value="portrait">Lock Portrait</option></select></div>
                     <div>
-                      <label for="pe-pin">Admin Unlock PIN (4–8 digits)</label>
+                      <label for="pe-pin">Admin Unlock PIN (4–8 digits)<span class="mdm-help-slot" data-help="Enter this PIN after tapping the top-left corner 5 times on the tablet to exit Lock Task Mode or open local settings." data-help-label="Admin Unlock PIN"></span></label>
                       <input type="text" id="pe-pin" maxlength="8" inputmode="numeric" value="0000" autocomplete="off">
                     </div>
                   </div>
                 </div>
               </fieldset>
 
-              <!-- Section 4: Scheduled Reboot -->
+              <!-- Section 5: Scheduled Reboot -->
               <fieldset class="mdm-sec-card" data-sec-card="scheduled_reboot">
                 <legend class="visually-hidden">Scheduled Maintenance Reboot section</legend>
                 <div class="mdm-sec-head">
                   <label class="mdm-sec-toggle" for="pe-sec-reboot">
                     <input type="checkbox" id="pe-sec-reboot" data-sec-toggle="scheduled_reboot">
-                    <strong>Scheduled Maintenance Reboot</strong>
+                    <strong>Scheduled Maintenance Reboot<span class="mdm-help-slot" data-help="Automatically reboots Device Owner tablets on a schedule (using the device's timezone) to keep long-running kiosks fresh." data-help-label="Scheduled Reboot"></span></strong>
                   </label>
                   <span class="mdm-pill" data-sec-badge="scheduled_reboot">Not managed</span>
                 </div>
@@ -931,13 +984,13 @@
                 </div>
               </fieldset>
 
-              <!-- Section 5: Allowed Apps -->
+              <!-- Section 6: Allowed Apps -->
               <fieldset class="mdm-sec-card" data-sec-card="allowed_apps">
                 <legend class="visually-hidden">Allowed Lock-Task Apps section</legend>
                 <div class="mdm-sec-head">
                   <label class="mdm-sec-toggle" for="pe-sec-apps">
                     <input type="checkbox" id="pe-sec-apps" data-sec-toggle="allowed_apps">
-                    <strong>Allowed Lock-Task Apps</strong>
+                    <strong>Allowed Lock-Task Apps<span class="mdm-help-slot" data-help="Apps permitted to launch on top of Clere Kiosk while Lock Task Mode is active (e.g. Spotify, Home Assistant Companion)." data-help-label="Allowed Lock-Task Apps"></span></strong>
                   </label>
                   <span class="mdm-pill" data-sec-badge="allowed_apps">Not managed</span>
                 </div>
@@ -1316,7 +1369,8 @@
     </form>
   </dialog>
 
+  <div id="mdm-help-pop" class="mdm-help-pop" popover="manual" role="tooltip"></div>
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=10" defer></script>
+  <script src="../mdm.js?v=11" defer></script>
 </body>
 </html>

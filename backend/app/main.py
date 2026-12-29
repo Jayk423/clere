@@ -823,9 +823,18 @@ def _apply_tablet_device_overrides(config: DashboardConfig, device_id: Optional[
         updates["gap_px"] = dev.gap_px
     if dev.idle_return_seconds is not None:
         updates["idle_return_seconds"] = dev.idle_return_seconds
-    if not updates:
+    from .tablet_hub import resolve_effective_location_and_schedule
+    eff_loc, eff_sched, loc_sources = resolve_effective_location_and_schedule(dev, config)
+    top_updates: Dict[str, Any] = {}
+    if updates:
+        top_updates["tablet_display"] = config.tablet_display.model_copy(update=updates)
+    if "location" in loc_sources:
+        top_updates["location"] = eff_loc
+    if "location" in loc_sources or "quiet_hours" in loc_sources:
+        top_updates["schedule"] = eff_sched
+    if not top_updates:
         return config
-    return config.model_copy(update={"tablet_display": config.tablet_display.model_copy(update=updates)})
+    return config.model_copy(update=top_updates)
 
 
 def _resolve_tablet_viewport(

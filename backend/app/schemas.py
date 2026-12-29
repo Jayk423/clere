@@ -439,6 +439,7 @@ class DeviceProfile(BaseModel):
 
 
 MdmPolicySection = Literal[
+    "location",
     "quiet_hours",
     "motion_wake",
     "guardrails",
@@ -455,7 +456,19 @@ class MdmPolicy(BaseModel):
     name: str
     description: str = ""
     managed_sections: List[MdmPolicySection] = Field(default_factory=list)
-    # Quiet Hours
+    # Location & Timezone (Tablets & E-Ink)
+    location_name: str = "New York"
+    latitude: float = Field(ge=-90.0, le=90.0, default=40.7128)
+    longitude: float = Field(ge=-180.0, le=180.0, default=-74.0060)
+    units: Literal["imperial", "metric"] = "imperial"
+    timezone: str = "America/New_York"
+    # Schedule & Quiet Hours (Tablets & E-Ink)
+    schedule_interval_minutes: int = Field(ge=1, le=360, default=15)
+    schedule_mode: Literal["schedule", "rotate"] = "schedule"
+    quiet_hours_enabled: bool = True
+    quiet_interval_minutes: int = Field(ge=15, le=360, default=60)
+    quiet_fl_intensity: int = Field(ge=0, le=24, default=0)
+    quiet_fl_override: bool = True
     quiet_mode: TabletQuietMode = "off"
     quiet_use_custom_hours: bool = False
     quiet_start_hour: int = Field(ge=0, le=23, default=23)

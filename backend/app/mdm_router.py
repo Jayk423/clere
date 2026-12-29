@@ -358,8 +358,6 @@ def create_mdm_router(
         config = store.load()
         assignments: Dict[str, List[str]] = {p.id: [] for p in config.mdm_policies}
         for dev in config.devices:
-            if dev.kind != "tablet":
-                continue
             for pid in dev.android_kiosk.policy_ids or []:
                 if pid in assignments:
                     assignments[pid].append(dev.id)
@@ -386,11 +384,19 @@ def create_mdm_router(
             raise HTTPException(status_code=404, detail=f"Policy '{policy_id}' not found.")
         updated = policy.model_copy(update={"id": policy_id})
         config.mdm_policies[idx] = updated
+        affected = {d.id for d in config.devices if policy_id in (d.android_kiosk.policy_ids or [])}
+        # Sync primary E-Ink device's effective Location & Schedule to global config for the E-Ink scheduler
+        primary_eink = next((d for d in config.devices if d.kind == "eink"), None)
+        if primary_eink and primary_eink.id in affected:
+            from .tablet_hub import resolve_effective_location_and_schedule
+            eff_loc, eff_sched, _ = resolve_effective_location_and_schedule(primary_eink, config)
+            config.location = eff_loc
+            config.schedule = eff_sched
         store.save(config)
-        affected = {d.id for d in config.devices if d.kind == "tablet" and policy_id in (d.android_kiosk.policy_ids or [])}
-        synced = await _fanout_policy_sync(config, affected)
-        if "pages" in (updated.managed_sections or []):
-            for dev_id in affected:
+        tablet_affected = {d.id for d in config.devices if d.kind == "tablet" and d.id in affected}
+        synced = await _fanout_policy_sync(config, tablet_affected)
+        if any(s in (updated.managed_sections or []) for s in ("pages", "location", "quiet_hours")):
+            for dev_id in tablet_affected:
                 if tablet_hub.is_connected(dev_id):
                     try:
                         await tablet_hub.run_action(dev_id, "browser.reload", {}, timeout=5.0)
@@ -407,9 +413,10 @@ def create_mdm_router(
             raise HTTPException(status_code=404, detail=f"Policy '{policy_id}' not found.")
         affected = set()
         for dev in config.devices:
-            if dev.kind == "tablet" and policy_id in (dev.android_kiosk.policy_ids or []):
+            if policy_id in (dev.android_kiosk.policy_ids or []):
                 dev.android_kiosk.policy_ids = [pid for pid in dev.android_kiosk.policy_ids if pid != policy_id]
-                affected.add(dev.id)
+                if dev.kind == "tablet":
+                    affected.add(dev.id)
         store.save(config)
         synced = await _fanout_policy_sync(config, affected)
         return {"deleted": policy_id, "synced": synced}
@@ -422,22 +429,34 @@ def create_mdm_router(
             raise HTTPException(status_code=404, detail=f"Policy '{policy_id}' not found.")
         target_ids = set(body.device_ids or [])
         affected = set()
+        eink_touched = False
         for dev in config.devices:
-            if dev.kind != "tablet":
-                continue
             cur = list(dev.android_kiosk.policy_ids or [])
             has_it = policy_id in cur
             want_it = dev.id in target_ids
             if want_it and not has_it:
                 cur.append(policy_id)
                 dev.android_kiosk.policy_ids = cur
-                affected.add(dev.id)
+                if dev.kind == "tablet":
+                    affected.add(dev.id)
+                else:
+                    eink_touched = True
             elif not want_it and has_it:
                 dev.android_kiosk.policy_ids = [pid for pid in cur if pid != policy_id]
-                affected.add(dev.id)
+                if dev.kind == "tablet":
+                    affected.add(dev.id)
+                else:
+                    eink_touched = True
+        if eink_touched:
+            primary_eink = next((d for d in config.devices if d.kind == "eink"), None)
+            if primary_eink:
+                from .tablet_hub import resolve_effective_location_and_schedule
+                eff_loc, eff_sched, _ = resolve_effective_location_and_schedule(primary_eink, config)
+                config.location = eff_loc
+                config.schedule = eff_sched
         store.save(config)
         synced = await _fanout_policy_sync(config, affected)
-        if "pages" in (pol.managed_sections or []):
+        if any(s in (pol.managed_sections or []) for s in ("pages", "location", "quiet_hours")):
             for dev_id in affected:
                 if tablet_hub.is_connected(dev_id):
                     try:

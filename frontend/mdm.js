@@ -4,7 +4,8 @@
   const BOLT_SVG = `<svg class="ico ico-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
 
   const SECTION_LABELS = {
-    quiet_hours: "Quiet Hours",
+    location: "Location & Timezone",
+    quiet_hours: "Schedule & Quiet Hours",
     motion_wake: "Motion Wake",
     guardrails: "Guardrails & PIN",
     scheduled_reboot: "Scheduled Reboot",
@@ -12,6 +13,63 @@
     pages: "Pages",
   };
   const ALL_SECTIONS = Object.keys(SECTION_LABELS);
+
+  const HELP_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+
+  function initHelpTooltips() {
+    const pop = $("#mdm-help-pop");
+    if (!pop) return;
+    let activeBtn = null;
+    const hide = () => {
+      activeBtn = null;
+      if (typeof pop.hidePopover === "function") {
+        try { pop.hidePopover(); } catch {}
+      }
+    };
+    const show = (btn) => {
+      const txt = btn.getAttribute("data-help") || "";
+      if (!txt) return;
+      activeBtn = btn;
+      pop.textContent = txt;
+      if (typeof pop.showPopover === "function") {
+        try { pop.hidePopover(); } catch {}
+        try { pop.showPopover(); } catch {}
+      }
+      const r = btn.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      const margin = 8;
+      let left = r.left + r.width / 2 - pr.width / 2;
+      left = Math.max(margin, Math.min(window.innerWidth - pr.width - margin, left));
+      let top = r.top - pr.height - 8;
+      if (top < margin) top = r.bottom + 8;
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    };
+    document.querySelectorAll(".mdm-help-slot[data-help]").forEach((slot) => {
+      if (slot.querySelector(".mdm-help-btn")) return;
+      const helpText = slot.getAttribute("data-help") || "";
+      const helpLabel = slot.getAttribute("data-help-label") || "Help";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mdm-help-btn";
+      btn.setAttribute("aria-label", `Help: ${helpLabel}`);
+      btn.setAttribute("data-help", helpText);
+      btn.innerHTML = HELP_SVG;
+      btn.addEventListener("mouseenter", () => show(btn));
+      btn.addEventListener("mouseleave", () => { if (activeBtn === btn) hide(); });
+      btn.addEventListener("focus", () => show(btn));
+      btn.addEventListener("blur", () => { if (activeBtn === btn) hide(); });
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (activeBtn === btn) hide();
+        else show(btn);
+      });
+      slot.appendChild(btn);
+    });
+    window.addEventListener("scroll", hide, true);
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hide(); });
+  }
 
   const GESTURE_ACTIONS = [
     ["open_settings", "Open Kindle Quick Settings"],
@@ -688,11 +746,29 @@
     const managed = new Set(pol?.managed_sections || []);
     ALL_SECTIONS.forEach((sec) => syncSectionCardUi(sec, managed.has(sec)));
 
-    // Populate fields
+    // Populate fields (Location & Timezone)
+    const fallbackLoc = config?.location || { location_name: "New York", latitude: 40.7128, longitude: -74.006, units: "imperial" };
+    const fallbackSched = config?.schedule || { interval_minutes: 15, mode: "schedule", timezone: "America/New_York", quiet_hours: {} };
+    const fallbackQh = fallbackSched.quiet_hours || {};
+    $("#pe-loc-name").value = pol?.location_name || fallbackLoc.location_name || "New York";
+    $("#pe-loc-units").value = pol?.units || fallbackLoc.units || "imperial";
+    $("#pe-loc-tz").value = pol?.timezone || fallbackSched.timezone || "America/New_York";
+    $("#pe-loc-lat").value = String(pol?.latitude ?? fallbackLoc.latitude ?? 40.7128);
+    $("#pe-loc-lon").value = String(pol?.longitude ?? fallbackLoc.longitude ?? -74.006);
+    if ($("#pe-geo-q")) $("#pe-geo-q").value = "";
+    if ($("#pe-geo-res")) $("#pe-geo-res").innerHTML = "";
+
+    // Populate fields (Schedule & Quiet Hours)
+    $("#pe-sched-interval").value = String(pol?.schedule_interval_minutes ?? fallbackSched.interval_minutes ?? 15);
+    $("#pe-sched-mode").value = pol?.schedule_mode || fallbackSched.mode || "schedule";
+    $("#pe-qh-enabled").checked = pol ? pol.quiet_hours_enabled !== false : (fallbackQh.enabled !== false);
+    $("#pe-qh-interval").value = String(pol?.quiet_interval_minutes ?? fallbackQh.interval_minutes ?? 60);
+    $("#pe-qh-fl").value = String(pol?.quiet_fl_intensity ?? fallbackQh.quiet_fl_intensity ?? 0);
+    $("#pe-qh-fl-override").checked = pol ? pol.quiet_fl_override !== false : (fallbackQh.frontlight_override !== false);
     $("#pe-qmode").value = pol?.quiet_mode || "off";
     $("#pe-qsched").value = pol?.quiet_use_custom_hours ? "custom" : "global";
-    $("#pe-qstart").value = String(pol?.quiet_start_hour ?? 23);
-    $("#pe-qend").value = String(pol?.quiet_end_hour ?? 6);
+    $("#pe-qstart").value = String(pol?.quiet_start_hour ?? fallbackQh.start_hour ?? 23);
+    $("#pe-qend").value = String(pol?.quiet_end_hour ?? fallbackQh.end_hour ?? 6);
     $("#pe-qbr").value = String(pol?.quiet_brightness ?? 15);
     $("#pe-dbr").value = String(pol?.day_brightness ?? 180);
     $("#pe-autobr").checked = Boolean(pol?.auto_brightness);
@@ -724,11 +800,12 @@
     renderHierarchicalSidebar();
 
     const assignedDevs = new Set(pol ? (policiesData.assignments?.[pol.id] || []) : []);
-    $("#pe-devices-list").innerHTML = tabletDevices().map((d) => `
+    $("#pe-devices-list").innerHTML = allDevices().map((d) => `
       <label class="mdm-chip-check">
         <input type="checkbox" data-pe-dev="${escapeHtml(d.id)}" ${assignedDevs.has(d.id) ? "checked" : ""}>
         <span>${escapeHtml(d.name)}</span>
-      </label>`).join("") || `<span class="muted">No tablets enrolled yet.</span>`;
+        <span class="mdm-kind-tag">${d.kind === "tablet" ? "Tablet" : "E-Ink"}</span>
+      </label>`).join("") || `<span class="muted">No devices configured yet.</span>`;
   }
 
   function renderPolicyAppsGrid() {
@@ -1479,6 +1556,17 @@
         name: $("#pe-name").value.trim(),
         description: $("#pe-desc").value.trim(),
         managed_sections,
+        location_name: $("#pe-loc-name").value.trim() || "New York",
+        latitude: Number($("#pe-loc-lat").value || 40.7128),
+        longitude: Number($("#pe-loc-lon").value || -74.006),
+        units: $("#pe-loc-units").value || "imperial",
+        timezone: $("#pe-loc-tz").value.trim() || "America/New_York",
+        schedule_interval_minutes: Number($("#pe-sched-interval").value || 15),
+        schedule_mode: $("#pe-sched-mode").value || "schedule",
+        quiet_hours_enabled: $("#pe-qh-enabled").checked,
+        quiet_interval_minutes: Number($("#pe-qh-interval").value || 60),
+        quiet_fl_intensity: Number($("#pe-qh-fl").value || 0),
+        quiet_fl_override: $("#pe-qh-fl-override").checked,
         quiet_mode: $("#pe-qmode").value,
         quiet_use_custom_hours: $("#pe-qsched").value === "custom",
         quiet_start_hour: Number($("#pe-qstart").value || 23),
@@ -2184,11 +2272,66 @@
         showToast(err.message);
       }
     });
+    // Policy Location geocode search & browser detect
+    $("#btn-pe-geo")?.addEventListener("click", async () => {
+      const q = ($("#pe-geo-q")?.value || "").trim();
+      const box = $("#pe-geo-res");
+      if (q.length < 2 || !box) return;
+      box.innerHTML = `<span class="muted" style="font-size:12px;">Searching…</span>`;
+      try {
+        const res = await apiFetch(`/geocode?q=${encodeURIComponent(q)}`);
+        const items = res.results || [];
+        box.innerHTML = items.length
+          ? items.map((r, i) => `<button type="button" class="mdm-geo-item" data-geo-idx="${i}">${escapeHtml(r.name)}${r.admin1 ? `, ${escapeHtml(r.admin1)}` : ""}${r.country ? ` (${escapeHtml(r.country)})` : ""} · ${escapeHtml(r.timezone || "")}</button>`).join("")
+          : `<span class="muted" style="font-size:12px;">No matching cities found.</span>`;
+        box.querySelectorAll("[data-geo-idx]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const r = items[Number(btn.getAttribute("data-geo-idx"))];
+            if (!r) return;
+            $("#pe-loc-name").value = r.name || "";
+            $("#pe-loc-lat").value = String(Number(r.latitude).toFixed(4));
+            $("#pe-loc-lon").value = String(Number(r.longitude).toFixed(4));
+            if (r.timezone) $("#pe-loc-tz").value = r.timezone;
+            box.innerHTML = "";
+            $("#pol-dirty-pill").classList.remove("hidden");
+          });
+        });
+      } catch (err) {
+        box.innerHTML = `<span class="muted" style="font-size:12px;">${escapeHtml(err.message)}</span>`;
+      }
+    });
+    $("#btn-pe-detect-loc")?.addEventListener("click", () => {
+      if (!navigator.geolocation) { showToast("Geolocation not supported by browser"); return; }
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(4));
+        const lon = Number(pos.coords.longitude.toFixed(4));
+        $("#pe-loc-lat").value = String(lat);
+        $("#pe-loc-lon").value = String(lon);
+        try {
+          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          if (tz) $("#pe-loc-tz").value = tz;
+        } catch {}
+        try {
+          const rev = await apiFetch(`/reverse-geocode?lat=${lat}&lon=${lon}`);
+          if (rev.name) $("#pe-loc-name").value = rev.name;
+        } catch {}
+        $("#pol-dirty-pill").classList.remove("hidden");
+        showToast("Location detected");
+      }, () => showToast("Location permission denied"));
+    });
+
+    initHelpTooltips();
   }
 
   wireUi();
+  const initialSection = new URLSearchParams(window.location.search).get("section");
   refreshAll().then(() => {
-    if (selectedDeviceId && currentAnyDevice()) showDeviceDetail(selectedDeviceId);
-    else showFleetList();
+    if (initialSection && ["devices", "policies", "pages", "apps"].includes(initialSection)) {
+      switchNav(initialSection);
+    } else if (selectedDeviceId && currentAnyDevice()) {
+      showDeviceDetail(selectedDeviceId);
+    } else {
+      showFleetList();
+    }
   });
 })();

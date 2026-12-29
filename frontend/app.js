@@ -7152,27 +7152,16 @@
   }
 
   function openDeviceModal(initialTab = null) {
-    const GLOBAL_TABS = new Set(["location", "schedule", "ha", "hue", "ai", "backup"]);
+    const GLOBAL_TABS = new Set(["ha", "hue", "ai", "backup"]);
+    if (initialTab === "location" || initialTab === "schedule") {
+      window.location.href = "./mdm/?section=policies";
+      return;
+    }
     if (typeof initialTab === "string" && !GLOBAL_TABS.has(initialTab)) {
       const dev = activeDeviceProfile();
       window.location.href = dev ? `./mdm/?device=${encodeURIComponent(dev.id)}` : "./mdm/";
       return;
     }
-    const loc = config.location || { location_name: "New York", latitude: 40.7128, longitude: -74.006, units: "imperial" };
-    $("#set-loc-name").value = loc.location_name || "";
-    $("#set-loc-units").value = loc.units || "imperial";
-    $("#set-loc-lat").value = loc.latitude ?? 40.7128;
-    $("#set-loc-lon").value = loc.longitude ?? -74.006;
-    $("#set-geo-res").innerHTML = "";
-    $("#set-interval").value = config.schedule.interval_minutes;
-    $("#set-mode").value = config.schedule.mode;
-    $("#set-tz").value = config.schedule.timezone;
-    $("#set-qh-enabled").checked = config.schedule.quiet_hours.enabled;
-    $("#set-qh-start").value = config.schedule.quiet_hours.start_hour;
-    $("#set-qh-end").value = config.schedule.quiet_hours.end_hour;
-    $("#set-qh-interval").value = config.schedule.quiet_hours.interval_minutes;
-    $("#set-qh-fl").value = config.schedule.quiet_hours.quiet_fl_intensity ?? 0;
-    $("#set-qh-fl-override").checked = config.schedule.quiet_hours.frontlight_override !== false;
 
     const ha = config.home_assistant || { url: "http://homeassistant.local:8123", token: "", live_refresh_seconds: 60 };
     $("#set-ha-url").value = ha.url || "http://homeassistant.local:8123";
@@ -7290,7 +7279,7 @@
     if ($("#ha-test-status")) $("#ha-test-status").textContent = ha.token ? "Token saved" : "Not configured";
 
     const prefs = loadUiPrefs();
-    const savedTab = GLOBAL_TABS.has(prefs.devTab) ? prefs.devTab : "location";
+    const savedTab = GLOBAL_TABS.has(prefs.devTab) ? prefs.devTab : "ha";
     const requestedTab = (typeof initialTab === "string" && GLOBAL_TABS.has(initialTab)) ? initialTab : savedTab;
     selectDeviceTab(requestedTab);
     $("#device-dialog").showModal();
@@ -9167,7 +9156,7 @@
     $("#set-contrast")?.addEventListener("input", (e) => {
       if ($("#set-contrast-val")) $("#set-contrast-val").textContent = parseFloat(e.target.value).toFixed(2);
     });
-    $("#btn-detect-loc").addEventListener("click", () => {
+    $("#btn-detect-loc")?.addEventListener("click", () => {
       if (!navigator.geolocation) {
         showToast("Browser geolocation not available — use City Search below");
         return;
@@ -9203,7 +9192,7 @@
       );
     });
 
-    $("#btn-set-geo").addEventListener("click", async () => {
+    $("#btn-set-geo")?.addEventListener("click", async () => {
       const q = $("#set-geo-q").value.trim();
       if (q.length < 2) return;
       const box = $("#set-geo-res");

@@ -264,16 +264,8 @@
     <div class="dev-split-layout">
       <aside class="dev-sidebar">
         <nav class="dev-nav" id="dev-nav" role="tablist" aria-label="Studio settings sections">
-          <div class="dev-nav-group-label">Global</div>
-          <button type="button" class="dev-nav-btn active" role="tab" aria-selected="true" data-dev-tab="location">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span>Location &amp; Timezone</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="schedule">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            <span>Schedule &amp; Quiet Hours</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="ha">
+          <div class="dev-nav-group-label">Integrations &amp; Backup</div>
+          <button type="button" class="dev-nav-btn active" role="tab" aria-selected="true" data-dev-tab="ha">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span>Home Assistant</span>
           </button>
@@ -290,121 +282,21 @@
             <span>Backup &amp; Restore</span>
           </button>
 
-          <div class="dev-nav-group-label" style="margin-top:14px;">Hardware &amp; Fleet</div>
+          <div class="dev-nav-group-label" style="margin-top:14px;">Hardware &amp; Policies</div>
           <a class="dev-nav-btn" id="btn-settings-open-devices" href="./mdm/" style="text-decoration:none;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             <span>Device Manager →</span>
+          </a>
+          <a class="dev-nav-btn" href="./mdm/?section=policies" style="text-decoration:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Policies &amp; Location →</span>
           </a>
         </nav>
       </aside>
 
       <div class="dev-panes">
-        <!-- Pane 2: Schedule -->
-        <section class="dev-pane hidden" data-dev-pane="schedule" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Refresh Schedule &amp; Quiet Hours</h2>
-            <p class="muted">Pages with a Clock widget automatically tick every minute (including in standby). Full data refreshes follow the interval below.</p>
-          </div>
-          <fieldset>
-            <legend>Refresh Schedule</legend>
-            <div class="form-grid">
-              <label>
-                <span class="lbl-help">Data Refresh Interval (min)<span class="help-tip-slot" data-help="How often full widget data (weather, calendar, RSS, stocks) is fetched and re-rendered. Pages with a Clock widget still tick every minute." data-help-label="Data Refresh Interval"></span></span>
-                <input type="number" id="set-interval" min="1" max="360">
-              </label>
-              <label>
-                <span class="lbl-help">Multi-Page Mode<span class="help-tip-slot" data-help="Switch by Time of Day uses each page's Start/End hours. Rotate cycles through all enabled pages on every refresh." data-help-label="Multi-Page Mode"></span></span>
-                <select id="set-mode">
-                  <option value="schedule">Switch by Time of Day</option>
-                  <option value="rotate">Rotate Pages Each Refresh</option>
-                </select>
-              </label>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Quiet Hours &amp; Night Frontlight</legend>
-            <label class="checkbox-row">
-              <input type="checkbox" id="set-qh-enabled">
-              Slow down data refreshes overnight
-            </label>
-            <div class="form-grid">
-              <label>
-                Start Hour (0–23)
-                <input type="number" id="set-qh-start" min="0" max="23">
-              </label>
-              <label>
-                End Hour (0–23)
-                <input type="number" id="set-qh-end" min="0" max="23">
-              </label>
-              <label>
-                <span class="lbl-help">Quiet Interval (min)<span class="help-tip-slot" data-help="Longer refresh interval used during Quiet Hours to save battery and minimize overnight screen flashes." data-help-label="Quiet Interval"></span></span>
-                <input type="number" id="set-qh-interval" min="15" max="360">
-              </label>
-              <label>
-                <span class="lbl-help">Quiet Frontlight (0–24)<span class="help-tip-slot" data-help="Brightness applied automatically during Quiet Hours when Auto-dim is enabled. Level 0 turns the LEDs completely off." data-help-label="Quiet Frontlight"></span></span>
-                <input type="number" id="set-qh-fl" min="0" max="24">
-              </label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="set-qh-fl-override">
-              Auto-dim Kindle frontlight during quiet hours
-            </label>
-          </fieldset>
-        </section>
-
-        <!-- Pane 3: Location & Timezone -->
-        <section class="dev-pane" data-dev-pane="location" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Location &amp; Timezone</h2>
-            <p class="muted">Shared across all E-Ink and Tablet devices for Weather, Solar/Moon arcs, Clocks, and Page Schedules.</p>
-          </div>
-          <fieldset>
-            <legend>Detect or Search City</legend>
-            <div class="geo-row" style="justify-content:space-between;align-items:center;">
-              <span class="muted" style="font-size:12px;">Use browser geolocation or search Open-Meteo</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-detect-loc">Detect My Location</button>
-            </div>
-            <label>
-              Search City
-              <div class="geo-row">
-                <input type="text" id="set-geo-q" placeholder="e.g. Boston">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-set-geo">Find</button>
-              </div>
-              <div id="set-geo-res" class="geo-results"></div>
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend>Coordinates, Units &amp; Timezone</legend>
-            <div class="form-grid">
-              <label>
-                Location Label
-                <input type="text" id="set-loc-name" placeholder="New York">
-              </label>
-              <label>
-                Units
-                <select id="set-loc-units">
-                  <option value="imperial">Imperial (°F, mph)</option>
-                  <option value="metric">Metric (°C, km/h)</option>
-                </select>
-              </label>
-              <label style="grid-column:1 / -1;">
-                Timezone (IANA)
-                <input type="text" id="set-tz" placeholder="America/New_York">
-              </label>
-              <label>
-                Latitude
-                <input type="number" step="0.0001" id="set-loc-lat">
-              </label>
-              <label>
-                Longitude
-                <input type="number" step="0.0001" id="set-loc-lon">
-              </label>
-            </div>
-          </fieldset>
-        </section>
-
         <!-- Pane 3b: Home Assistant -->
-        <section class="dev-pane hidden" data-dev-pane="ha" role="tabpanel">
+        <section class="dev-pane" data-dev-pane="ha" role="tabpanel">
           <div class="dev-pane-head">
             <h2>Home Assistant Connection</h2>
             <p class="muted">Configure once and share across all Home Assistant cards, including searchable entity picking and live state-change updates.</p>
@@ -883,6 +775,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=178" defer></script>
+  <script src="./app.js?v=179" defer></script>
 </body>
 </html>

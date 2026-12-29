@@ -847,6 +847,35 @@ def test_mdm_hybrid_policies_pages_app_library_and_fleet(tmp_path: Path, monkeyp
     assert pa_eink.json()["kind"] == "eink"
     assert pa_eink.json()["device_ids"] == [eink_dev_id]
 
+    # Location & Schedule policy can be assigned to both Tablets and E-Ink displays
+    loc_pol = client.post(
+        "/api/tablet/policies",
+        json={
+            "id": "cabin-loc",
+            "name": "Cabin Location",
+            "managed_sections": ["location", "quiet_hours"],
+            "location_name": "Denver",
+            "latitude": 39.7392,
+            "longitude": -104.9903,
+            "units": "imperial",
+            "timezone": "America/Denver",
+            "schedule_interval_minutes": 30,
+            "quiet_start_hour": 22,
+            "quiet_end_hour": 7,
+        },
+    )
+    assert loc_pol.status_code == 200
+    asgn_both = client.post(
+        "/api/tablet/policies/cabin-loc/assign",
+        json={"device_ids": [tab.id, eink_dev_id]},
+    )
+    assert asgn_both.status_code == 200
+    cfg_after = main_store.load()
+    assert cfg_after.location.location_name == "Denver"
+    assert cfg_after.schedule.timezone == "America/Denver"
+    assert cfg_after.schedule.interval_minutes == 30
+    assert client.delete("/api/tablet/policies/cabin-loc").status_code == 200
+
     # Delete library app and policy cleanly
     assert client.delete(f"/api/tablet/library/apps/{app_id}").status_code == 200
     assert client.delete("/api/tablet/policies/bedtime").status_code == 200
