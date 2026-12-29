@@ -1,5 +1,6 @@
 package com.clere.kiosk
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -15,6 +16,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
+import android.view.PixelCopy
 import android.view.WindowManager
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -145,6 +147,89 @@ class ScreenStreamManager(private val context: Context) {
         active.set(true)
 
         Log.i(TAG, "Started live screen stream ${targetW}x${targetH} @ ${fps}fps (q=$jpegQuality)")
+        return targetW to targetH
+    }
+
+    /**
+     * Zero-prompt in-app live stream using GPU PixelCopy (API 26+).
+     * Captures KioskActivity smoothly even before ADB `PROJECT_MEDIA allow` is configured.
+     */
+    @Synchronized
+    fun startWindowStream(
+        activity: Activity,
+        fps: Int = 10,
+        maxWidth: Int = 960,
+        quality: Int = 70,
+        onFrame: (ByteArray) -> Unit,
+        onStopped: () -> Unit,
+    ): Pair<Int, Int> {
+        stop()
+
+        val (physW, physH, _) = getDisplayMetrics()
+        val clampedMaxW = maxWidth.coerceIn(360, 1600)
+        val scale = if (physW > clampedMaxW) clampedMaxW.toFloat() / physW.toFloat() else 1f
+        val targetW = ((physW * scale).toInt() and 0x7FFFFFFE).coerceAtLeast(240)
+        val targetH = ((physH * scale).toInt() and 0x7FFFFFFE).coerceAtLeast(240)
+        val intervalMs = (1000L / fps.coerceIn(2, 15)).coerceAtLeast(66L)
+        val jpegQuality = quality.coerceIn(30, 95)
+
+        val thread = HandlerThread("clere-window-stream").apply { start() }
+        val handler = Handler(thread.looper)
+        val baos = ByteArrayOutputStream(64 * 1024)
+        val copyBmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+
+        streamThread = thread
+        streamHandler = handler
+        onStoppedCb = onStopped
+        active.set(true)
+
+        val frameTick = object : Runnable {
+            override fun run() {
+                if (!active.get()) {
+                    try {
+                        copyBmp.recycle()
+                    } catch (_: Exception) {
+                    }
+                    return
+                }
+                val win = activity.window
+                if (activity.isFinishing || activity.isDestroyed || win == null) {
+                    stop()
+                    return
+                }
+                val startedAt = SystemClock.elapsedRealtime()
+                try {
+                    PixelCopy.request(win, copyBmp, { result ->
+                        if (active.get() && result == PixelCopy.SUCCESS) {
+                            try {
+                                baos.reset()
+                                copyBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
+                                onFrame(baos.toByteArray())
+                            } catch (exc: Exception) {
+                                Log.w(TAG, "Window frame encode error: ${exc.message}")
+                            }
+                        }
+                        if (active.get()) {
+                            val elapsed = SystemClock.elapsedRealtime() - startedAt
+                            val delay = (intervalMs - elapsed).coerceAtLeast(16L)
+                            handler.postDelayed(this, delay)
+                        } else {
+                            try {
+                                copyBmp.recycle()
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }, handler)
+                } catch (exc: Exception) {
+                    Log.w(TAG, "PixelCopy request failed: ${exc.message}")
+                    if (active.get()) {
+                        handler.postDelayed(this, intervalMs)
+                    }
+                }
+            }
+        }
+        handler.post(frameTick)
+        Log.i(TAG, "Started live Kiosk window stream ${targetW}x${targetH} @ ${fps}fps (q=$jpegQuality)")
         return targetW to targetH
     }
 

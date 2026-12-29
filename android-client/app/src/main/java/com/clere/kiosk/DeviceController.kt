@@ -312,7 +312,7 @@ class DeviceController(private val context: Context) {
     fun reconcileDeviceOwnerPolicies(activity: Activity? = null) {
         if (!isDeviceOwner()) return
         try {
-            val packages = (listOf(appCtx.packageName) + prefs.allowedPackages)
+            val packages = (listOf(appCtx.packageName, "com.android.systemui") + prefs.allowedPackages)
                 .map { it.trim() }
                 .filter { it.isNotBlank() }
                 .distinct()

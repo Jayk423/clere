@@ -175,58 +175,89 @@ class ClereAgentService : Service() {
 
     fun isStreaming(): Boolean = screenStreamManager?.isStreaming == true
 
-    fun startScreenStream(fps: Int = 12, maxWidth: Int = 960, quality: Int = 70): Pair<Int, Int> {
+    private fun hasProjectMediaAllowed(): Boolean {
+        return try {
+            val aom = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                aom.unsafeCheckOpNoThrow("android:project_media", android.os.Process.myUid(), packageName)
+            } else {
+                @Suppress("DEPRECATION")
+                aom.checkOpNoThrow("android:project_media", android.os.Process.myUid(), packageName)
+            }
+            mode == android.app.AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun startScreenStream(fps: Int = 12, maxWidth: Int = 960, quality: Int = 70): Triple<Int, Int, String> {
         val mgr = screenStreamManager ?: throw IllegalStateException("ScreenStreamManager unavailable")
         val act = KioskActivity.currentInstance
             ?: throw IllegalStateException("KioskActivity must be active to start screen capture")
 
-        val latch = CountDownLatch(1)
-        var resCode = android.app.Activity.RESULT_CANCELED
-        var resData: Intent? = null
-        act.requestMediaProjection { code, data ->
-            resCode = code
-            resData = data
-            latch.countDown()
+        val sendFrame: (ByteArray) -> Unit = { jpegBytes ->
+            val ws = webSocket
+            if (ws == null) {
+                stopScreenStream()
+            } else if (ws.queueSize() < 256 * 1024L) {
+                ws.send(ByteString.of(*jpegBytes))
+            }
         }
-        if (!latch.await(15, TimeUnit.SECONDS)) {
-            throw IllegalStateException("Timed out waiting for MediaProjection permission on tablet")
-        }
-        val intentData = resData
-        if (resCode != android.app.Activity.RESULT_OK || intentData == null) {
-            throw IllegalStateException(
-                "Screen capture permission denied on tablet (run ADB PROJECT_MEDIA allow for zero-prompt sessions)"
-            )
+        val onStreamStopped: () -> Unit = {
+            KioskActivity.currentInstance?.setRemoteSessionActive(false)
+            if (!isStopped) {
+                startForegroundNotification(includeMediaProjection = false)
+                worker.execute { sendTelemetry() }
+            }
         }
 
-        // Android 14+ requires foreground service type MEDIA_PROJECTION before getMediaProjection()
-        startForegroundNotification(includeMediaProjection = true)
+        // If ADB `appops set com.clere.kiosk PROJECT_MEDIA allow` has been granted, acquire full-device MediaProjection
+        if (hasProjectMediaAllowed()) {
+            val latch = CountDownLatch(1)
+            var resCode = android.app.Activity.RESULT_CANCELED
+            var resData: Intent? = null
+            act.requestMediaProjection { code, data ->
+                resCode = code
+                resData = data
+                latch.countDown()
+            }
+            if (latch.await(6, TimeUnit.SECONDS) && resCode == android.app.Activity.RESULT_OK && resData != null) {
+                startForegroundNotification(includeMediaProjection = true)
+                KioskActivity.currentInstance?.setRemoteSessionActive(true)
+                try {
+                    val (w, h) = mgr.start(
+                        resultCode = resCode,
+                        resultData = resData!!,
+                        fps = fps,
+                        maxWidth = maxWidth,
+                        quality = quality,
+                        onFrame = sendFrame,
+                        onStopped = onStreamStopped
+                    )
+                    return Triple(w, h, "media_projection")
+                } catch (exc: Exception) {
+                    Log.w(TAG, "MediaProjection start failed, falling back to Kiosk PixelCopy: ${exc.message}")
+                    startForegroundNotification(includeMediaProjection = false)
+                }
+            } else {
+                Log.w(TAG, "MediaProjection prompt timed out or denied; falling back to Kiosk PixelCopy stream")
+            }
+        }
+
+        // Seamless zero-prompt fallback: stream KioskActivity via GPU PixelCopy
         KioskActivity.currentInstance?.setRemoteSessionActive(true)
         return try {
-            mgr.start(
-                resultCode = resCode,
-                resultData = intentData,
-                fps = fps,
+            val (w, h) = mgr.startWindowStream(
+                activity = act,
+                fps = fps.coerceAtMost(12),
                 maxWidth = maxWidth,
                 quality = quality,
-                onFrame = { jpegBytes ->
-                    val ws = webSocket
-                    if (ws == null) {
-                        stopScreenStream()
-                    } else if (ws.queueSize() < 256 * 1024L) {
-                        ws.send(ByteString.of(*jpegBytes))
-                    }
-                },
-                onStopped = {
-                    KioskActivity.currentInstance?.setRemoteSessionActive(false)
-                    if (!isStopped) {
-                        startForegroundNotification(includeMediaProjection = false)
-                        worker.execute { sendTelemetry() }
-                    }
-                }
+                onFrame = sendFrame,
+                onStopped = onStreamStopped
             )
+            Triple(w, h, "kiosk_window")
         } catch (exc: Exception) {
             KioskActivity.currentInstance?.setRemoteSessionActive(false)
-            startForegroundNotification(includeMediaProjection = false)
             throw exc
         }
     }

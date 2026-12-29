@@ -134,8 +134,8 @@ class CommandRegistry(
             val fps = params.optInt("fps", 12)
             val maxW = params.optInt("max_width", 960)
             val quality = params.optInt("quality", 70)
-            val (w, h) = svc.startScreenStream(fps = fps, maxWidth = maxW, quality = quality)
-            JSONObject().put("streaming", true).put("width", w).put("height", h)
+            val (w, h, mode) = svc.startScreenStream(fps = fps, maxWidth = maxW, quality = quality)
+            JSONObject().put("streaming", true).put("width", w).put("height", h).put("mode", mode)
         }
         register("stream.stop") {
             ClereAgentService.instance?.stopScreenStream()

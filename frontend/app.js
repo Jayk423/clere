@@ -8160,7 +8160,8 @@
             } else if (msg.type === "stream_started") {
               remoteStreamLive = true;
               syncRemoteInputControls();
-              if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Live";
+              const mode = msg.result?.mode === "kiosk_window" ? "Live · Kiosk View" : "Live · Full Screen";
+              if ($("#ak-remote-status")) $("#ak-remote-status").textContent = mode;
             } else if (msg.type === "stream_error") {
               remoteStreamLive = false;
               syncRemoteInputControls();
