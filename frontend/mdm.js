@@ -121,6 +121,9 @@
   let pgSelectedDevs = new Set();
   let pgSelectedPols = new Set();
   let fleetSelectedIds = new Set();
+  let pgTabSelectedIds = new Set();
+  let pgEinkSelectedIds = new Set();
+  let bulkPagesCtx = null;
   let pgPreviewDims = { vw: 2000, vh: 1200 };
   let toastTimer = null;
 
@@ -657,10 +660,11 @@
       tabPgGrid.innerHTML = tabPages.length
         ? tabPages.map((pg) => {
             const src = ovTab?.page_sources?.[pg.id];
-            const viaPol = src && src !== "direct";
+            const viaPol = Boolean(src && src !== "direct");
+            const checked = viaPol || directSet.has(pg.id);
             return `
-              <label class="mdm-chip-check">
-                <input type="checkbox" data-dev-pg="${escapeHtml(pg.id)}" ${directSet.has(pg.id) ? "checked" : ""}>
+              <label class="mdm-chip-check ${viaPol ? "is-locked" : ""}" ${viaPol ? `title="Assigned via policy (${escapeHtml(src)}) — edit the policy to change"` : ""}>
+                <input type="checkbox" data-dev-pg="${escapeHtml(pg.id)}" ${checked ? "checked" : ""} ${viaPol ? "disabled" : ""}>
                 <span class="mdm-chip-text">${escapeHtml(pg.name)}${viaPol ? `<span class="mdm-chip-sub">Via Policy: ${escapeHtml(src)}</span>` : ""}</span>
               </label>`;
           }).join("")
@@ -1052,6 +1056,34 @@
     renderHierarchicalSidebar();
   }
 
+  function syncPagesBulkUi() {
+    const tabPages = pagesOverview.pages || [];
+    const einkPages = pagesOverview.eink_pages || [];
+    const validTab = new Set(tabPages.map((p) => p.id));
+    const validEink = new Set(einkPages.map((p) => p.id));
+    for (const id of Array.from(pgTabSelectedIds)) if (!validTab.has(id)) pgTabSelectedIds.delete(id);
+    for (const id of Array.from(pgEinkSelectedIds)) if (!validEink.has(id)) pgEinkSelectedIds.delete(id);
+
+    const tAll = $("#pages-tab-select-all");
+    if (tAll) {
+      tAll.disabled = tabPages.length === 0;
+      tAll.checked = tabPages.length > 0 && pgTabSelectedIds.size === tabPages.length;
+      tAll.indeterminate = pgTabSelectedIds.size > 0 && pgTabSelectedIds.size < tabPages.length;
+    }
+    const eAll = $("#pages-eink-select-all");
+    if (eAll) {
+      eAll.disabled = einkPages.length === 0;
+      eAll.checked = einkPages.length > 0 && pgEinkSelectedIds.size === einkPages.length;
+      eAll.indeterminate = pgEinkSelectedIds.size > 0 && pgEinkSelectedIds.size < einkPages.length;
+    }
+    const tSuf = pgTabSelectedIds.size ? ` (${pgTabSelectedIds.size})` : "";
+    const eSuf = pgEinkSelectedIds.size ? ` (${pgEinkSelectedIds.size})` : "";
+    if ($("#btn-pg-bulk-tab-devs")) { $("#btn-pg-bulk-tab-devs").textContent = `Assign to Tablets${tSuf}…`; $("#btn-pg-bulk-tab-devs").disabled = pgTabSelectedIds.size === 0; }
+    if ($("#btn-pg-bulk-tab-pols")) { $("#btn-pg-bulk-tab-pols").textContent = `Assign to Policies${tSuf}…`; $("#btn-pg-bulk-tab-pols").disabled = pgTabSelectedIds.size === 0; }
+    if ($("#btn-pg-bulk-eink-devs")) { $("#btn-pg-bulk-eink-devs").textContent = `Assign to E-Ink${eSuf}…`; $("#btn-pg-bulk-eink-devs").disabled = pgEinkSelectedIds.size === 0; }
+    if ($("#btn-pg-bulk-eink-pols")) { $("#btn-pg-bulk-eink-pols").textContent = `Assign to Policies${eSuf}…`; $("#btn-pg-bulk-eink-pols").disabled = pgEinkSelectedIds.size === 0; }
+  }
+
   function renderPagesOverview() {
     const tabPages = pagesOverview.pages || [];
     const einkPages = pagesOverview.eink_pages || [];
@@ -1061,8 +1093,10 @@
     if ($("#pages-tablet-count")) $("#pages-tablet-count").textContent = String(tabPages.length);
     if ($("#pages-eink-count")) $("#pages-eink-count").textContent = String(einkPages.length);
 
-    const buildRows = (list, pool, targetKind) => (
-      list.length
+    const buildRows = (list, pool, targetKind) => {
+      const selSet = targetKind === "eink" ? pgEinkSelectedIds : pgTabSelectedIds;
+      const selAttr = targetKind === "eink" ? "data-pg-eink-sel" : "data-pg-tab-sel";
+      return list.length
         ? list.map((pg) => {
             const assignedDevs = pool.filter((t) => (t.effective_page_ids || []).includes(pg.id));
             const assignedPols = policies.filter((p) => (p.target || "tablet") === targetKind && (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pg.id));
@@ -1076,6 +1110,9 @@
               : `<span class="muted">—</span>`;
             return `
               <tr>
+                <td class="mdm-col-check">
+                  <input type="checkbox" ${selAttr}="${escapeHtml(pg.id)}" aria-label="Select ${escapeHtml(pg.name)}" ${selSet.has(pg.id) ? "checked" : ""}>
+                </td>
                 <th scope="row">
                   <button type="button" class="mdm-link-btn" data-open-page="${escapeHtml(pg.id)}">${escapeHtml(pg.name)}</button>
                   ${pg.enabled ? "" : `<span class="mdm-pill" style="margin-left:6px;">Disabled</span>`}
@@ -1083,18 +1120,32 @@
                 <td class="muted">${pg.widget_count}</td>
                 <td>${devSummary}</td>
                 <td>${polSummary}</td>
-                <td><button type="button" class="btn btn-secondary btn-sm" data-open-page="${escapeHtml(pg.id)}">Assign</button></td>
               </tr>`;
           }).join("")
-        : `<tr><td colspan="5" class="muted">No ${targetKind === "eink" ? "E-Ink" : "tablet"} pages found in Studio.</td></tr>`
-    );
+        : `<tr><td colspan="5" class="muted">No ${targetKind === "eink" ? "E-Ink" : "tablet"} pages found in Studio.</td></tr>`;
+    };
 
     if ($("#pages-tablet-tbody")) $("#pages-tablet-tbody").innerHTML = buildRows(tabPages, tablets, "tablet");
     if ($("#pages-eink-tbody")) $("#pages-eink-tbody").innerHTML = buildRows(einkPages, einks, "eink");
 
+    document.querySelectorAll("[data-pg-tab-sel]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const id = chk.getAttribute("data-pg-tab-sel");
+        if (chk.checked) pgTabSelectedIds.add(id); else pgTabSelectedIds.delete(id);
+        syncPagesBulkUi();
+      });
+    });
+    document.querySelectorAll("[data-pg-eink-sel]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const id = chk.getAttribute("data-pg-eink-sel");
+        if (chk.checked) pgEinkSelectedIds.add(id); else pgEinkSelectedIds.delete(id);
+        syncPagesBulkUi();
+      });
+    });
     document.querySelectorAll("#pages-overview-view [data-open-page]").forEach((b) => {
       b.addEventListener("click", () => openPageDetail(b.getAttribute("data-open-page")));
     });
+    syncPagesBulkUi();
 
     const pages = allOverviewPages();
     const pageById = new Map(pages.map((p) => [p.id, p]));
@@ -1238,11 +1289,12 @@
     devGrid.innerHTML = pool.length
       ? pool.map((t) => {
           const src = t.page_sources?.[selectedPageId];
-          const viaPol = !isEink && src && src !== "direct";
+          const viaPol = Boolean(src && src !== "direct");
+          const checked = viaPol || pgSelectedDevs.has(t.id);
           const online = isEink ? Boolean(kindleStatus?.reachable) : Boolean(t.reachable);
           return `
-            <label class="mdm-chip-check">
-              <input type="checkbox" data-pg-dev="${escapeHtml(t.id)}" ${pgSelectedDevs.has(t.id) ? "checked" : ""}>
+            <label class="mdm-chip-check ${viaPol ? "is-locked" : ""}" ${viaPol ? `title="Assigned via policy (${escapeHtml(src)}) — edit the policy to change"` : ""}>
+              <input type="checkbox" data-pg-dev="${escapeHtml(t.id)}" ${checked ? "checked" : ""} ${viaPol ? "disabled" : ""}>
               <span class="dev-dot ${online ? "online" : ""}" aria-hidden="true"></span>
               <span class="mdm-chip-text">${escapeHtml(t.name)}${viaPol ? `<span class="mdm-chip-sub">Via Policy: ${escapeHtml(src)}</span>` : ""}</span>
             </label>`;
@@ -2140,10 +2192,11 @@
       einkPgGrid.innerHTML = ePages.length
         ? ePages.map((pg) => {
             const src = ovEink?.page_sources?.[pg.id];
-            const viaPol = src && src !== "direct";
+            const viaPol = Boolean(src && src !== "direct");
+            const checked = viaPol || directSet.has(pg.id);
             return `
-              <label class="mdm-chip-check">
-                <input type="checkbox" data-eink-pg="${escapeHtml(pg.id)}" ${directSet.has(pg.id) ? "checked" : ""}>
+              <label class="mdm-chip-check ${viaPol ? "is-locked" : ""}" ${viaPol ? `title="Assigned via policy (${escapeHtml(src)}) — edit the policy to change"` : ""}>
+                <input type="checkbox" data-eink-pg="${escapeHtml(pg.id)}" ${checked ? "checked" : ""} ${viaPol ? "disabled" : ""}>
                 <span class="mdm-chip-text">${escapeHtml(pg.name)}${viaPol ? `<span class="mdm-chip-sub">Via Policy: ${escapeHtml(src)}</span>` : ""}</span>
               </label>`;
           }).join("")
@@ -2227,7 +2280,7 @@
     $("#btn-dev-save-pages")?.addEventListener("click", async () => {
       const dev = currentDevice();
       if (!dev) return;
-      const pageIds = Array.from(document.querySelectorAll("[data-dev-pg]:checked")).map((c) => c.getAttribute("data-dev-pg"));
+      const pageIds = Array.from(document.querySelectorAll("[data-dev-pg]:checked:not(:disabled)")).map((c) => c.getAttribute("data-dev-pg"));
       try {
         await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/pages`, {
           method: "PUT",
@@ -2240,13 +2293,44 @@
     $("#btn-eink-save-pages")?.addEventListener("click", async () => {
       const dev = currentAnyDevice();
       if (!dev || dev.kind === "tablet") return;
-      dev.page_ids = Array.from(document.querySelectorAll("[data-eink-pg]:checked")).map((c) => c.getAttribute("data-eink-pg"));
+      dev.page_ids = Array.from(document.querySelectorAll("[data-eink-pg]:checked:not(:disabled)")).map((c) => c.getAttribute("data-eink-pg"));
       try {
         config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
         showToast("E-Ink page assignments saved");
         await refreshAll();
       } catch (err) { showToast(err.message); }
     });
+
+    // Bulk Page Assignment & Read-Only Effective Policy Viewer
+    $("#pages-tab-select-all")?.addEventListener("change", (e) => {
+      pgTabSelectedIds.clear();
+      if (e.target.checked) (pagesOverview.pages || []).forEach((p) => pgTabSelectedIds.add(p.id));
+      document.querySelectorAll("[data-pg-tab-sel]").forEach((c) => { c.checked = e.target.checked; });
+      syncPagesBulkUi();
+    });
+    $("#pages-eink-select-all")?.addEventListener("change", (e) => {
+      pgEinkSelectedIds.clear();
+      if (e.target.checked) (pagesOverview.eink_pages || []).forEach((p) => pgEinkSelectedIds.add(p.id));
+      document.querySelectorAll("[data-pg-eink-sel]").forEach((c) => { c.checked = e.target.checked; });
+      syncPagesBulkUi();
+    });
+    $("#btn-pg-bulk-tab-devs")?.addEventListener("click", () => openBulkPagesDialog("tablet", "devices"));
+    $("#btn-pg-bulk-tab-pols")?.addEventListener("click", () => openBulkPagesDialog("tablet", "policies"));
+    $("#btn-pg-bulk-eink-devs")?.addEventListener("click", () => openBulkPagesDialog("eink", "devices"));
+    $("#btn-pg-bulk-eink-pols")?.addEventListener("click", () => openBulkPagesDialog("eink", "policies"));
+    $("#btn-bulk-pg-close")?.addEventListener("click", () => $("#mdm-bulk-pages-dialog")?.close());
+    $("#btn-bulk-pg-cancel")?.addEventListener("click", () => $("#mdm-bulk-pages-dialog")?.close());
+    $("#mdm-bulk-pages-form")?.addEventListener("submit", handleBulkPagesSubmit);
+
+    $("#btn-dev-view-effective")?.addEventListener("click", () => {
+      const dev = currentDevice();
+      if (dev) openEffectivePolicyModal(dev);
+    });
+    $("#btn-eink-view-effective")?.addEventListener("click", () => {
+      const dev = currentAnyDevice();
+      if (dev) openEffectivePolicyModal(dev);
+    });
+    $("#btn-eff-close")?.addEventListener("click", () => $("#mdm-effective-dialog")?.close());
 
     // E-Ink back, refresh, delete, tabs
     $("#btn-eink-back-to-devices")?.addEventListener("click", showFleetList);
@@ -2644,8 +2728,11 @@
   async function loadMsBackupInfo() {
     try {
       const inv = await apiFetch("/backup/inventory");
+      const c = inv.counts || inv || {};
+      const totalPages = (c.eink_pages || 0) + (c.tablet_pages || 0);
+      const env = inv.environment === "ha_addon" ? "Home Assistant Add-on" : "Standalone";
       if ($("#ms-bk-inv")) {
-        $("#ms-bk-inv").textContent = `${inv.devices || 0} devices · ${inv.pages || 0} pages · ${inv.photos || 0} photos · ${inv.videos || 0} videos`;
+        $("#ms-bk-inv").textContent = `Environment: ${env} · Devices: ${c.devices || 0} · Pages: ${totalPages} · Photos: ${c.photos || 0} · Videos: ${c.videos || 0}`;
       }
     } catch {}
     try {
@@ -2869,6 +2956,10 @@
         showToast("Backup downloaded");
       } catch (err) { showToast(err.message); }
     });
+    $("#ms-bk-file")?.addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      if ($("#ms-bk-file-name")) $("#ms-bk-file-name").textContent = f ? f.name : "No file selected";
+    });
     $("#btn-ms-bk-restore")?.addEventListener("click", async () => {
       const file = $("#ms-bk-file")?.files?.[0];
       if (!file) { showToast("Choose a backup file first"); return; }
@@ -2886,6 +2977,302 @@
         loadMsBackupInfo();
       } catch (err) { showToast(err.message); }
     });
+  }
+
+  // ==================== BULK PAGE ASSIGNMENT & EFFECTIVE POLICY VIEWER ====================
+  function openBulkPagesDialog(kind, mode) {
+    const selIds = Array.from(kind === "eink" ? pgEinkSelectedIds : pgTabSelectedIds);
+    if (!selIds.length) { showToast("Select at least one page first"); return; }
+    bulkPagesCtx = { kind, mode, pageIds: selIds };
+    const isPol = mode === "policies";
+    $("#mdm-bulk-pages-title").textContent = isPol
+      ? `Assign ${selIds.length} Page${selIds.length === 1 ? "" : "s"} to Policies`
+      : `Assign ${selIds.length} Page${selIds.length === 1 ? "" : "s"} to ${kind === "eink" ? "E-Ink Displays" : "Tablets"}`;
+    $("#mdm-bulk-pg-desc").textContent = `Choose which ${isPol ? `${kind === "eink" ? "E-Ink" : "Tablet"} policies` : `${kind === "eink" ? "E-Ink displays" : "tablets"}`} should include or exclude the ${selIds.length} selected page${selIds.length === 1 ? "" : "s"}.`;
+    $("#mdm-bulk-pg-op").value = "add";
+
+    const listWrap = $("#mdm-bulk-pg-targets");
+    if (isPol) {
+      const pols = (policiesData.policies || []).filter((p) => (p.target || "tablet") === kind);
+      listWrap.innerHTML = pols.length
+        ? pols.map((p) => `
+            <label class="mdm-eff-row" style="cursor:pointer;">
+              <span class="mdm-inline">
+                <input type="checkbox" data-bulk-tgt="${escapeHtml(p.id)}">
+                <strong>${escapeHtml(p.name)}</strong>
+              </span>
+              <span class="muted" style="font-size:11.5px;">${(p.page_ids || []).length} pages</span>
+            </label>`).join("")
+        : `<div class="muted" style="font-size:12px;">No ${kind === "eink" ? "E-Ink" : "Tablet"} policies created yet.</div>`;
+    } else {
+      const devs = kind === "eink" ? einkDevices() : tabletDevices();
+      listWrap.innerHTML = devs.length
+        ? devs.map((d) => `
+            <label class="mdm-eff-row" style="cursor:pointer;">
+              <span class="mdm-inline">
+                <input type="checkbox" data-bulk-tgt="${escapeHtml(d.id)}">
+                <strong>${escapeHtml(d.name)}</strong>
+              </span>
+              <span class="muted" style="font-size:11.5px;">${(d.page_ids || []).length} direct pages</span>
+            </label>`).join("")
+        : `<div class="muted" style="font-size:12px;">No ${kind === "eink" ? "E-Ink displays" : "tablets"} configured.</div>`;
+    }
+    $("#mdm-bulk-pages-dialog")?.showModal();
+  }
+
+  async function handleBulkPagesSubmit(e) {
+    e.preventDefault();
+    if (!bulkPagesCtx) return;
+    const { kind, mode, pageIds } = bulkPagesCtx;
+    const op = $("#mdm-bulk-pg-op")?.value || "add";
+    const targetIds = Array.from(document.querySelectorAll("[data-bulk-tgt]:checked")).map((c) => c.getAttribute("data-bulk-tgt"));
+    if (!targetIds.length) { showToast("Select at least one target"); return; }
+
+    $("#btn-bulk-pg-confirm").disabled = true;
+    try {
+      if (mode === "policies") {
+        for (const pid of targetIds) {
+          const pol = (policiesData.policies || []).find((p) => p.id === pid);
+          if (!pol) continue;
+          const nextPages = new Set(pol.page_ids || []);
+          pageIds.forEach((id) => { if (op === "add") nextPages.add(id); else nextPages.delete(id); });
+          const nextSecs = new Set(pol.managed_sections || []);
+          if (op === "add") nextSecs.add("pages");
+          const updated = Object.assign({}, pol, {
+            managed_sections: Array.from(nextSecs),
+            page_ids: Array.from(nextPages),
+          });
+          await apiFetch(`/tablet/policies/${encodeURIComponent(pid)}`, { method: "PUT", body: JSON.stringify(updated) });
+        }
+      } else if (kind === "tablet") {
+        for (const did of targetIds) {
+          const dev = tabletDevices().find((d) => d.id === did);
+          if (!dev) continue;
+          const nextPages = new Set(dev.page_ids || []);
+          pageIds.forEach((id) => { if (op === "add") nextPages.add(id); else nextPages.delete(id); });
+          await apiFetch(`/tablet/${encodeURIComponent(did)}/pages`, {
+            method: "PUT",
+            body: JSON.stringify({ page_ids: Array.from(nextPages), reload: true }),
+          });
+        }
+      } else {
+        for (const did of targetIds) {
+          const dev = einkDevices().find((d) => d.id === did);
+          if (!dev) continue;
+          const nextPages = new Set(dev.page_ids || []);
+          pageIds.forEach((id) => { if (op === "add") nextPages.add(id); else nextPages.delete(id); });
+          dev.page_ids = Array.from(nextPages);
+        }
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+      }
+      $("#mdm-bulk-pages-dialog")?.close();
+      if (kind === "eink") pgEinkSelectedIds.clear();
+      else pgTabSelectedIds.clear();
+      showToast(`Updated ${targetIds.length} ${mode === "policies" ? "polic" + (targetIds.length === 1 ? "y" : "ies") : "device" + (targetIds.length === 1 ? "" : "s")}`);
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      $("#btn-bulk-pg-confirm").disabled = false;
+    }
+  }
+
+  function openEffectivePolicyModal(dev) {
+    const dlg = $("#mdm-effective-dialog");
+    const body = $("#mdm-effective-body");
+    if (!dlg || !body || !dev) return;
+    const isTab = dev.kind === "tablet";
+    const polById = new Map((policiesData.policies || []).map((p) => [p.id, p]));
+    const assignedPols = (dev.android_kiosk?.policy_ids || []).map((pid) => polById.get(pid)).filter(Boolean);
+
+    const resolveSec = (sec) => {
+      let winner = null;
+      for (const p of assignedPols) {
+        if ((p.managed_sections || []).includes(sec)) winner = p;
+      }
+      return winner;
+    };
+
+    $("#mdm-effective-title").textContent = `Effective Policy · ${dev.name}`;
+    $("#mdm-effective-sub").textContent = `${assignedPols.length} assigned polic${assignedPols.length === 1 ? "y" : "ies"} · Read-only`;
+
+    const locPol = resolveSec("location");
+    const loc = locPol || config?.location || {};
+    const tz = locPol?.timezone || config?.schedule?.timezone || "America/New_York";
+
+    const sections = [];
+    sections.push({
+      title: "Location & Timezone",
+      pol: locPol,
+      items: [
+        ["Location", loc.location_name || "New York"],
+        ["Timezone", tz],
+        ["Units", (loc.units || "imperial") === "metric" ? "Metric (°C, km/h)" : "Imperial (°F, mph)"],
+        ["Coordinates", `${loc.latitude ?? 40.7128}, ${loc.longitude ?? -74.006}`],
+      ],
+    });
+
+    if (isTab) {
+      const qPol = resolveSec("quiet_hours");
+      const dPol = resolveSec("tablet_display");
+      const mPol = resolveSec("motion_wake");
+      const gPol = resolveSec("guardrails");
+      const rPol = resolveSec("scheduled_reboot");
+      const aPol = resolveSec("allowed_apps");
+      const pPol = resolveSec("pages");
+      const ak = dev.android_kiosk || {};
+      const td = config?.tablet_display || {};
+      const ovTab = (pagesOverview.tablets || []).find((t) => t.id === dev.id);
+      const pgMap = new Map((pagesOverview.pages || []).map((p) => [p.id, p.name]));
+      const effPageNames = (ovTab?.effective_page_ids || []).map((id) => pgMap.get(id) || id);
+
+      sections.push({
+        title: "Quiet Hours & Brightness",
+        pol: qPol,
+        items: [
+          ["Quiet Action", qPol ? qPol.quiet_mode : (ak.quiet_mode || "off")],
+          ["Quiet Window", `${qPol ? qPol.quiet_start_hour : (ak.quiet_start_hour ?? 23)}:00 – ${qPol ? qPol.quiet_end_hour : (ak.quiet_end_hour ?? 6)}:00`],
+          ["Quiet / Day Brightness", `${qPol ? qPol.quiet_brightness : (ak.quiet_brightness ?? 15)} / ${qPol ? qPol.day_brightness : (ak.day_brightness ?? 180)}`],
+          ["Auto Brightness", (qPol ? qPol.auto_brightness : ak.auto_brightness) ? "Enabled" : "Off"],
+        ],
+      });
+      sections.push({
+        title: "Display, Layout & Theme",
+        pol: dPol,
+        items: [
+          ["Orientation", dPol ? dPol.tablet_orientation : (dev.orientation || td.orientation || "landscape_cw")],
+          ["Default Theme", dPol ? dPol.tablet_theme : (dev.theme || td.theme || "ambient_dark")],
+          ["Idle Return", `${dPol ? dPol.tablet_idle_return_seconds : (td.idle_return_seconds ?? 0)} sec`],
+          ["Padding / Gap", `${dPol ? dPol.tablet_padding_px : (td.padding_px ?? 14)}px / ${dPol ? dPol.tablet_gap_px : (td.gap_px ?? 12)}px`],
+          ["Reduced-Motion Mode", (dPol ? dPol.tablet_is_eink_webview : dev.is_eink_webview) ? "Enabled" : "Off"],
+        ],
+      });
+      sections.push({
+        title: "Motion Wake",
+        pol: mPol,
+        items: [
+          ["Status", (mPol ? mPol.motion_wake_enabled : ak.motion_wake_enabled) ? "Enabled" : "Disabled"],
+          ["Sensitivity", mPol ? mPol.motion_sensitivity : (ak.motion_sensitivity || "medium")],
+          ["Auto-Sleep Timeout", `${mPol ? mPol.motion_timeout_seconds : (ak.motion_timeout_seconds ?? 120)} sec`],
+          ["Allow in Quiet Hours", (mPol ? mPol.motion_wake_in_quiet_hours : ak.motion_wake_in_quiet_hours) ? "Yes" : "No"],
+        ],
+      });
+      sections.push({
+        title: "Hardware Guardrails & PIN",
+        pol: gPol,
+        items: [
+          ["Lock Task Mode", (gPol ? gPol.lock_task_enabled : ak.lock_task_enabled !== false) ? "Pinned" : "Unlocked"],
+          ["Orientation Lock", gPol ? gPol.orientation_lock : (ak.orientation_lock || "auto")],
+          ["Volume Keys", (gPol ? gPol.disallow_volume_keys : ak.disallow_volume_keys) ? "Locked" : "Allowed"],
+          ["USB File Transfer", (gPol ? gPol.disallow_usb_file_transfer : ak.disallow_usb_file_transfer) ? "Blocked" : "Allowed"],
+          ["Factory Reset", (gPol ? gPol.disallow_factory_reset : ak.disallow_factory_reset) ? "Blocked" : "Allowed"],
+          ["External Storage", (gPol ? gPol.disallow_mount_physical_media : ak.disallow_mount_physical_media) ? "Blocked" : "Allowed"],
+        ],
+      });
+      sections.push({
+        title: "Scheduled Reboot",
+        pol: rPol,
+        items: [
+          ["Schedule", rPol ? rPol.reboot_schedule : (ak.reboot_schedule || "off")],
+          ["Hour", `${rPol ? rPol.reboot_hour : (ak.reboot_hour ?? 4)}:00`],
+        ],
+      });
+      const pkgs = aPol ? (aPol.allowed_packages || []) : (ak.allowed_packages || []);
+      sections.push({
+        title: "Allowed Lock-Task Apps",
+        pol: aPol,
+        items: [["Packages", pkgs.length ? pkgs.join(", ") : "None (Clere Kiosk only)"]],
+      });
+      sections.push({
+        title: "Assigned Pages",
+        pol: pPol,
+        items: [["Active Pages", effPageNames.length ? effPageNames.join(", ") : "All enabled tablet pages"]],
+      });
+    } else {
+      const qPol = resolveSec("quiet_hours");
+      const dPol = resolveSec("eink_display");
+      const pwPol = resolveSec("eink_power");
+      const tPol = resolveSec("eink_touch");
+      const pPol = resolveSec("pages");
+      const disp = config?.display || {};
+      const gest = config?.gestures || {};
+      const bs = config?.battery_save || {};
+      const sched = config?.schedule || {};
+      const ovEink = (pagesOverview.eink_devices || []).find((t) => t.id === dev.id);
+      const pgMap = new Map((pagesOverview.eink_pages || []).map((p) => [p.id, p.name]));
+      const effPageNames = (ovEink?.effective_page_ids || []).map((id) => pgMap.get(id) || id);
+
+      sections.push({
+        title: "Refresh Schedule & Quiet Hours",
+        pol: qPol,
+        items: [
+          ["Refresh Interval", `${qPol ? qPol.schedule_interval_minutes : (sched.interval_minutes ?? 15)} min`],
+          ["Multi-Page Mode", qPol ? qPol.schedule_mode : (sched.mode || "schedule")],
+          ["Quiet Window", `${qPol ? qPol.quiet_start_hour : (sched.quiet_hours?.start_hour ?? 23)}:00 – ${qPol ? qPol.quiet_end_hour : (sched.quiet_hours?.end_hour ?? 6)}:00`],
+          ["Quiet Frontlight", `${qPol ? qPol.quiet_fl_intensity : (sched.quiet_hours?.quiet_fl_intensity ?? 0)} / 24`],
+        ],
+      });
+      sections.push({
+        title: "E-Ink Display & Orientation",
+        pol: dPol,
+        items: [
+          ["Orientation", dPol ? dPol.eink_orientation : (disp.orientation || "portrait")],
+          ["Theme", dPol ? dPol.eink_theme : (disp.theme || "auto")],
+          ["Daytime Frontlight", `${dPol ? dPol.eink_frontlight : (disp.kindle_fl_intensity ?? 0)} / 24`],
+          ["Contrast / Dither", `${dPol ? dPol.eink_contrast : (disp.contrast ?? 1.15)} · ${(dPol ? dPol.eink_dither : disp.dither) ? "1-bit Dither" : "8-bit Gray"}`],
+          ["Page Transition", dPol ? dPol.eink_page_transition : (disp.page_transition || "sweep_lr")],
+        ],
+      });
+      sections.push({
+        title: "Power, Standby & Battery Save",
+        pol: pwPol,
+        items: [
+          ["Standby Screen", (pwPol ? pwPol.eink_standby_page_id : disp.standby_page_id) || "Freeze Current Page"],
+          ["Frontlight Timeout", `${pwPol ? pwPol.eink_fl_timeout_seconds : (disp.fl_timeout_seconds ?? 0)} sec`],
+          ["Battery Save", (pwPol ? pwPol.eink_bs_enabled : bs.enabled !== false) ? `Stage 1 ≤ ${pwPol ? pwPol.eink_bs_low_pct : (bs.low_threshold_percent ?? 20)}% · Stage 2 ≤ ${pwPol ? pwPol.eink_bs_crit_pct : (bs.critical_threshold_percent ?? 10)}%` : "Disabled"],
+        ],
+      });
+      sections.push({
+        title: "Touch & Hot-Corners",
+        pol: tPol,
+        items: [
+          ["Touch Controls", (tPol ? tPol.eink_gest_enabled : gest.enabled !== false) ? "Enabled" : "Disabled"],
+          ["Top-Left / Top-Right", `${tPol ? tPol.eink_hot_corner_tl : (gest.hot_corner_tl || "disabled")} / ${tPol ? tPol.eink_hot_corner_tr : (gest.hot_corner_tr || "open_settings")}`],
+          ["Bottom-Left / Bottom-Right", `${tPol ? tPol.eink_hot_corner_bl : (gest.hot_corner_bl || "prev_page")} / ${tPol ? tPol.eink_hot_corner_br : (gest.hot_corner_br || "next_page")}`],
+          ["Long-Press", tPol ? tPol.eink_long_press : (gest.long_press || "exit_dashboard")],
+        ],
+      });
+      sections.push({
+        title: "Assigned Pages",
+        pol: pPol,
+        items: [["Active Pages", effPageNames.length ? effPageNames.join(", ") : "All enabled E-Ink pages"]],
+      });
+    }
+
+    body.innerHTML = sections.map((sec) => `
+      <div class="mdm-eff-sec">
+        <div class="mdm-eff-sec-head">
+          <strong style="font-size:13px;">${escapeHtml(sec.title)}</strong>
+          <div class="mdm-inline">
+            <span class="mdm-pill ${sec.pol ? "accent" : ""}">${escapeHtml(sec.pol ? `Policy: ${sec.pol.name}` : "Device default")}</span>
+            ${sec.pol ? `<button type="button" class="btn btn-secondary btn-sm" data-eff-edit-pol="${escapeHtml(sec.pol.id)}">Edit Policy</button>` : ""}
+          </div>
+        </div>
+        <div class="mdm-eff-kv-grid">
+          ${sec.items.map(([k, v]) => `<div class="mdm-eff-kv"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join("")}
+        </div>
+      </div>`).join("");
+
+    body.querySelectorAll("[data-eff-edit-pol]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pid = btn.getAttribute("data-eff-edit-pol");
+        dlg.close();
+        activeNav = "policies";
+        showSectionShell("policies");
+        openPolicyEditor(pid);
+      });
+    });
+    dlg.showModal();
   }
 
   wireUi();

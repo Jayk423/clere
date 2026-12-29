@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Devices — Fleet &amp; MDM Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=16">
+  <link rel="stylesheet" href="../mdm.css?v=17">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -362,8 +362,13 @@
               </div>
 
               <div class="mdm-card">
-                <h3>Effective Configuration Preview</h3>
-                <p class="muted" style="margin:0 0 10px;font-size:12px;">Shows which policy currently governs each section on this tablet.</p>
+                <div class="mdm-card-head" style="margin-bottom:8px;">
+                  <div>
+                    <h3 style="margin:0;">Effective Configuration Preview</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Shows which policy currently governs each section on this tablet.</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-view-effective">View Effective Policy</button>
+                </div>
                 <div id="dev-effective-preview" class="mdm-effective-list"></div>
               </div>
             </div>
@@ -553,8 +558,13 @@
               </div>
 
               <div class="mdm-card">
-                <h3>Effective Configuration Preview</h3>
-                <p class="muted" style="margin:0 0 10px;font-size:12px;">Shows which policy currently governs each section on this E-Ink display.</p>
+                <div class="mdm-card-head" style="margin-bottom:8px;">
+                  <div>
+                    <h3 style="margin:0;">Effective Configuration Preview</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Shows which policy currently governs each section on this E-Ink display.</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-eink-view-effective">View Effective Policy</button>
+                </div>
                 <div id="eink-effective-preview" class="mdm-effective-list"></div>
               </div>
             </div>
@@ -1094,17 +1104,21 @@
                 <h3 style="margin:0;">Tablet Pages</h3>
                 <span class="mdm-pill" id="pages-tablet-count">0</span>
               </div>
+              <div class="mdm-btn-row" role="toolbar" aria-label="Tablet pages bulk actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-pg-bulk-tab-devs" disabled>Assign to Tablets…</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-pg-bulk-tab-pols" disabled>Assign to Policies…</button>
+              </div>
             </div>
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="pages-tablet-caption">
               <table class="mdm-table">
                 <caption id="pages-tablet-caption" class="visually-hidden">Clere Studio tablet pages and assignments</caption>
                 <thead>
                   <tr>
+                    <th scope="col" class="mdm-col-check"><input type="checkbox" id="pages-tab-select-all" aria-label="Select all tablet pages"></th>
                     <th scope="col">Studio Page</th>
                     <th scope="col">Widgets</th>
                     <th scope="col">Assigned Tablets</th>
                     <th scope="col">Assigned Policies</th>
-                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="pages-tablet-tbody"></tbody>
@@ -1118,17 +1132,21 @@
                 <h3 style="margin:0;">E-Ink Pages</h3>
                 <span class="mdm-pill" id="pages-eink-count">0</span>
               </div>
+              <div class="mdm-btn-row" role="toolbar" aria-label="E-Ink pages bulk actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-pg-bulk-eink-devs" disabled>Assign to E-Ink…</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-pg-bulk-eink-pols" disabled>Assign to Policies…</button>
+              </div>
             </div>
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="pages-eink-caption">
               <table class="mdm-table">
                 <caption id="pages-eink-caption" class="visually-hidden">Clere Studio E-Ink pages and assignments</caption>
                 <thead>
                   <tr>
+                    <th scope="col" class="mdm-col-check"><input type="checkbox" id="pages-eink-select-all" aria-label="Select all E-Ink pages"></th>
                     <th scope="col">Studio Page</th>
                     <th scope="col">Widgets</th>
                     <th scope="col">Assigned E-Ink Devices</th>
                     <th scope="col">Assigned Policies</th>
-                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="pages-eink-tbody"></tbody>
@@ -1439,31 +1457,67 @@
     </form>
   </dialog>
 
-  <!-- Core Settings Modal (Native on /mdm/ — Home Assistant, Philips Hue, AI, Backup & Restore) -->
-  <dialog id="mdm-settings-dialog" closedby="any" aria-labelledby="mdm-settings-title">
+  <!-- Bulk Page Assignment Dialog -->
+  <dialog id="mdm-bulk-pages-dialog" closedby="any" aria-labelledby="mdm-bulk-pages-title" style="max-width:500px;width:92vw;">
+    <div class="dialog-header">
+      <h1 id="mdm-bulk-pages-title">Bulk Assign Pages</h1>
+      <button type="button" class="btn-icon" id="btn-bulk-pg-close" aria-label="Close" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <form id="mdm-bulk-pages-form" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+      <p class="muted" id="mdm-bulk-pg-desc" style="margin:0;font-size:12.5px;">Select targets to assign the chosen pages to.</p>
+      <div>
+        <label for="mdm-bulk-pg-op">Action</label>
+        <select id="mdm-bulk-pg-op">
+          <option value="add">Add selected pages to checked targets</option>
+          <option value="remove">Remove selected pages from checked targets</option>
+        </select>
+      </div>
+      <div id="mdm-bulk-pg-targets" class="mdm-checklist" style="max-height:240px;overflow-y:auto;"></div>
+      <div class="mdm-form-footer" style="padding-top:4px;border:none;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-pg-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="btn-bulk-pg-confirm">Apply</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Read-Only Effective Policy Viewer Dialog -->
+  <dialog id="mdm-effective-dialog" closedby="any" aria-labelledby="mdm-effective-title">
     <div class="dialog-header">
       <div class="mdm-inline">
-        <h1 id="mdm-settings-title">Settings</h1>
-        <span class="mdm-pill" id="ms-save-pill">Core Integrations &amp; Backup</span>
+        <h1 id="mdm-effective-title">Effective Policy</h1>
+        <span class="mdm-pill" id="mdm-effective-sub">Read-only</span>
+      </div>
+      <button type="button" class="btn-icon" id="btn-eff-close" aria-label="Close Effective Policy" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div id="mdm-effective-body" class="mdm-eff-body"></div>
+  </dialog>
+
+  <!-- Core Settings Modal (Matches Studio Settings layout) -->
+  <dialog id="mdm-settings-dialog" closedby="any" aria-labelledby="mdm-settings-title">
+    <div class="dialog-header">
+      <div class="mdm-inline" style="gap:10px;">
+        <h1 id="mdm-settings-title">Studio Settings</h1>
+        <span class="mdm-pill" id="ms-save-pill">Integrations &amp; Backup</span>
       </div>
       <button type="button" class="btn-icon" id="btn-ms-close" aria-label="Close Settings" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
 
     <div class="ms-split">
       <nav class="ms-nav" role="tablist" aria-label="Core settings sections">
-        <button type="button" class="mdm-rail-btn active" role="tab" aria-selected="true" data-ms-tab="ha">
+        <div class="ms-nav-label">Integrations &amp; Backup</div>
+        <button type="button" class="ms-nav-btn active" role="tab" aria-selected="true" data-ms-tab="ha">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <span>Home Assistant</span>
         </button>
-        <button type="button" class="mdm-rail-btn" role="tab" aria-selected="false" data-ms-tab="hue">
+        <button type="button" class="ms-nav-btn" role="tab" aria-selected="false" data-ms-tab="hue">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
           <span>Philips Hue</span>
         </button>
-        <button type="button" class="mdm-rail-btn" role="tab" aria-selected="false" data-ms-tab="ai">
+        <button type="button" class="ms-nav-btn" role="tab" aria-selected="false" data-ms-tab="ai">
           <svg class="ico" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5L9.8 6.2L15.5 8L9.8 9.8L8 15.5L6.2 9.8L0.5 8L6.2 6.2Z"/></svg>
           <span>AI</span>
         </button>
-        <button type="button" class="mdm-rail-btn" role="tab" aria-selected="false" data-ms-tab="backup">
+        <button type="button" class="ms-nav-btn" role="tab" aria-selected="false" data-ms-tab="backup">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Backup &amp; Restore</span>
         </button>
@@ -1472,86 +1526,114 @@
       <div class="ms-panes">
         <!-- Tab 1: Home Assistant -->
         <section class="mdm-pane" data-ms-pane="ha" role="tabpanel">
+          <div class="ms-pane-head">
+            <h2>Home Assistant Connection</h2>
+            <p class="muted">Configure once and share across all Home Assistant cards, including searchable entity picking and live state-change updates.</p>
+          </div>
           <form id="ms-ha-form" class="mdm-pane">
-            <div class="mdm-card">
-              <div class="mdm-card-head">
-                <div>
-                  <h3>Home Assistant Connection</h3>
-                  <p class="muted" style="margin:2px 0 0;font-size:12px;">Shared across all Home Assistant cards and live state-change updates.</p>
-                </div>
-                <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            <fieldset class="ms-fieldset">
+              <legend>Server &amp; Access Token</legend>
+              <div>
+                <label for="ms-ha-url">Home Assistant URL</label>
+                <input type="url" id="ms-ha-url" placeholder="http://homeassistant.local:8123">
               </div>
-              <div class="mdm-form-grid" style="margin-top:12px;">
-                <div style="grid-column:1/-1;"><label for="ms-ha-url">Home Assistant URL</label><input type="url" id="ms-ha-url" placeholder="http://homeassistant.local:8123"></div>
-                <div style="grid-column:1/-1;"><label for="ms-ha-token">Long-Lived Access Token<span class="mdm-help-slot" data-help="Generate this in Home Assistant under Profile → Security → Long-Lived Access Tokens." data-help-label="HA Token"></span></label><input type="password" id="ms-ha-token" placeholder="Paste token from HA Profile → Security" autocomplete="off"></div>
-                <div><label for="ms-ha-poll">Live E-Ink State-Change Poll (sec, 0 = off)</label><input type="number" id="ms-ha-poll" min="0" max="3600" value="60"></div>
+              <div>
+                <label for="ms-ha-token">Long-Lived Access Token<span class="mdm-help-slot" data-help="Generate this in Home Assistant under Profile → Security → Long-Lived Access Tokens." data-help-label="HA Token"></span></label>
+                <input type="password" id="ms-ha-token" placeholder="Paste token from HA Profile → Security" autocomplete="off">
               </div>
-              <div class="mdm-inline" style="justify-content:space-between;margin-top:12px;">
+              <div class="ms-row-between">
                 <span class="muted" id="ms-ha-status" style="font-size:12px;">Not tested yet</span>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ha-test">Test Connection</button>
+                <div class="mdm-btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ha-test">Test Connection</button>
+                  <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                </div>
               </div>
-            </div>
+            </fieldset>
+            <fieldset class="ms-fieldset">
+              <legend>Live E-Ink Updates</legend>
+              <div class="ms-form-grid">
+                <div>
+                  <label for="ms-ha-poll">State-Change Check Interval (sec)<span class="mdm-help-slot" data-help="Polls displayed Home Assistant entities and triggers a partial E-Ink refresh when a state changes. Set to 0 to disable." data-help-label="HA Poll Interval"></span></label>
+                  <input type="number" id="ms-ha-poll" min="0" max="3600" value="60">
+                </div>
+              </div>
+            </fieldset>
           </form>
         </section>
 
         <!-- Tab 2: Philips Hue -->
         <section class="mdm-pane hidden" data-ms-pane="hue" role="tabpanel">
-          <div class="mdm-card">
-            <h3>Paired Philips Hue Bridges (CLIP v2)</h3>
-            <div id="ms-hue-list" class="mdm-checklist" style="margin-top:8px;"></div>
+          <div class="ms-pane-head">
+            <h2>Philips Hue Bridges (CLIP v2)</h2>
+            <p class="muted">Pair one or more local Philips Hue Bridges for direct low-latency room, light, scene, plug, and sensor control with real-time SSE sync.</p>
           </div>
-          <div class="mdm-card">
-            <h3>Pair a New Bridge</h3>
-            <div class="mdm-form-grid" style="margin-top:8px;">
+          <fieldset class="ms-fieldset">
+            <legend>Paired Bridges</legend>
+            <div id="ms-hue-list" class="mdm-checklist"></div>
+          </fieldset>
+          <fieldset class="ms-fieldset">
+            <legend>Pair a New Bridge</legend>
+            <div class="ms-form-grid">
               <div><label for="ms-hue-ip">Bridge IP Address</label><input type="text" id="ms-hue-ip" placeholder="192.168.1.50"></div>
-              <div><label for="ms-hue-name">Friendly Name (optional)</label><input type="text" id="ms-hue-name" placeholder="Main Hue Bridge"></div>
+              <div><label for="ms-hue-name">Friendly Name (Optional)</label><input type="text" id="ms-hue-name" placeholder="Main Hue Bridge"></div>
             </div>
-            <div class="mdm-inline" style="justify-content:space-between;margin-top:10px;">
+            <div class="ms-row-between">
               <span class="muted" id="ms-hue-pair-status" style="font-size:12px;">Local-only HTTPS pairing (press bridge link button when prompted).</span>
               <div class="mdm-btn-row">
                 <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-ms-hue-cancel">Cancel</button>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-ms-hue-pair">Pair Bridge</button>
               </div>
             </div>
-          </div>
-          <form id="ms-hue-poll-form" class="mdm-card">
-            <div class="mdm-card-head">
-              <div>
-                <h3>Live E-Ink Fallback Polling</h3>
-                <p class="muted" style="margin:2px 0 0;font-size:12px;">Used only if a bridge's real-time SSE stream disconnects.</p>
+          </fieldset>
+          <form id="ms-hue-poll-form">
+            <fieldset class="ms-fieldset">
+              <legend>Live E-Ink Fallback Polling</legend>
+              <div class="ms-row-between">
+                <div style="flex:1;max-width:260px;"><label for="ms-hue-poll">Fallback Interval (sec, 0 = off)</label><input type="number" id="ms-hue-poll" min="0" max="3600" value="60"></div>
+                <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-end;">Save</button>
               </div>
-              <button type="submit" class="btn btn-primary btn-sm">Save</button>
-            </div>
-            <div class="mdm-form-grid" style="margin-top:10px;">
-              <div><label for="ms-hue-poll">Fallback Interval (sec, 0 = off)</label><input type="number" id="ms-hue-poll" min="0" max="3600" value="60"></div>
-            </div>
+            </fieldset>
           </form>
         </section>
 
         <!-- Tab 3: AI -->
         <section class="mdm-pane hidden" data-ms-pane="ai" role="tabpanel">
+          <div class="ms-pane-head">
+            <h2>AI Providers (Optional)</h2>
+            <p class="muted">Powers AI Briefing, Custom Prompt, Literary Clock, Trivia, News TL;DR, Arcade Games, and E-Ink Art.</p>
+          </div>
           <form id="ms-ai-form" class="mdm-pane">
-            <div class="mdm-card">
-              <div class="mdm-card-head">
-                <div>
-                  <h3>AI Providers (Optional)</h3>
-                  <p class="muted" style="margin:2px 0 0;font-size:12px;">Powers AI Briefing, Custom Prompt, Literary Clock, Trivia, News TL;DR, Arcade Games, and E-Ink Art.</p>
-                </div>
-                <button type="submit" class="btn btn-primary btn-sm">Save</button>
-              </div>
-              <label class="mdm-check-row" for="ms-ai-en" style="margin-top:10px;"><input type="checkbox" id="ms-ai-en"><span>Enable AI features</span></label>
-              <div class="mdm-form-grid" style="margin-top:10px;">
+            <fieldset class="ms-fieldset">
+              <legend>Provider &amp; Credentials</legend>
+              <label class="mdm-check-row" for="ms-ai-en"><input type="checkbox" id="ms-ai-en"><span>Enable AI features</span></label>
+              <div class="ms-form-grid">
                 <div>
                   <label for="ms-ai-prov">AI Provider</label>
                   <select id="ms-ai-prov">
                     <option value="gemini">Google Gemini</option>
                     <option value="anthropic">Anthropic Claude</option>
                     <option value="openai">OpenAI ChatGPT</option>
-                    <option value="openai_compatible">OpenAI-Compatible (Ollama / OpenRouter / Custom)</option>
+                    <option value="openai_compatible">OpenAI-Compatible (Ollama / OpenRouter)</option>
                   </select>
                 </div>
                 <div id="ms-ai-burl-wrap" class="hidden"><label for="ms-ai-burl">Base URL (`/v1`)</label><input type="url" id="ms-ai-burl" placeholder="http://localhost:11434/v1"></div>
-                <div style="grid-column:1/-1;"><label for="ms-ai-key">API Key</label><input type="password" id="ms-ai-key" placeholder="Paste API key" autocomplete="off"></div>
+              </div>
+              <div>
+                <label for="ms-ai-key">API Key</label>
+                <input type="password" id="ms-ai-key" placeholder="Paste API key" autocomplete="off">
+              </div>
+              <div class="ms-row-between">
+                <span class="muted" id="ms-ai-status" style="font-size:12px;">Not tested yet</span>
+                <div class="mdm-btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ai-models">Refresh Models</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ai-test">Test Connection</button>
+                  <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset class="ms-fieldset">
+              <legend>Models</legend>
+              <div class="ms-form-grid">
                 <div>
                   <label for="ms-ai-model">Text Model</label>
                   <input type="text" id="ms-ai-model" list="ms-ai-models-list" placeholder="e.g. gemini-3.5-flash-lite" autocomplete="off">
@@ -1567,28 +1649,20 @@
                   </select>
                 </div>
               </div>
-              <div class="mdm-inline" style="justify-content:space-between;margin-top:12px;flex-wrap:wrap;">
-                <span class="muted" id="ms-ai-status" style="font-size:12px;">Not tested yet</span>
-                <div class="mdm-btn-row">
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ai-models">Refresh Models</button>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-ms-ai-test">Test Connection</button>
-                </div>
-              </div>
-            </div>
+            </fieldset>
           </form>
         </section>
 
         <!-- Tab 4: Backup & Restore -->
         <section class="mdm-pane hidden" data-ms-pane="backup" role="tabpanel">
-          <div class="mdm-card">
-            <div class="mdm-card-head">
-              <div>
-                <h3>Create Backup</h3>
-                <p class="muted" id="ms-bk-inv" style="margin:2px 0 0;font-size:12px;">Loading inventory…</p>
-              </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-ms-bk-export">Download Backup</button>
-            </div>
-            <div class="mdm-form-grid" style="margin-top:10px;">
+          <div class="ms-pane-head">
+            <h2>Backup &amp; Restore</h2>
+            <p class="muted">Export portable backups of your configuration and media, restore onto any Clere instance, or roll back to a recent local snapshot.</p>
+          </div>
+          <fieldset class="ms-fieldset">
+            <legend>Create Backup</legend>
+            <div class="muted" id="ms-bk-inv" style="font-size:12px;">Loading instance inventory…</div>
+            <div class="ms-form-grid">
               <div>
                 <label for="ms-bk-fmt">Format</label>
                 <select id="ms-bk-fmt">
@@ -1598,25 +1672,35 @@
               </div>
               <div><label for="ms-bk-pass">Passphrase (optional, encrypts .zip)</label><input type="password" id="ms-bk-pass" placeholder="Leave blank for unencrypted" autocomplete="new-password"></div>
             </div>
-            <label class="mdm-check-row" for="ms-bk-photos" style="margin-top:8px;"><input type="checkbox" id="ms-bk-photos" checked><span>Include uploaded photos</span></label>
+            <label class="mdm-check-row" for="ms-bk-photos"><input type="checkbox" id="ms-bk-photos" checked><span>Include uploaded photos</span></label>
             <label class="mdm-check-row" for="ms-bk-videos"><input type="checkbox" id="ms-bk-videos" checked><span>Include ambient video wallpapers</span></label>
             <label class="mdm-check-row" for="ms-bk-scrub"><input type="checkbox" id="ms-bk-scrub"><span>Scrub secrets &amp; API keys (for sharing safely)</span></label>
-          </div>
+            <div class="ms-row-between">
+              <span class="muted" style="font-size:12px;"></span>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-ms-bk-export">Download Backup</button>
+            </div>
+          </fieldset>
 
-          <div class="mdm-card">
-            <h3>Restore from Backup</h3>
-            <div class="mdm-inline" style="margin-top:8px;flex-wrap:wrap;">
-              <input type="file" id="ms-bk-file" accept=".zip,.json,application/zip,application/json" style="width:auto;margin-top:0;">
-              <input type="password" id="ms-bk-rpass" placeholder="Passphrase (if encrypted)" autocomplete="off" style="width:200px;margin-top:0;">
+          <fieldset class="ms-fieldset">
+            <legend>Restore from Backup</legend>
+            <div class="ms-row-between">
+              <div class="mdm-inline" style="gap:8px;">
+                <input type="file" id="ms-bk-file" accept=".zip,.json,application/zip,application/json" class="visually-hidden">
+                <label for="ms-bk-file" class="btn btn-secondary btn-sm" style="margin:0;cursor:pointer;">Choose Backup File (.zip or .json)</label>
+                <span class="muted" id="ms-bk-file-name" style="font-size:12px;">No file selected</span>
+              </div>
+            </div>
+            <div class="ms-row-between">
+              <input type="password" id="ms-bk-rpass" placeholder="Passphrase (if encrypted)" autocomplete="off" style="flex:1;max-width:280px;margin-top:0;">
               <button type="button" class="btn btn-primary btn-sm" id="btn-ms-bk-restore">Restore Backup</button>
             </div>
-          </div>
+          </fieldset>
 
-          <div class="mdm-card">
-            <h3>Recent Local Snapshots</h3>
-            <p class="muted" style="margin:0 0 8px;font-size:12px;">Automatic safety snapshots saved before every config change.</p>
-            <div id="ms-bk-snaps" class="mdm-checklist"></div>
-          </div>
+          <fieldset class="ms-fieldset">
+            <legend>Recent Local Snapshots</legend>
+            <p class="muted" style="margin:0;font-size:12px;">Automatic safety snapshots saved before every config change and restore.</p>
+            <div id="ms-bk-snaps" class="ms-snaps-list"></div>
+          </fieldset>
         </section>
       </div>
     </div>
@@ -1624,6 +1708,6 @@
 
   <div id="mdm-help-pop" class="mdm-help-pop" popover="manual" role="tooltip"></div>
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=16" defer></script>
+  <script src="../mdm.js?v=17" defer></script>
 </body>
 </html>

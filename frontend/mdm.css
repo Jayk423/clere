@@ -203,6 +203,12 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: 
   border: 1px solid var(--border); background: var(--surface-alt); font-size: 12.5px; font-weight: 600; cursor: pointer;
   min-width: 0;
 }
+.mdm-chip-check.is-locked {
+  opacity: 0.62;
+  cursor: not-allowed;
+  background: color-mix(in srgb, var(--surface-alt) 75%, transparent);
+}
+.mdm-chip-check.is-locked input[type="checkbox"] { cursor: not-allowed; }
 .mdm-chip-check img { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; }
 .mdm-chip-check .mdm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .mdm-chip-check .mdm-chip-sub { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -219,7 +225,7 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: 
 .mdm-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .mdm-form-footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 label { font-size: 12px; font-weight: 600; color: var(--text); }
-input[type="text"], input[type="password"], input[type="number"], input[type="search"], select, textarea {
+input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="search"], select, textarea {
   width: 100%; margin-top: 4px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
   background: var(--surface-alt); color: var(--text); font-size: 13px; font-family: inherit;
 }
@@ -272,15 +278,78 @@ dialog::backdrop { background: rgba(0,0,0,0.68); overflow: hidden; overscroll-be
 
 #mdm-remote-dialog { width: min(980px, 95vw); max-width: 95vw; max-height: 94vh; }
 #mdm-remote-dialog[open] { display: flex; flex-direction: column; }
-#mdm-settings-dialog { width: min(880px, 95vw); max-width: 95vw; max-height: 90vh; }
-#mdm-settings-dialog[open] { display: flex; flex-direction: column; }
-.ms-split { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 460px; max-height: calc(90vh - 58px); overflow: hidden; }
-.ms-nav { border-right: 1px solid var(--border); background: var(--surface-alt); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
-.ms-panes { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-@media (max-width: 680px) {
+#mdm-settings-dialog {
+  width: min(880px, 94vw); max-width: 94vw;
+  height: min(640px, 88vh); max-height: 90vh;
+}
+#mdm-settings-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+#mdm-settings-dialog .dialog-header { padding: 14px 18px; flex-shrink: 0; }
+.ms-split {
+  display: grid; grid-template-columns: 224px minmax(0, 1fr);
+  flex: 1 1 auto; min-height: 0; overflow: hidden;
+}
+.ms-nav {
+  border-right: 1px solid var(--border); background: var(--surface-alt);
+  padding: 14px 12px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+}
+.ms-nav-label {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--muted); padding: 4px 10px 4px;
+}
+.ms-nav-btn {
+  display: flex; align-items: center; gap: 9px; width: 100%; flex: 0 0 auto;
+  padding: 9px 11px; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--text); font-size: 13px; font-weight: 500;
+  cursor: pointer; text-align: left;
+}
+.ms-nav-btn .ico { width: 16px; height: 16px; flex-shrink: 0; color: var(--muted); }
+.ms-nav-btn:hover { background: var(--surface); border-color: var(--border); }
+.ms-nav-btn.active {
+  background: var(--surface); border-color: var(--accent); color: var(--accent); font-weight: 600;
+}
+.ms-nav-btn.active .ico { color: var(--accent); }
+.ms-panes {
+  padding: 18px 22px; overflow-y: auto; min-width: 0;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.ms-pane-head { margin-bottom: 2px; }
+.ms-pane-head h2 { margin: 0 0 3px; font-size: 16px; font-weight: 700; }
+.ms-pane-head p { margin: 0; font-size: 12px; }
+.ms-fieldset {
+  margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px;
+  background: transparent; display: flex; flex-direction: column; gap: 10px;
+}
+.ms-fieldset legend { padding: 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ms-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ms-row-between {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-wrap: wrap; width: 100%;
+}
+.ms-snaps-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+@media (max-width: 720px) {
   .ms-split { grid-template-columns: 1fr; }
   .ms-nav { flex-direction: row; border-right: none; border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .ms-nav-label { display: none; }
+  .ms-nav-btn { width: auto; white-space: nowrap; }
+  .ms-form-grid { grid-template-columns: 1fr; }
 }
+
+/* Read-only Effective Policy Viewer Modal */
+#mdm-effective-dialog { width: min(760px, 94vw); max-width: 94vw; max-height: 88vh; }
+#mdm-effective-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.mdm-eff-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.mdm-eff-sec { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); overflow: hidden; }
+.mdm-eff-sec-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.mdm-eff-kv-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px 14px; padding: 10px 12px;
+}
+.mdm-eff-kv { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.mdm-eff-kv span { font-size: 11px; color: var(--muted); }
+.mdm-eff-kv strong { font-size: 12.5px; font-weight: 600; word-break: break-word; }
 .mdm-remote-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; overflow: auto; }
 .mdm-remote-setup { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-alt); }
 .mdm-remote-stage {
