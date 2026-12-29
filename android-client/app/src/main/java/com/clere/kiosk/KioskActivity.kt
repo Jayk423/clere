@@ -37,6 +37,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.webkit.WebSettingsCompat
@@ -58,15 +59,24 @@ class KioskActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var blackoutView: View
     private lateinit var setupContainer: LinearLayout
+    private lateinit var remoteIndicatorPill: TextView
 
     private var loadedUrl: String = ""
     private var cornerTapCount = 0
     private var lastCornerTapMs = 0L
+    private var pendingProjectionCb: ((Int, Intent?) -> Unit)? = null
 
     private val qrScanLauncher: ActivityResultLauncher<ScanOptions> =
         registerForActivityResult(ScanContract()) { result ->
             val contents = result.contents ?: return@registerForActivityResult
             handlePairingQr(contents)
+        }
+
+    private val mediaProjectionLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            val cb = pendingProjectionCb
+            pendingProjectionCb = null
+            cb?.invoke(res.resultCode, res.data)
         }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -110,7 +120,7 @@ class KioskActivity : AppCompatActivity() {
                     handler: SslErrorHandler?,
                     error: SslError?
                 ) {
-                    if (LocalTlsHelper.matchesPairedLocalServer(prefs, error?.url)) {
+                    if (LocalTlsHelper.matchesPinnedWebViewCert(prefs, error)) {
                         handler?.proceed()
                     } else {
                         handler?.cancel()
@@ -172,6 +182,33 @@ class KioskActivity : AppCompatActivity() {
         rootLayout.addView(
             cornerZone,
             FrameLayout.LayoutParams(cornerPx, cornerPx, Gravity.TOP or Gravity.END)
+        )
+
+        // Subtle, non-blocking on-tablet indicator pill shown only while live remote stream is active
+        remoteIndicatorPill = TextView(this).apply {
+            text = "● Remote session active"
+            textSize = 11.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.parseColor("#E2E8F0"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#CC0F172A"))
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), Color.parseColor("#6634D399"))
+            }
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            isClickable = false
+            isFocusable = false
+            visibility = View.GONE
+        }
+        rootLayout.addView(
+            remoteIndicatorPill,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = dp(10)
+            }
         )
 
         setContentView(rootLayout)
@@ -471,6 +508,28 @@ class KioskActivity : AppCompatActivity() {
         ClereAgentService.instance?.syncMotionDetector()
     }
 
+    fun setRemoteSessionActive(active: Boolean) {
+        runOnUiThread {
+            if (::remoteIndicatorPill.isInitialized) {
+                remoteIndicatorPill.visibility = if (active) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    fun requestMediaProjection(callback: (Int, Intent?) -> Unit) {
+        runOnUiThread {
+            try {
+                pendingProjectionCb = callback
+                val mpm = getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE)
+                    as android.media.projection.MediaProjectionManager
+                mediaProjectionLauncher.launch(mpm.createScreenCaptureIntent())
+            } catch (_: Exception) {
+                pendingProjectionCb = null
+                callback(RESULT_CANCELED, null)
+            }
+        }
+    }
+
     fun captureScreenshotBase64(): String {
         val latch = CountDownLatch(1)
         var encoded = ""
@@ -509,10 +568,12 @@ class KioskActivity : AppCompatActivity() {
             if (obj.optInt("clere_enroll", 0) == 1) {
                 val server = obj.optString("server_url", "").trim().trimEnd('/')
                 val enrollToken = obj.optString("enroll_token", "").trim()
+                val certPin = obj.optString("cert_sha256", "").trim()
                 if (server.isBlank() || enrollToken.isBlank()) {
                     Toast.makeText(this, "Invalid Clere Enrollment QR code", Toast.LENGTH_LONG).show()
                     return
                 }
+                prefs.serverCertSha256 = certPin
                 enrollNewDevice(server, enrollToken)
                 return
             }
@@ -520,6 +581,7 @@ class KioskActivity : AppCompatActivity() {
             val devId = obj.optString("device_id", "").trim()
             val token = obj.optString("token", "").trim()
             val kioskUrl = obj.optString("kiosk_url", "").trim()
+            val certPin = obj.optString("cert_sha256", "").trim()
             if (server.isBlank() || devId.isBlank() || token.isBlank()) {
                 Toast.makeText(this, "Invalid Clere Pairing QR code", Toast.LENGTH_LONG).show()
                 return
@@ -527,6 +589,7 @@ class KioskActivity : AppCompatActivity() {
             prefs.serverUrl = server
             prefs.deviceId = devId
             prefs.agentToken = token
+            prefs.serverCertSha256 = certPin
             if (kioskUrl.isNotBlank()) prefs.kioskUrl = kioskUrl
             Toast.makeText(this, "Paired with Clere!", Toast.LENGTH_SHORT).show()
             showDashboard(forceReconnect = true)

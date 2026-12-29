@@ -14,12 +14,18 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             val prefs = Prefs(context)
             if (prefs.isPaired()) {
-                ClereAgentService.start(context)
+                try {
+                    ClereAgentService.start(context)
+                } catch (_: Exception) {
+                }
             }
-            val launch = Intent(context, KioskActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            try {
+                val launch = Intent(context, KioskActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                context.startActivity(launch)
+            } catch (_: Exception) {
             }
-            context.startActivity(launch)
         }
     }
 }

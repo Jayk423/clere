@@ -57,7 +57,11 @@ class DeviceController(private val context: Context) {
             "browser_reload",
             "policy_sync",
             "motion_wake",
+            "screen_stream",
         )
+        if (ClereAccessibilityService.isRunning()) {
+            caps.add("remote_control")
+        }
         if (isDeviceOwner()) {
             caps.addAll(
                 listOf(
@@ -121,6 +125,8 @@ class DeviceController(private val context: Context) {
 
         return JSONObject().apply {
             put("is_device_owner", isDeviceOwner())
+            put("accessibility_enabled", ClereAccessibilityService.isRunning())
+            put("stream_active", ClereAgentService.instance?.isStreaming() == true)
             put("lock_task_active", isLockTaskActive())
             put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
             put("android_version", Build.VERSION.RELEASE ?: "")
@@ -306,7 +312,7 @@ class DeviceController(private val context: Context) {
     fun reconcileDeviceOwnerPolicies(activity: Activity? = null) {
         if (!isDeviceOwner()) return
         try {
-            val packages = (listOf(appCtx.packageName) + prefs.allowedPackages)
+            val packages = (listOf(appCtx.packageName, "com.android.systemui") + prefs.allowedPackages)
                 .map { it.trim() }
                 .filter { it.isNotBlank() }
                 .distinct()
@@ -326,6 +332,12 @@ class DeviceController(private val context: Context) {
 
             dpm.setKeyguardDisabled(adminComponent, prefs.lockTaskEnabled)
             dpm.setStatusBarDisabled(adminComponent, prefs.lockTaskEnabled)
+
+            // Ensure Clere's bundled AccessibilityService is permitted under Device Owner mode
+            try {
+                dpm.setPermittedAccessibilityServices(adminComponent, null)
+            } catch (_: Exception) {
+            }
 
             // Auto-grant CAMERA permission silently when Device Owner so Motion Wake works zero-touch
             if (prefs.motionWakeEnabled) {

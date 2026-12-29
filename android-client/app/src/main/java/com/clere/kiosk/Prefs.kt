@@ -25,6 +25,10 @@ class Prefs(context: Context) {
         get() = sp.getString("kiosk_url", "")?.trim() ?: ""
         set(value) = sp.edit().putString("kiosk_url", value.trim()).apply()
 
+    var serverCertSha256: String
+        get() = sp.getString("server_cert_sha256", "")?.trim()?.lowercase() ?: ""
+        set(value) = sp.edit().putString("server_cert_sha256", LocalTlsHelper.normalizeSha256(value)).apply()
+
     var kioskPin: String
         get() = sp.getString("kiosk_pin", "0000")?.ifBlank { "0000" } ?: "0000"
         set(value) = sp.edit().putString("kiosk_pin", value.ifBlank { "0000" }).apply()
@@ -144,6 +148,7 @@ class Prefs(context: Context) {
             .remove("device_id")
             .remove("agent_token")
             .remove("kiosk_url")
+            .remove("server_cert_sha256")
             .apply()
     }
 }

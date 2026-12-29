@@ -20,6 +20,7 @@ class ClereDeviceAdminReceiver : DeviceAdminReceiver() {
             extras.getString("device_id")?.let { if (it.isNotBlank()) prefs.deviceId = it }
             extras.getString("token")?.let { if (it.isNotBlank()) prefs.agentToken = it }
             extras.getString("kiosk_url")?.let { if (it.isNotBlank()) prefs.kioskUrl = it }
+            extras.getString("cert_sha256")?.let { if (it.isNotBlank()) prefs.serverCertSha256 = it }
             Log.i(TAG, "Zero-Touch provisioning extras saved for device=${prefs.deviceId}")
         }
         val launch = Intent(context, KioskActivity::class.java).apply {

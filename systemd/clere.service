@@ -16,6 +16,7 @@ Environment="DASHBOARDS_MEDIA_DIR=/var/lib/clere/photos"
 Environment="DASHBOARD_FRONTEND_DIR=/srv/web-apps/clere"
 Environment="DASHBOARDS_SSH_KEY=/var/lib/clere/.ssh/id_ed25519"
 Environment="HOME=/var/lib/clere"
+EnvironmentFile=-/etc/clere/clere.env
 ExecStart=/opt/clere/.venv/bin/python /opt/clere/backend/run.py
 Restart=on-failure
 RestartSec=5s
