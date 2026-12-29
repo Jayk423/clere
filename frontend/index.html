@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=76">
+  <link rel="stylesheet" href="./style.css?v=77">
 </head>
 <body>
   <header class="topbar">
@@ -1776,7 +1776,7 @@
       <div class="ak-remote-title-wrap">
         <h1 id="ak-remote-title">Remote Control</h1>
         <span class="dev-dot" id="ak-remote-dot" aria-hidden="true"></span>
-        <span class="muted ak-remote-status" id="ak-remote-status">Connecting…</span>
+        <span class="muted ak-remote-status" id="ak-remote-status" aria-live="polite">Connecting…</span>
       </div>
       <div class="ak-remote-head-actions">
         <span class="sync-badge" id="ak-remote-stats">— fps</span>
@@ -1813,7 +1813,7 @@
         <canvas id="ak-remote-canvas" width="960" height="600" aria-label="Live tablet screen — click to tap or drag to swipe"></canvas>
         <div class="ak-remote-ripple hidden" id="ak-remote-ripple" aria-hidden="true"></div>
         <div class="ak-remote-overlay" id="ak-remote-overlay">
-          <span id="ak-remote-overlay-text">Starting live screen stream…</span>
+          <span id="ak-remote-overlay-text" aria-live="polite">Starting live screen stream…</span>
         </div>
       </div>
 
@@ -1824,13 +1824,13 @@
           <button type="button" class="btn btn-secondary btn-sm" data-remote-key="recents" title="Android Recents">▢ Recents</button>
         </div>
         <form class="ak-remote-text-form" id="ak-remote-text-form">
-          <input type="text" id="ak-remote-text-input" placeholder="Type text into focused field…" autocomplete="off">
-          <button type="submit" class="btn btn-primary btn-sm">Send</button>
+          <input type="text" id="ak-remote-text-input" placeholder="Type text into focused field…" aria-label="Type text into focused field" autocomplete="off">
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-ak-remote-send">Send</button>
         </form>
       </div>
     </div>
   </dialog>
 
-  <script src="./app.js?v=174" defer></script>
+  <script src="./app.js?v=175" defer></script>
 </body>
 </html>

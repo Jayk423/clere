@@ -8050,6 +8050,24 @@
     let remoteLatencyMs = null;
     let remoteBusyDecode = false;
     let remoteA11yEnabled = false;
+    let remoteStreamLive = false;
+
+    function syncRemoteInputControls() {
+      const canControl = Boolean(remoteStreamLive && remoteA11yEnabled && remoteWs && remoteWs.readyState === WebSocket.OPEN);
+      const dlg = $("#ak-remote-dialog");
+      dlg?.querySelectorAll("[data-remote-key]").forEach((btn) => { btn.disabled = !canControl; });
+      if ($("#ak-remote-text-input")) $("#ak-remote-text-input").disabled = !canControl;
+      if ($("#btn-ak-remote-send")) $("#btn-ak-remote-send").disabled = !canControl;
+      $("#ak-remote-stage")?.classList.toggle("view-only", !canControl);
+    }
+
+    function formatRemoteError(rawErr) {
+      const s = String(rawErr || "Stream failed to start");
+      if (/unsupported command.*stream\.start/i.test(s)) {
+        return "This tablet is running an older Clere App version. Click Push OTA APK in the Clere App tab to upgrade to v1.5.0+.";
+      }
+      return s;
+    }
 
     function closeRemoteSession() {
       if (remotePingTimer) { clearInterval(remotePingTimer); remotePingTimer = null; }
@@ -8061,6 +8079,8 @@
       remoteFramesInWindow = 0;
       remoteLatencyMs = null;
       remoteBusyDecode = false;
+      remoteStreamLive = false;
+      syncRemoteInputControls();
     }
 
     function updateRemoteA11yBadge(enabled) {
@@ -8077,6 +8097,7 @@
         $("#ak-remote-setup-box")?.classList.remove("hidden");
         $("#btn-ak-remote-setup")?.setAttribute("aria-expanded", "true");
       }
+      syncRemoteInputControls();
     }
 
     function openRemoteControlModal() {
@@ -8137,11 +8158,15 @@
                 $("#ak-remote-adb-media").textContent = msg.adb_project_media_cmd;
               }
             } else if (msg.type === "stream_started") {
+              remoteStreamLive = true;
+              syncRemoteInputControls();
               if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Live";
             } else if (msg.type === "stream_error") {
-              if ($("#ak-remote-overlay-text")) $("#ak-remote-overlay-text").textContent = msg.error || "Stream failed to start";
+              remoteStreamLive = false;
+              syncRemoteInputControls();
+              if ($("#ak-remote-overlay-text")) $("#ak-remote-overlay-text").textContent = formatRemoteError(msg.error);
               $("#ak-remote-overlay")?.classList.remove("hidden");
-              if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Error";
+              if ($("#ak-remote-status")) $("#ak-remote-status").textContent = "Upgrade needed";
             } else if (msg.type === "input_error") {
               showToast(msg.error || "Remote input failed");
               if (/accessibility/i.test(String(msg.error || ""))) {
@@ -8177,9 +8202,10 @@
         if (remoteWs !== ws) return;
         closeRemoteSession();
         $("#ak-remote-dot")?.classList.remove("online");
-        if ($("#ak-remote-status")) $("#ak-remote-status").textContent = ev.reason || "Disconnected";
+        const friendlyReason = formatRemoteError(ev.reason || "Disconnected");
+        if ($("#ak-remote-status")) $("#ak-remote-status").textContent = ev.reason ? (friendlyReason.length > 48 ? "Disconnected" : friendlyReason) : "Disconnected";
         if (dlg.open && ev.code !== 1000) {
-          if ($("#ak-remote-overlay-text")) $("#ak-remote-overlay-text").textContent = ev.reason || "Remote session ended";
+          if ($("#ak-remote-overlay-text")) $("#ak-remote-overlay-text").textContent = friendlyReason;
           $("#ak-remote-overlay")?.classList.remove("hidden");
         }
       });
@@ -8240,7 +8266,7 @@
         return { x, y };
       };
       canvas?.addEventListener("pointerdown", (ev) => {
-        if (ev.button !== 0 || !remoteWs || remoteWs.readyState !== WebSocket.OPEN) return;
+        if (ev.button !== 0 || !remoteStreamLive || !remoteA11yEnabled || !remoteWs || remoteWs.readyState !== WebSocket.OPEN) return;
         canvas.setPointerCapture(ev.pointerId);
         const { x, y } = normCoords(ev);
         dragStart = { x, y, clientX: ev.clientX, clientY: ev.clientY, t: Date.now() };
