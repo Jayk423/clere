@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const API_BASE = "/dashboards/api/kiosk";
+  const KIOSK_ROOT = new URL(window.location.pathname.endsWith("/") ? ".." : ".", window.location.href).href.replace(/\/+$/, "");
+  const API_BASE = `${KIOSK_ROOT}/api/kiosk`;
   const URL_QS = new URLSearchParams(window.location.search);
   const DEVICE_ID = URL_QS.get("device") || window.__CLERE_DEVICE_ID__ || "";
   const SINGLE_PAGE_ID = URL_QS.get("single_page") || "";
