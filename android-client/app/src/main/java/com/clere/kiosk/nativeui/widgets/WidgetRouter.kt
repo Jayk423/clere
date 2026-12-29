@@ -29,6 +29,7 @@ fun RenderNativeWidget(
     repo: BundleRepository,
     controller: DeviceController,
     onRunTabletAction: (String) -> Unit,
+    onOpenWebOverlay: (WebOverlaySpec) -> Unit = {},
 ) {
     // Games and specialized HTML widgets render cleanly via the single-widget WebView escape hatch
     if (widget.type == "kiosk_games" || widget.type == "qrcode") {
@@ -39,6 +40,7 @@ fun RenderNativeWidget(
             repo = repo,
             controller = controller,
             onRunTabletAction = onRunTabletAction,
+            onOpenWebOverlay = onOpenWebOverlay,
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -85,7 +87,7 @@ fun RenderNativeWidget(
             "photo" -> PhotoWidgetContent(widget, palette)
             "home_assistant" -> HomeAssistantWidgetContent(widget, palette, repo)
             "philips_hue" -> PhilipsHueWidgetContent(widget, palette, repo)
-            "kiosk_launcher" -> LauncherWidgetContent(widget, palette, controller, onRunTabletAction)
+            "kiosk_launcher" -> LauncherWidgetContent(widget, palette, controller, onRunTabletAction, onOpenWebOverlay)
             "ai_briefing", "ai_prompt", "text", "note", "sports" ->
                 GenericInfoWidgetContent(widget, palette)
             else -> WebWidgetSlot(
@@ -95,6 +97,7 @@ fun RenderNativeWidget(
                 repo = repo,
                 controller = controller,
                 onRunTabletAction = onRunTabletAction,
+                onOpenWebOverlay = onOpenWebOverlay,
                 modifier = Modifier.fillMaxSize(),
             )
         }

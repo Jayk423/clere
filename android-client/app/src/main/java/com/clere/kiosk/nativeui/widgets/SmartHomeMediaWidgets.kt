@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +110,12 @@ private fun parseRgbColor(arr: JSONArray?): Color? {
     return Color(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
 }
 
+data class WebOverlaySpec(
+    val title: String,
+    val url: String,
+    val autoOpenGame: String = "",
+)
+
 /** Tactile pill brightness slider matching Studio's Molten Silica slider bar with icon thumb. */
 @Composable
 private fun ClerePillSlider(
@@ -120,6 +127,8 @@ private fun ClerePillSlider(
     onCommit: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnCommit by rememberUpdatedState(onCommit)
     val frac = (if (isOn) valuePct else 0f).coerceIn(0f, 100f) / 100f
     BoxWithConstraints(
         modifier = modifier
@@ -131,18 +140,23 @@ private fun ClerePillSlider(
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val pct = ((offset.x / size.width.toFloat()) * 100f).coerceIn(1f, 100f)
-                    onValueChange(pct)
-                    onCommit(pct.toInt())
+                    latestOnChange(pct)
+                    latestOnCommit(pct.toInt())
                 }
             }
             .pointerInput(Unit) {
+                var dragPct = valuePct
                 detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        dragPct = ((offset.x / size.width.toFloat()) * 100f).coerceIn(1f, 100f)
+                        latestOnChange(dragPct)
+                    },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        val pct = ((change.position.x / size.width.toFloat()) * 100f).coerceIn(1f, 100f)
-                        onValueChange(pct)
+                        dragPct = ((change.position.x / size.width.toFloat()) * 100f).coerceIn(1f, 100f)
+                        latestOnChange(dragPct)
                     },
-                    onDragEnd = { onCommit(valuePct.toInt().coerceIn(1, 100)) },
+                    onDragEnd = { latestOnCommit(dragPct.toInt().coerceIn(1, 100)) },
                 )
             }
     ) {
@@ -620,6 +634,7 @@ fun LauncherWidgetContent(
     palette: ClerePalette,
     controller: DeviceController,
     onRunTabletAction: (String) -> Unit,
+    onOpenWebOverlay: (WebOverlaySpec) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val items = widget.settings.optJSONArray("items")
@@ -656,9 +671,10 @@ fun LauncherWidgetContent(
                         val it = items.optJSONObject(idx) ?: continue
                         val label = it.optString("label", "App")
                         val sub = it.optString("subtitle", it.optString("description", ""))
-                        val kind = it.optString("kind", "")
-                        val pkg = it.optString("package", it.optString("package_name", ""))
-                        val action = it.optString("action", "")
+                        val targetType = it.optString("target_type", it.optString("kind", "url")).trim().lowercase()
+                        val pkg = it.optString("package", it.optString("package_name", "")).trim()
+                        val tAction = it.optString("tablet_action", it.optString("action", "")).trim()
+                        val targetUrl = it.optString("url", "").trim()
                         val tint = iconTints[idx % iconTints.size]
 
                         Row(
@@ -671,9 +687,11 @@ fun LauncherWidgetContent(
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     when {
-                                        kind == "android_app" && pkg.isNotBlank() -> controller.launchApp(pkg)
-                                        kind == "tablet_action" && action.isNotBlank() -> onRunTabletAction(action)
+                                        targetType == "android_app" && pkg.isNotBlank() -> controller.launchApp(pkg)
+                                        targetType == "tablet_action" && tAction.isNotBlank() -> onRunTabletAction(tAction)
+                                        targetUrl.isNotBlank() && targetUrl != "#" -> onOpenWebOverlay(WebOverlaySpec(title = label, url = targetUrl))
                                         pkg.isNotBlank() -> controller.launchApp(pkg)
+                                        tAction.isNotBlank() -> onRunTabletAction(tAction)
                                     }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -736,10 +754,12 @@ fun WebWidgetSlot(
     repo: BundleRepository,
     controller: DeviceController,
     onRunTabletAction: (String) -> Unit,
+    onOpenWebOverlay: (WebOverlaySpec) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { Prefs(context) }
+    val latestOpenOverlay by rememberUpdatedState(onOpenWebOverlay)
     val devQ = if (prefs.deviceId.isNotBlank()) "&device=${URLEncoder.encode(prefs.deviceId, "UTF-8")}" else ""
 
     BoxWithConstraints(
@@ -751,6 +771,9 @@ fun WebWidgetSlot(
             repo.resolveServerUrl(
                 "/api/kiosk/v2/widget/${URLEncoder.encode(pageId, "UTF-8")}/${URLEncoder.encode(widget.id, "UTF-8")}.html?vw=$vw&vh=$vh&dpr=1$devQ"
             )
+        }
+        val kioskUrl = remember(devQ) {
+            repo.resolveServerUrl("/kiosk/${if (devQ.isNotBlank()) "?${devQ.removePrefix("&")}" else ""}")
         }
 
         AndroidView(
@@ -766,6 +789,26 @@ fun WebWidgetSlot(
                         override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
                             if (LocalTlsHelper.matchesPinnedWebViewCert(prefs, error)) handler?.proceed() else handler?.cancel()
                         }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            view?.evaluateJavascript(
+                                """
+                                (function(){
+                                  if (window.__clereNativeBridge) return;
+                                  window.__clereNativeBridge = true;
+                                  window.addEventListener('message', function(ev) {
+                                    var d = ev && ev.data;
+                                    if (!d || typeof d !== 'object') return;
+                                    if (d.type === 'kiosk-games-open' && window.clereAndroid && window.clereAndroid.openGame) {
+                                      window.clereAndroid.openGame(String(d.game || 'wordle'));
+                                    }
+                                  });
+                                })();
+                                """.trimIndent(),
+                                null,
+                            )
+                        }
                     }
                     addJavascriptInterface(
                         object {
@@ -775,6 +818,17 @@ fun WebWidgetSlot(
                             @JavascriptInterface fun runAction(act: String): Boolean {
                                 onRunTabletAction(act)
                                 return true
+                            }
+                            @JavascriptInterface fun openGame(gameId: String) {
+                                post {
+                                    latestOpenOverlay(
+                                        WebOverlaySpec(
+                                            title = gameId.replace("_", " ").replaceFirstChar { it.uppercase() },
+                                            url = kioskUrl,
+                                            autoOpenGame = gameId,
+                                        )
+                                    )
+                                }
                             }
                         },
                         "clereAndroid",
@@ -790,6 +844,118 @@ fun WebWidgetSlot(
                 }
             },
             modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun InAppWebOverlay(
+    spec: WebOverlaySpec,
+    repo: BundleRepository,
+    controller: DeviceController,
+    onRunTabletAction: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { Prefs(context) }
+    val resolvedUrl = remember(spec.url) { repo.resolveServerUrl(spec.url) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF090D16))
+    ) {
+        // Compact native overlay header bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(Color(0xFF111827))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x26FFFFFF))
+                        .clickable {
+                            val wv = webViewRef
+                            if (wv != null && wv.canGoBack()) wv.goBack() else onClose()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("← Back", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = spec.title.ifBlank { resolvedUrl },
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF2563EB))
+                    .clickable { onClose() }
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text("✕ Close", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    setBackgroundColor(AndroidColor.parseColor("#090d16"))
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    webViewClient = object : WebViewClient() {
+                        override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+                            if (LocalTlsHelper.matchesPinnedWebViewCert(prefs, error)) handler?.proceed() else handler?.cancel()
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            if (spec.autoOpenGame.isNotBlank()) {
+                                val g = spec.autoOpenGame.replace("'", "")
+                                view?.evaluateJavascript(
+                                    "setTimeout(function(){ window.KioskGames && window.KioskGames.open && window.KioskGames.open('$g'); }, 350);",
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface fun isNativeKiosk(): Boolean = true
+                            @JavascriptInterface fun isDeviceOwner(): Boolean = controller.isDeviceOwner()
+                            @JavascriptInterface fun launchApp(pkg: String): Boolean = controller.launchApp(pkg)
+                            @JavascriptInterface fun runAction(act: String): Boolean {
+                                onRunTabletAction(act)
+                                return true
+                            }
+                        },
+                        "clereAndroid",
+                    )
+                    loadUrl(resolvedUrl)
+                    webViewRef = this
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         )
     }
 }

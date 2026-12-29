@@ -46,7 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clere.kiosk.DeviceController
+import com.clere.kiosk.nativeui.widgets.InAppWebOverlay
 import com.clere.kiosk.nativeui.widgets.RenderNativeWidget
+import com.clere.kiosk.nativeui.widgets.WebOverlaySpec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
@@ -91,6 +93,7 @@ fun NativeKioskScreen(
 
     var showDots by remember { mutableStateOf(false) }
     var lastSwipeMs by remember { mutableLongStateOf(0L) }
+    var activeOverlay by remember { mutableStateOf<WebOverlaySpec?>(null) }
 
     LaunchedEffect(pagerState.currentPage) {
         showDots = true
@@ -175,6 +178,7 @@ fun NativeKioskScreen(
                                     repo = repo,
                                     controller = controller,
                                     onRunTabletAction = onRunTabletAction,
+                                    onOpenWebOverlay = { spec -> activeOverlay = spec },
                                 )
                             }
                         }
@@ -256,6 +260,18 @@ fun NativeKioskScreen(
                     }
                 }
             }
+        }
+
+        // In-app fullscreen WebView modal for URL Launcher items and Kiosk Games
+        val overlay = activeOverlay
+        if (overlay != null) {
+            InAppWebOverlay(
+                spec = overlay,
+                repo = repo,
+                controller = controller,
+                onRunTabletAction = onRunTabletAction,
+                onClose = { activeOverlay = null },
+            )
         }
     }
 }

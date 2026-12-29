@@ -173,10 +173,25 @@ class BundleRepository(
     }
 
     fun controlHaEntity(entityId: String, action: String, value: Any? = null) {
-        val body = JSONObject()
-            .put("entity_id", entityId)
-            .put("action", action)
-        if (value != null) body.put("value", value)
+        val body = JSONObject().put("entity_id", entityId)
+        when (action) {
+            "brightness", "set_brightness" -> {
+                body.put("action", "set_brightness")
+                if (value is Number) body.put("brightness_pct", value.toInt())
+            }
+            "percentage", "set_percentage" -> {
+                body.put("action", "set_percentage")
+                if (value is Number) body.put("percentage", value.toInt())
+            }
+            "position", "set_position" -> {
+                body.put("action", "set_position")
+                if (value is Number) body.put("position", value.toInt())
+            }
+            else -> {
+                body.put("action", action)
+                if (value != null) body.put("value", value)
+            }
+        }
         postJson("/api/kiosk/ha/control", body)
     }
 
@@ -185,22 +200,33 @@ class BundleRepository(
     }
 
     fun controlHueItem(itemId: String, action: String, value: Any? = null) {
-        val body = JSONObject()
-            .put("item_id", itemId)
-            .put("action", action)
-        if (value != null) body.put("value", value)
+        val body = JSONObject().put("item_id", itemId)
+        when (action) {
+            "brightness", "set_brightness" -> {
+                body.put("action", "set_brightness")
+                if (value is Number) body.put("brightness_pct", value.toInt())
+            }
+            "activate_scene" -> {
+                body.put("action", "activate_scene")
+                if (value != null) body.put("scene_id", value.toString())
+            }
+            else -> {
+                body.put("action", action)
+                if (value != null) body.put("value", value)
+            }
+        }
         postJson("/api/kiosk/hue/control", body)
     }
 
     fun interactWidget(pageId: String, widgetId: String, action: String, extra: Map<String, Any?> = emptyMap()) {
+        val itemIdx = (extra["item_index"] as? Number)?.toInt()
+            ?: (extra["index"] as? Number)?.toInt()
+            ?: 0
         val body = JSONObject()
             .put("page_id", pageId)
             .put("widget_id", widgetId)
-            .put("action", action)
-            .put("mode", "tablet")
-        for ((k, v) in extra) {
-            if (v != null) body.put(k, v)
-        }
+            .put("item_index", itemIdx)
+            .put("fresh", true)
         postJson("/api/kiosk/interact", body)
     }
 
@@ -213,8 +239,12 @@ class BundleRepository(
                     .url(url)
                     .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .build()
-                getClient().newCall(req).execute().use { /* consume */ }
-                delay(250L)
+                getClient().newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        Log.w(TAG, "POST $path -> HTTP ${resp.code}: ${resp.body?.string()?.take(180)}")
+                    }
+                }
+                delay(300L)
                 refreshNow(fresh = true)
             } catch (e: Exception) {
                 Log.w(TAG, "POST $path failed: ${e.message}")
