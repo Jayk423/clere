@@ -192,8 +192,17 @@ class ClereAgentService : Service() {
 
     fun startScreenStream(fps: Int = 12, maxWidth: Int = 960, quality: Int = 70): Triple<Int, Int, String> {
         val mgr = screenStreamManager ?: throw IllegalStateException("ScreenStreamManager unavailable")
-        val act = KioskActivity.currentInstance
-            ?: throw IllegalStateException("KioskActivity must be active to start screen capture")
+        // Wake the screen so the window surface is active before capturing frames
+        controller.screenOn()
+        var act = KioskActivity.currentInstance
+        if (act == null) {
+            controller.bringToForeground()
+            Thread.sleep(600L)
+            act = KioskActivity.currentInstance
+        }
+        if (act == null) {
+            throw IllegalStateException("KioskActivity must be active to start screen capture")
+        }
 
         val sendFrame: (ByteArray) -> Unit = { jpegBytes ->
             val ws = webSocket

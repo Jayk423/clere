@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -184,6 +185,57 @@ class ScreenStreamManager(private val context: Context) {
         active.set(true)
 
         val frameTick = object : Runnable {
+            private var consecutivePixelCopyFailures = 0
+
+            private fun encodeAndSend(bmp: Bitmap) {
+                try {
+                    baos.reset()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
+                    onFrame(baos.toByteArray())
+                } catch (exc: Exception) {
+                    Log.w(TAG, "Window frame encode error: ${exc.message}")
+                }
+            }
+
+            private fun scheduleNext(startedAt: Long) {
+                if (active.get()) {
+                    val elapsed = SystemClock.elapsedRealtime() - startedAt
+                    val delay = (intervalMs - elapsed).coerceAtLeast(16L)
+                    handler.postDelayed(this, delay)
+                } else {
+                    try {
+                        copyBmp.recycle()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
+            private fun fallbackCanvasCapture(startedAt: Long) {
+                activity.runOnUiThread {
+                    if (!active.get()) return@runOnUiThread
+                    var drawn = false
+                    try {
+                        val root = activity.window?.decorView?.rootView
+                        if (root != null && root.width > 0 && root.height > 0) {
+                            val c = Canvas(copyBmp)
+                            c.save()
+                            c.scale(targetW.toFloat() / root.width.toFloat(), targetH.toFloat() / root.height.toFloat())
+                            root.draw(c)
+                            c.restore()
+                            drawn = true
+                        }
+                    } catch (exc: Exception) {
+                        Log.w(TAG, "Fallback canvas draw failed: ${exc.message}")
+                    }
+                    handler.post {
+                        if (active.get() && drawn) {
+                            encodeAndSend(copyBmp)
+                        }
+                        scheduleNext(startedAt)
+                    }
+                }
+            }
+
             override fun run() {
                 if (!active.get()) {
                     try {
@@ -198,21 +250,20 @@ class ScreenStreamManager(private val context: Context) {
                     return
                 }
                 val startedAt = SystemClock.elapsedRealtime()
+                if (consecutivePixelCopyFailures >= 3) {
+                    fallbackCanvasCapture(startedAt)
+                    return
+                }
                 try {
                     PixelCopy.request(win, copyBmp, { result ->
                         if (active.get() && result == PixelCopy.SUCCESS) {
-                            try {
-                                baos.reset()
-                                copyBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
-                                onFrame(baos.toByteArray())
-                            } catch (exc: Exception) {
-                                Log.w(TAG, "Window frame encode error: ${exc.message}")
-                            }
-                        }
-                        if (active.get()) {
-                            val elapsed = SystemClock.elapsedRealtime() - startedAt
-                            val delay = (intervalMs - elapsed).coerceAtLeast(16L)
-                            handler.postDelayed(this, delay)
+                            consecutivePixelCopyFailures = 0
+                            encodeAndSend(copyBmp)
+                            scheduleNext(startedAt)
+                        } else if (active.get()) {
+                            consecutivePixelCopyFailures += 1
+                            Log.w(TAG, "PixelCopy result=$result (fail #$consecutivePixelCopyFailures), using canvas fallback")
+                            fallbackCanvasCapture(startedAt)
                         } else {
                             try {
                                 copyBmp.recycle()
@@ -221,10 +272,9 @@ class ScreenStreamManager(private val context: Context) {
                         }
                     }, handler)
                 } catch (exc: Exception) {
-                    Log.w(TAG, "PixelCopy request failed: ${exc.message}")
-                    if (active.get()) {
-                        handler.postDelayed(this, intervalMs)
-                    }
+                    consecutivePixelCopyFailures += 1
+                    Log.w(TAG, "PixelCopy request failed: ${exc.message}, using canvas fallback")
+                    fallbackCanvasCapture(startedAt)
                 }
             }
         }
