@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere MDM — Tablet Fleet Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=2">
+  <link rel="stylesheet" href="../mdm.css?v=3">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -122,9 +122,9 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-vol" aria-label="Apply media volume">Apply</button>
               </div>
               <div class="mdm-btn-row" style="margin-top:12px;">
-                <button type="button" class="btn btn-secondary btn-sm" data-media-act="previous">⏮ Prev</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-media-act="play_pause">⏯ Play / Pause</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-media-act="next">⏭ Next</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-media-act="previous"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>Prev</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-media-act="play_pause"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="4 5 12 12 4 19 4 5"/><line x1="16" y1="5" x2="16" y2="19"/><line x1="20" y1="5" x2="20" y2="19"/></svg>Play / Pause</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-media-act="next"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>Next</button>
               </div>
             </div>
           </div>
@@ -369,7 +369,7 @@
         </select>
         <span class="mdm-pill" id="mdm-remote-stats">— fps</span>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-remote-setup" aria-expanded="false">Setup / ADB</button>
-        <button type="button" class="btn-icon" id="btn-mdm-remote-close" aria-label="Close Remote Control" autofocus>✕</button>
+        <button type="button" class="btn-icon" id="btn-mdm-remote-close" aria-label="Close Remote Control" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
     </div>
 
@@ -405,11 +405,11 @@
 
       <div class="mdm-remote-toolbar">
         <div class="mdm-btn-row">
-          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="back" title="Android Back">◀ Back</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="home" title="Android Home">● Home</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="recents" title="Android Recents">▢ Recents</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="vol_down" title="Volume Down">🔉 −</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="vol_up" title="Volume Up">🔊 +</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="back" title="Android Back"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>Back</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="home" title="Android Home"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>Home</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="recents" title="Android Recents"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>Recents</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="vol_down" title="Volume Down" aria-label="Volume Down"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="16" y1="12" x2="22" y2="12"/></svg></button>
+          <button type="button" class="btn btn-secondary btn-sm" data-remote-key="vol_up" title="Volume Up" aria-label="Volume Up"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg></button>
           <button type="button" class="btn btn-secondary btn-sm" data-remote-action="screen.on" title="Wake Tablet">Wake</button>
           <button type="button" class="btn btn-secondary btn-sm" data-remote-action="screen.off" title="Sleep Tablet">Sleep</button>
           <button type="button" class="btn btn-secondary btn-sm" data-remote-action="browser.reload" title="Reload Dashboard">Reload</button>
@@ -427,7 +427,7 @@
   <dialog id="mdm-enroll-dialog" closedby="any" aria-labelledby="mdm-enroll-title" style="max-width:460px;">
     <div class="dialog-header">
       <h1 id="mdm-enroll-title">Enroll New Android Tablet</h1>
-      <button type="button" class="btn-icon" id="btn-mdm-enroll-close" aria-label="Close" autofocus>✕</button>
+      <button type="button" class="btn-icon" id="btn-mdm-enroll-close" aria-label="Close" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <div style="padding:16px;text-align:center;">
       <p class="muted" id="mdm-enroll-meta" style="margin:0 0 12px;font-size:12.5px;">Generating enrollment QR…</p>
@@ -440,6 +440,6 @@
   </dialog>
 
   <div id="mdm-toast" class="mdm-toast" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=2" defer></script>
+  <script src="../mdm.js?v=3" defer></script>
 </body>
 </html>

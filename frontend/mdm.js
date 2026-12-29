@@ -18,6 +18,8 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
   }
 
+  const BOLT_SVG = `<svg class="ico ico-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+
   function escapeHtml(s) {
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
@@ -128,7 +130,7 @@
       .map((d) => {
         const st = statusMap.get(d.id) || {};
         const online = Boolean(st.reachable);
-        const batt = st.battery_percent != null ? `${st.battery_percent}%${st.charging ? " ⚡" : ""}` : "—";
+        const batt = st.battery_percent != null ? `${st.battery_percent}%${st.charging ? ` ${BOLT_SVG}` : ""}` : "—";
         const ver = st.app_version ? `v${st.app_version}` : (d.android_kiosk?.enabled ? "Waiting" : "Disabled");
         return `
           <button type="button" class="mdm-dev-item ${d.id === selectedDeviceId ? "active" : ""}" ${d.id === selectedDeviceId ? 'aria-current="true"' : ""} data-select-dev="${escapeHtml(d.id)}">
@@ -138,7 +140,7 @@
             </div>
             <div class="mdm-dev-item-sub">
               <span>${st.is_device_owner ? "Device Owner" : (online ? "Standard" : "Offline")}</span>
-              <span>${escapeHtml(batt)}</span>
+              <span class="mdm-inline">${batt}</span>
             </div>
           </button>`;
       })
@@ -182,8 +184,8 @@
     $("#mdm-enabled").checked = Boolean(ak.enabled);
     $("#btn-mdm-remote").disabled = !online;
 
-    $("#tel-batt").textContent = st.battery_percent != null
-      ? `${st.battery_percent}%${st.charging ? " ⚡" : ""}${st.battery_temp_c != null ? ` · ${st.battery_temp_c}°C` : ""}`
+    $("#tel-batt").innerHTML = st.battery_percent != null
+      ? `${st.battery_percent}%${st.charging ? ` ${BOLT_SVG}` : ""}${st.battery_temp_c != null ? ` · ${escapeHtml(st.battery_temp_c)}°C` : ""}`
       : "—";
     $("#tel-wifi").textContent = st.wifi_ssid
       ? `${st.wifi_ssid}${st.wifi_signal_dbm != null ? ` (${st.wifi_signal_dbm} dBm)` : ""}`
