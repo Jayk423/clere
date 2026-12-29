@@ -57,13 +57,13 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         Live Kiosk
       </a>
-      <a class="btn btn-secondary btn-sm" id="btn-open-mdm" href="./mdm/" title="Open standalone Clere MDM Console for Android tablets">
+      <a class="btn btn-secondary btn-sm" id="btn-open-mdm" href="./mdm/" title="Manage Tablets, E-Ink Displays, Policies, Pages & Apps">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="6" x2="15" y2="6"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        MDM
+        Devices
       </a>
-      <button type="button" class="btn btn-secondary" id="btn-device">
-        <span class="dev-dot" id="topbar-dev-dot"></span>
-        <span id="topbar-dev-label">Devices</span>
+      <button type="button" class="btn btn-secondary" id="btn-device" title="Global Studio Settings (Location, Schedule, Integrations, Backup)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span id="topbar-dev-label">Settings</span>
       </button>
       <button type="button" class="btn btn-secondary" id="btn-save">Save</button>
       <button type="button" class="btn btn-primary" id="btn-render">
@@ -247,17 +247,14 @@
   <div id="widget-preview-pop" class="widget-preview-pop hidden" role="tooltip" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- Unified Kindle & Dashboard Settings Modal (Wide Sidebar Layout) -->
+  <!-- Global Studio Settings Modal -->
   <dialog id="device-dialog" class="device-dialog" closedby="any" aria-modal="true" aria-labelledby="device-title">
     <div class="dialog-header">
       <div class="dev-header-left">
-        <h1 id="device-title">Devices &amp; Settings</h1>
+        <h1 id="device-title">Studio Settings</h1>
         <span id="dev-autosave-pill" class="dev-autosave-pill" aria-live="polite">Auto-save on</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
-        <button type="button" class="btn-icon" id="btn-dev-poll" data-dev-scope="kindle" title="Refresh Kindle Status" aria-label="Refresh Kindle Status">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-        </button>
         <button type="button" class="btn-icon" id="btn-close-device" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -266,13 +263,9 @@
 
     <div class="dev-split-layout">
       <aside class="dev-sidebar">
-        <nav class="dev-nav" id="dev-nav" role="tablist" aria-label="Device and dashboard settings sections">
+        <nav class="dev-nav" id="dev-nav" role="tablist" aria-label="Studio settings sections">
           <div class="dev-nav-group-label">Global</div>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="devices">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-            <span>Devices &amp; Profiles</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="location">
+          <button type="button" class="dev-nav-btn active" role="tab" aria-selected="true" data-dev-tab="location">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             <span>Location &amp; Timezone</span>
           </button>
@@ -297,340 +290,15 @@
             <span>Backup &amp; Restore</span>
           </button>
 
-          <div class="dev-nav-group-label" style="margin-top:10px;">Device Settings</div>
-          <div class="dev-modal-picker-wrap">
-            <select id="dev-modal-picker" aria-label="Select device to configure"></select>
-          </div>
-
-          <div class="dev-side-status" id="dev-side-status-kindle" data-dev-scope="kindle">
-            <div class="dev-side-status-row">
-              <span class="dev-dot" id="dev-side-dot"></span>
-              <strong id="dev-side-state">Checking…</strong>
-            </div>
-            <div class="dev-side-meta">
-              <span id="dev-side-batt">—</span>
-              <span id="dev-side-sync">—</span>
-            </div>
-          </div>
-          <div class="dev-side-status hidden" id="dev-side-status-tablet" data-dev-scope="tablet">
-            <div class="dev-side-status-row">
-              <span class="dev-dot online" aria-hidden="true"></span>
-              <strong id="tab-side-name">Tablet Kiosk</strong>
-            </div>
-            <div class="dev-side-meta">
-              <span id="tab-side-dims">2000×1200</span>
-              <span id="tab-side-pages">—</span>
-            </div>
-          </div>
-
-          <button type="button" class="dev-nav-btn hidden" role="tab" aria-selected="false" data-dev-tab="tablet" data-dev-scope="tablet">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span>Display &amp; Orientation</span>
-          </button>
-          <button type="button" class="dev-nav-btn hidden" role="tab" aria-selected="false" data-dev-tab="android" data-dev-scope="tablet">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/><path d="M9 6h6"/></svg>
-            <span>Clere App</span>
-          </button>
-          <button type="button" class="dev-nav-btn active" role="tab" aria-selected="true" data-dev-tab="status" data-dev-scope="kindle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            <span>Status &amp; Controls</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="display" data-dev-scope="kindle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M12 5v2m0 10v2M5 12h2m10 0h2"/></svg>
-            <span>Display &amp; Orientation</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="standby" data-dev-scope="kindle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
-            <span>Power &amp; Standby</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="touch" data-dev-scope="kindle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
-            <span>Touch &amp; Hot-Corners</span>
-          </button>
-          <button type="button" class="dev-nav-btn" role="tab" aria-selected="false" data-dev-tab="logs" data-dev-scope="kindle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-            <span>Logs &amp; Network</span>
-          </button>
+          <div class="dev-nav-group-label" style="margin-top:14px;">Hardware &amp; Fleet</div>
+          <a class="dev-nav-btn" id="btn-settings-open-devices" href="./mdm/" style="text-decoration:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Device Manager →</span>
+          </a>
         </nav>
       </aside>
 
       <div class="dev-panes">
-        <!-- Pane: Multi-Device Profiles & Hardware Catalog -->
-        <section class="dev-pane hidden" data-dev-pane="devices" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Devices</h2>
-            <p class="muted">Manage any number of Tablets, Wall Displays, and E-Ink Readers from one server. Pick a generic device class or quick-fill from a known model.</p>
-          </div>
-          <fieldset>
-            <legend>Configured Devices</legend>
-            <div id="devices-list" style="display:flex;flex-direction:column;gap:10px;"></div>
-          </fieldset>
-          <fieldset>
-            <legend>Quick-Enroll Android Tablet via QR</legend>
-            <p class="muted" style="margin:0 0 10px;font-size:12px;">Install Clere App on a new Android tablet and scan this QR code to automatically create its device profile, detect its native resolution, and pair it.</p>
-            <div class="ak-btn-row">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-dev-enroll-qr" aria-expanded="false">Show Enrollment QR</button>
-              <a class="btn btn-secondary btn-sm ak-btn-link" href="./api/tablet/apk" download="clere-kiosk.apk">Download APK</a>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-enroll-refresh">Refresh Devices</button>
-            </div>
-            <div id="dev-enroll-qr-card" class="ak-qr-card hidden" style="margin-top:12px;">
-              <div class="ak-qr-title">New Android Tablet Enrollment QR</div>
-              <p class="muted" id="dev-enroll-qr-meta">Valid for 15 minutes · scan with Clere App's Scan Pairing QR button.</p>
-              <div id="dev-enroll-qr-svg" class="ak-qr-box"></div>
-            </div>
-          </fieldset>
-          <details class="ak-disclosure" id="dev-add-disclosure">
-            <summary>Add a New Device Manually</summary>
-            <div class="ak-disclosure-body">
-              <div class="form-grid">
-                <label>
-                  Device Type
-                  <select id="new-dev-class">
-                    <option value="generic_tablet">Tablet / Web Kiosk</option>
-                    <option value="generic_eink">E-Ink Reader (Monochrome)</option>
-                    <option value="generic_color_eink">Color E-Ink Display</option>
-                    <option value="generic_android_eink">Android E-Ink (WebView)</option>
-                  </select>
-                </label>
-                <label>
-                  Known Model Preset <span class="muted" style="font-weight:400;">(optional)</span>
-                  <select id="new-dev-hw">
-                    <option value="">None — custom settings</option>
-                  </select>
-                </label>
-                <label>
-                  Device Name
-                  <input type="text" id="new-dev-name" placeholder="e.g. Lenovo Tab One, Kitchen Display">
-                </label>
-                <label>
-                  Custom URL Path <span class="muted" style="font-weight:400;">(optional)</span>
-                  <input type="text" id="new-dev-slug" placeholder="e.g. tab-one or kitchen">
-                </label>
-                <label>
-                  Width (px)
-                  <input type="number" id="new-dev-w" min="320" max="4096" step="10" value="1920">
-                </label>
-                <label>
-                  Height (px)
-                  <input type="number" id="new-dev-h" min="320" max="4096" step="10" value="1200">
-                </label>
-                <label>
-                  Orientation
-                  <select id="new-dev-orient">
-                    <option value="landscape_cw">Landscape (Wide)</option>
-                    <option value="portrait">Portrait (Tall)</option>
-                  </select>
-                </label>
-                <label>
-                  HiDPI Scale Factor
-                  <input type="number" id="new-dev-scale" min="0.5" max="3.0" step="0.05" value="1.0">
-                </label>
-                <label id="new-dev-ip-wrap" class="hidden">
-                  Device IP <span class="muted" style="font-weight:400;">(optional, E-Ink SSH)</span>
-                  <input type="text" id="new-dev-ip" placeholder="192.168.1.50">
-                </label>
-                <label>
-                  Initial Pages
-                  <select id="new-dev-pages-mode">
-                    <option value="all">Share all pages of this type</option>
-                    <option value="blank">Start with a fresh blank page</option>
-                    <option value="pick">Pick specific existing pages…</option>
-                  </select>
-                </label>
-              </div>
-              <div id="new-dev-pages-pick" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);"></div>
-              <div id="new-dev-hw-note" class="muted" style="font-size:12px;margin-top:6px;"></div>
-              <div style="margin-top:10px;">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-add-device">+ Add Device</button>
-              </div>
-            </div>
-          </details>
-        </section>
-
-        <!-- Pane 0: Tablet Kiosk Display, Orientation & Idle -->
-        <section class="dev-pane hidden" data-dev-pane="tablet" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2 id="tab-pane-heading">Tablet Display &amp; Orientation</h2>
-            <p class="muted">Per-device orientation, canvas geometry, HiDPI scaling, default theme, and idle return behavior. Changes save automatically.</p>
-          </div>
-          <div class="dev-status-card">
-            <div class="dev-status-top">
-              <div class="dev-status-row">
-                <span class="dev-dot online" aria-hidden="true"></span>
-                <span id="tab-status-title">Live Browser Kiosk</span>
-              </div>
-              <a class="btn btn-secondary btn-sm" id="tab-open-live-btn" href="./kiosk/" target="_blank" rel="noopener">Open Live Kiosk</a>
-            </div>
-            <div class="telemetry-grid telemetry-grid-2x2">
-              <div class="tel-item"><span>Canvas Size</span><strong id="tab-stat-dims">2000 × 1200</strong></div>
-              <div class="tel-item"><span>Pages Enabled</span><strong id="tab-stat-pages">—</strong></div>
-              <div class="tel-item"><span>Default Theme</span><strong id="tab-stat-theme">—</strong></div>
-              <div class="tel-item"><span>Orientation / Idle</span><strong id="tab-stat-timing">—</strong></div>
-            </div>
-          </div>
-
-          <div id="tab-detected-vp" class="hidden" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.42);background:rgba(56,189,248,0.10);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;"></div>
-
-          <fieldset>
-            <legend>Orientation, Geometry &amp; Theme</legend>
-            <div class="form-grid">
-              <label>
-                Screen Orientation
-                <select id="set-tab-orient">
-                  <option value="landscape_cw">Landscape (Wide)</option>
-                  <option value="portrait">Portrait (Tall)</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl-help">HiDPI Scale Factor<span class="help-tip-slot" data-help="Adjusts UI density for high-DPI displays (e.g. 1.0 for standard tablets, 1.25 for iPad, 2.0 for 4K wall monitors)." data-help-label="HiDPI Scale Factor"></span></span>
-                <input type="number" id="set-tab-scale" min="0.5" max="3.0" step="0.05">
-              </label>
-              <label>
-                Canvas Width (px)
-                <input type="number" id="set-tab-width" min="320" max="4096" step="10">
-              </label>
-              <label>
-                Canvas Height (px)
-                <input type="number" id="set-tab-height" min="320" max="4096" step="10">
-              </label>
-              <label>
-                Default Kiosk Theme
-                <select id="set-tab-theme">
-                  <option value="ambient_dark">Ambient Dark (Molten Silica)</option>
-                  <option value="glass_light">Molten Silica Light</option>
-                  <option value="ambient_auto">Ambient Auto (Day/Night)</option>
-                  <option value="mcm_light">Mid-Century Light (Parchment)</option>
-                  <option value="mcm_dark">Mid-Century Dark (Walnut)</option>
-                  <option value="mcm_auto">Mid-Century Auto (System)</option>
-                  <option value="antique_os">Antique OS</option>
-                  <option value="orchard_os">Orchard OS</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl-help">Idle Return (sec)<span class="help-tip-slot" data-help="Returns the Tablet Kiosk to the primary scheduled page after this many seconds of inactivity. Set to 0 to disable." data-help-label="Idle Return"></span></span>
-                <input type="number" id="set-tab-idle" min="0" max="3600">
-              </label>
-              <label>
-                Canvas Padding (px)
-                <input type="number" id="set-tab-pad" min="0" max="64">
-              </label>
-              <label>
-                Widget Gap (px)
-                <input type="number" id="set-tab-gap" min="0" max="40">
-              </label>
-            </div>
-            <label class="checkbox-row" style="margin-top:8px;">
-              <input type="checkbox" id="set-tab-eink-webview">
-              <span>E-Ink WebView mode (disable animations &amp; video wallpapers for Android E-Ink tablets)</span>
-            </label>
-          </fieldset>
-
-          <fieldset>
-            <legend>Kiosk Endpoint</legend>
-            <div class="ak-adb-box" style="margin-top:0;">
-              <div class="ak-adb-head">
-                <span class="endpoint-label" style="margin:0;">Device Kiosk Full-Screen URL</span>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-tab-copy-url">Copy</button>
-              </div>
-              <code id="tab-kiosk-url">./kiosk/</code>
-            </div>
-          </fieldset>
-        </section>
-
-        <!-- Pane 0b: Clere App Summary (full management lives in standalone /mdm/ console) -->
-        <section class="dev-pane hidden" data-dev-pane="android" role="tabpanel">
-          <div class="dev-pane-head">
-            <div class="ak-pane-title-row">
-              <div>
-                <h2>Clere App &amp; MDM</h2>
-                <p class="muted">Remote Control, Volume, Hardware Guardrails, OTA updates, and Logs now live in the dedicated Clere MDM Console.</p>
-              </div>
-              <label class="ak-enable-toggle">
-                <input type="checkbox" id="set-ak-enabled">
-                <span>Enabled</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="dev-status-card">
-            <div class="dev-status-top">
-              <div class="dev-status-row">
-                <span class="dev-dot" id="ak-dot"></span>
-                <span id="ak-status-text">Not enabled</span>
-              </div>
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-                <span class="sync-badge ak-auth-badge" id="ak-auth-badge" title="Optional STUDIO_PASSWORD Basic Auth status">LAN Open</span>
-                <span class="sync-badge" id="ak-mode-badge">—</span>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-ak-refresh">Refresh</button>
-              </div>
-            </div>
-            <div class="telemetry-grid">
-              <div class="tel-item"><span>Battery</span><strong id="ak-tel-batt">—</strong></div>
-              <div class="tel-item"><span>Wi-Fi</span><strong id="ak-tel-wifi">—</strong></div>
-              <div class="tel-item"><span>Screen / Brightness</span><strong id="ak-tel-screen">—</strong></div>
-              <div class="tel-item"><span>App Version</span><strong id="ak-tel-ver">—</strong></div>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;">
-              <a class="btn btn-primary btn-sm" id="btn-ak-open-mdm" href="./mdm/">Open MDM Console →</a>
-              <span class="muted" id="ak-apk-meta" style="font-size:12px;">Checking server APK…</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- Pane 1: Status & Controls -->
-        <section class="dev-pane" data-dev-pane="status" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Status &amp; Remote Controls</h2>
-            <p class="muted">Live telemetry and instant commands over SSH.</p>
-          </div>
-          <div class="dev-status-card">
-            <div class="dev-status-top">
-              <div class="dev-status-row">
-                <span class="dev-dot" id="dev-dot"></span>
-                <span id="dev-status-text">Checking Kindle…</span>
-              </div>
-              <span class="sync-badge" id="dev-sync-badge">—</span>
-            </div>
-            <div class="telemetry-grid" id="dev-telemetry">
-              <div class="tel-item"><span>Battery</span><strong id="tel-batt">—</strong></div>
-              <div class="tel-item"><span>Power Draw</span><strong id="tel-power">—</strong></div>
-              <div class="tel-item"><span>Wi-Fi</span><strong id="tel-wifi">—</strong></div>
-              <div class="tel-item"><span>Uptime</span><strong id="tel-uptime">—</strong></div>
-              <div class="tel-item"><span>Storage Free</span><strong id="tel-storage">—</strong></div>
-              <div class="tel-item"><span>Device / MAC</span><strong id="tel-mac">—</strong></div>
-            </div>
-          </div>
-
-          <fieldset>
-            <legend>Remote Controls</legend>
-            <div class="geo-row" style="align-items:flex-end;">
-              <label style="flex:1;">
-                Quick Page Switch (Push Immediately)
-                <select id="dev-page-select"></select>
-              </label>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-dev-push-page">Push Page</button>
-            </div>
-            <div class="dev-actions-grid">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-dev-start">Start Dashboard</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-stop">Stop (Kindle UI)</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-clean">Anti-Ghosting Clean</button>
-              <button type="button" class="btn btn-danger btn-sm" id="btn-dev-reboot">Reboot Kindle</button>
-            </div>
-            <div class="dev-fl-row">
-              <label class="dev-fl-label">
-                <span class="lbl-inline"><span class="lbl-help">Live Frontlight<span class="help-tip-slot" data-help="Sets the Kindle frontlight immediately over SSH (0–24). Level 0 forces a true hardware LED cutoff with zero residual glow." data-help-label="Live Frontlight"></span></span><span><strong id="dev-fl-val">0</strong> / 24</span></span>
-                <input type="range" id="dev-fl-slider" min="0" max="24" value="0" aria-label="Live Frontlight (0 to 24)">
-              </label>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-fl">Apply Now</button>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="dev-autostart">
-              <span>Auto-start 24/7 dashboard on boot</span>
-              <span class="help-tip-slot" data-help="Launches dashboard mode automatically after a reboot (with a 30s grace delay for Wi-Fi). You can always exit back to the Kindle UI via long-press." data-help-label="Auto-start on boot"></span>
-            </label>
-          </fieldset>
-        </section>
-
         <!-- Pane 2: Schedule -->
         <section class="dev-pane hidden" data-dev-pane="schedule" role="tabpanel">
           <div class="dev-pane-head">
@@ -685,7 +353,7 @@
         </section>
 
         <!-- Pane 3: Location & Timezone -->
-        <section class="dev-pane hidden" data-dev-pane="location" role="tabpanel">
+        <section class="dev-pane" data-dev-pane="location" role="tabpanel">
           <div class="dev-pane-head">
             <h2>Location &amp; Timezone</h2>
             <p class="muted">Shared across all E-Ink and Tablet devices for Weather, Solar/Moon arcs, Clocks, and Page Schedules.</p>
@@ -1008,337 +676,6 @@
             </div>
           </fieldset>
         </section>
-
-        <!-- Pane 4: Display & Orientation -->
-        <section class="dev-pane hidden" data-dev-pane="display" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Display &amp; Orientation</h2>
-            <p class="muted">E-Ink screen rotation, default brightness, contrast, and spacing. Changes save automatically.</p>
-          </div>
-          <fieldset>
-            <legend>Screen Geometry &amp; Brightness</legend>
-            <div class="form-grid">
-              <label>
-                Screen Orientation
-                <select id="set-orientation">
-                  <option value="portrait">Portrait (758 × 1024)</option>
-                  <option value="landscape_cw">Landscape — USB Right (90° CW)</option>
-                  <option value="landscape_ccw">Landscape — USB Left (90° CCW)</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl-help">HiDPI Scale Factor<span class="help-tip-slot" data-help="Adjusts text and card density for high-PPI E-Ink panels (1.0 for 212 PPI Kindle PW1, 1.4–1.65 for 300 PPI Kindle PW5 / Kobo / PocketBook)." data-help-label="HiDPI Scale Factor"></span></span>
-                <input type="number" id="set-eink-scale" min="0.5" max="3.0" step="0.05">
-              </label>
-              <label>
-                Width (px)
-                <input type="number" id="set-eink-width" min="320" max="4096" step="2">
-              </label>
-              <label>
-                Height (px)
-                <input type="number" id="set-eink-height" min="320" max="4096" step="2">
-              </label>
-              <label>
-                <span class="lbl-help">Daytime Frontlight (0–24)<span class="help-tip-slot" data-help="Default Kindle frontlight intensity outside Quiet Hours. Level 0 turns the hardware LEDs completely off." data-help-label="Daytime Frontlight"></span></span>
-                <input type="number" id="set-fl" min="0" max="24" aria-label="Daytime Frontlight (0 to 24)">
-              </label>
-              <label>
-                <span class="lbl-help">Global E-Ink Theme<span class="help-tip-slot" data-help="Auto renders Light during the day and Dark during Quiet Hours. Light or Dark locks the theme across all pages." data-help-label="Global E-Ink Theme"></span></span>
-                <select id="set-theme">
-                  <option value="auto">Auto (Dark in Quiet Hours)</option>
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                  <option value="orchard_os">Orchard OS (Classic Pinstripes)</option>
-                  <option value="antique_os">Antique OS (Classic Bevels)</option>
-                  <option value="broadsheet">Broadsheet (Editorial Serif)</option>
-                </select>
-              </label>
-            </div>
-            <label class="checkbox-row" style="margin-top:8px;">
-              <input type="checkbox" id="set-eink-color">
-              <span>Color E-Ink panel (Kaleido 3 / Gallery color-boosted PNG rendering)</span>
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend>E-Ink Rendering &amp; Spacing</legend>
-            <div class="form-grid">
-              <label style="grid-column:1 / -1;">
-                <span class="lbl-inline"><span class="lbl-help">Contrast<span class="help-tip-slot" data-help="Adjusts grayscale contrast before e-ink conversion. Around 1.15 keeps typography crisp; lower values soften photo gradients." data-help-label="Contrast"></span></span><span id="set-contrast-val">1.15</span></span>
-                <input type="range" id="set-contrast" min="0.7" max="1.8" step="0.05">
-              </label>
-              <label>
-                Canvas Padding (px)
-                <input type="number" id="set-pad" min="0" max="32">
-              </label>
-              <label>
-                Widget Gap (px)
-                <input type="number" id="set-gap" min="0" max="24">
-              </label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="set-dither">
-              <span>Apply Floyd-Steinberg 1-bit dithering</span>
-              <span class="help-tip-slot" data-help="Converts grays into 1-bit stippled patterns across the whole canvas. Helpful for photo-heavy pages, while 8-bit grayscale (off) is sharper for text." data-help-label="Floyd-Steinberg dithering"></span>
-            </label>
-          </fieldset>
-          <details class="ak-disclosure">
-            <summary>Partial E-Ink Refresh &amp; Anti-Ghosting</summary>
-            <div class="ak-disclosure-body">
-              <label class="checkbox-row">
-                <input type="checkbox" id="set-fast-page-flip">
-                <span>Flicker-free page switching (partial refresh)</span>
-                <span class="help-tip-slot" data-help="Uses smooth partial refreshes (eips -g) without a full black flash when flipping pages, ticking clocks, or updating live market/weather widgets." data-help-label="Flicker-free page switching"></span>
-              </label>
-              <div class="form-grid" style="margin-top:8px;">
-                <label>
-                  <span class="lbl-help">Full Clean Every N Flips<span class="help-tip-slot" data-help="Triggers a full black-white anti-ghosting flash after N partial page flips to clear faint e-ink residue. Set to 0 to disable." data-help-label="Full Clean Every N Flips"></span></span>
-                  <input type="number" id="set-clean-flips" min="0" max="50" value="6">
-                </label>
-                <label>
-                  <span class="lbl-help">Page Transition Effect<span class="help-tip-slot" data-help="Uses the Kindle Paperwhite's 16 concurrent E-Ink hardware LUT pipelines to animate full-screen page refreshes (clock ticks stay instant)." data-help-label="Page Transition Effect"></span></span>
-                  <select id="set-page-transition">
-                    <option value="instant">Instant (Standard)</option>
-                    <option value="sweep_lr">Sweep (Left → Right)</option>
-                    <option value="sweep_tb">Sweep (Top → Bottom)</option>
-                    <option value="diagonal">16-Block Diagonal (Corner → Corner)</option>
-                    <option value="mosaic">16-Block Random Mosaic</option>
-                    <option value="checkerboard">16-Block Checkerboard (2-Wave)</option>
-                    <option value="ripple">16-Block Center-Out Ripple</option>
-                    <option value="spiral">16-Block Inward Spiral</option>
-                    <option value="curtain">Center-Out Curtain Wipe</option>
-                    <option value="random">Random Each Page</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          </details>
-        </section>
-
-        <!-- Pane 3: Power & Standby -->
-        <section class="dev-pane hidden" data-dev-pane="standby" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Power Button &amp; Soft Standby</h2>
-            <p class="muted">Pressing the physical Kindle power button turns off the frontlight and pauses updates while keeping Wi-Fi, SSH, and the dashboard alive.</p>
-          </div>
-          <fieldset>
-            <legend>Standby Behavior</legend>
-            <label>
-              <span class="lbl-help">Power Button Action / Standby Screen<span class="help-tip-slot" data-help="Chooses what appears when you press the Kindle's physical power button. Keeps Wi-Fi, SSH, and the dashboard daemon alive. You can also mark any page as standby in the left Pages sidebar." data-help-label="Power Button Action"></span></span>
-              <select id="set-standby-page">
-                <option value="">Keep Current Page (Freeze Screen)</option>
-                <option value="__frontlight_only__">Frontlight Off Only (Keep Dashboard Running)</option>
-                <option value="__blank_white__">Blank White Screen</option>
-              </select>
-            </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="set-standby-wake-tap">
-              Wake from standby on any screen tap (in addition to power button)
-            </label>
-            <label>
-              <span class="lbl-help">Power Button Double-Click Shortcut<span class="help-tip-slot" data-help="Pressing the Kindle's physical power button twice quickly (~0.85s) runs this shortcut instead of toggling standby. Leave Disabled (with Triple-Click also Disabled) for instant zero-delay single-press standby." data-help-label="Power Button Double-Click Shortcut"></span></span>
-              <select id="gest-power-double" class="gest-select" data-slot="power_double_press"></select>
-              <select id="gest-target-power_double_press" class="gest-page-target hidden" data-for-slot="power_double_press" aria-label="Target page for Power Button Double-Click"></select>
-            </label>
-            <label>
-              <span class="lbl-help">Power Button Triple-Click Shortcut<span class="help-tip-slot" data-help="Pressing the Kindle's physical power button three times quickly runs this shortcut." data-help-label="Power Button Triple-Click Shortcut"></span></span>
-              <select id="gest-power-triple" class="gest-select" data-slot="power_triple_press"></select>
-              <select id="gest-target-power_triple_press" class="gest-page-target hidden" data-for-slot="power_triple_press" aria-label="Target page for Power Button Triple-Click"></select>
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend>Frontlight Auto-Timeout</legend>
-            <div class="form-row">
-              <label>
-                <span class="lbl-help">Auto-Off After Interaction (sec)<span class="help-tip-slot" data-help="Turns the frontlight on to your Daytime Frontlight level when you tap the screen or press a power-button shortcut, then drops it back to true 0 after this many seconds. Set to 0 for Always On." data-help-label="Frontlight Auto-Timeout"></span></span>
-                <input type="number" id="set-fl-timeout" min="0" max="3600" value="0">
-              </label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="set-fl-always-usb">
-              <span>Keep frontlight continuously on while plugged into USB</span>
-              <span class="help-tip-slot" data-help="When enabled, the auto-off timeout only runs on battery power; plugging into USB keeps the frontlight on and unplugging starts the countdown." data-help-label="Always on while charging"></span>
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend>Automatic Battery Save</legend>
-            <div class="geo-row" style="justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <div>
-                <span class="muted" style="font-size:12px;">Status:</span>
-                <span id="bs-status-badge" class="sync-badge synced" style="margin-left:6px;">Off</span>
-              </div>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-bs-toggle">Enable Battery Save</button>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="set-bs-enabled">
-              <span>Enable two-stage automatic battery save when unplugged</span>
-              <span class="help-tip-slot" data-help="Automatically enters Stage 1 (soft save) at low battery and Stage 2 (Wi-Fi off) at critical battery. Exits automatically as soon as USB power is plugged in." data-help-label="Automatic Battery Save"></span>
-            </label>
-            <div class="form-row">
-              <label>
-                <span class="lbl-help">Stage 1: Low Battery %<span class="help-tip-slot" data-help="Activates Stage 1 when unplugged and battery drops to or below this %. Keeps Wi-Fi/SSH & touch alive and shows an ECO badge in the status bar." data-help-label="Stage 1 Low Battery"></span></span>
-                <input type="number" id="set-bs-low-pct" min="5" max="80" value="20">
-              </label>
-              <label>
-                <span class="lbl-help">Exit Hysteresis %<span class="help-tip-slot" data-help="Extra % above the threshold required before automatically exiting Battery Save, preventing rapid on/off toggling when readings fluctuate." data-help-label="Exit Hysteresis"></span></span>
-                <input type="number" id="set-bs-hyst" min="1" max="20" value="5">
-              </label>
-              <label>
-                <span class="lbl-help">Stage 1 Interval (min)<span class="help-tip-slot" data-help="Stretched data refresh interval used while Stage 1 Battery Save is active." data-help-label="Stage 1 Interval"></span></span>
-                <input type="number" id="set-bs-interval" min="15" max="360" value="60">
-              </label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="set-bs-pause-live">
-              <span>Pause 1-min clock &amp; live partial updates in Stage 1</span>
-              <span class="help-tip-slot" data-help="Stops 1-minute clock ticks, live stocks, Home Assistant polling, and 5-minute weather checks during Stage 1 to cut e-ink and Wi-Fi power draw." data-help-label="Pause live updates"></span>
-            </label>
-            <div class="form-row" style="align-items:center;">
-              <label class="checkbox-row" style="flex:1.4;margin:0;">
-                <input type="checkbox" id="set-bs-fl-override">
-                <span>Cap frontlight brightness in Stage 1</span>
-                <span class="help-tip-slot" data-help="Limits the frontlight to the Max Frontlight level during Stage 1 without raising it if your brightness is already lower." data-help-label="Cap frontlight"></span>
-              </label>
-              <label style="flex:1;">
-                <span class="lbl-help">Max Frontlight (0–24)<span class="help-tip-slot" data-help="Maximum frontlight level allowed during Stage 1 when capping is enabled. Set to 0 for true hardware LED off." data-help-label="Max Frontlight"></span></span>
-                <input type="number" id="set-bs-fl-level" min="0" max="24" value="4">
-              </label>
-            </div>
-            <label class="checkbox-row" style="margin-top:6px;">
-              <input type="checkbox" id="set-bs-crit-enabled">
-              <span>Stage 2: Turn Wi-Fi &amp; frontlight off at critical battery</span>
-              <span class="help-tip-slot" data-help="Displays a low-battery notice, forces frontlight to true 0, disables Wi-Fi, and polls locally every 60s for USB plug-in so the dashboard resumes automatically." data-help-label="Stage 2 Critical Save"></span>
-            </label>
-            <div class="form-row">
-              <label>
-                <span class="lbl-help">Stage 2: Critical Battery %<span class="help-tip-slot" data-help="Battery percentage at which the Kindle enters Stage 2 (Wi-Fi & frontlight off) when unplugged." data-help-label="Stage 2 Critical Battery"></span></span>
-                <input type="number" id="set-bs-crit-pct" min="3" max="50" value="10">
-              </label>
-              <label>
-                <span class="lbl-help">Periodic Wake Check (min)<span class="help-tip-slot" data-help="While in Stage 2 and still unplugged, how often the Kindle briefly turns Wi-Fi back on to check for server/config updates before sleeping again." data-help-label="Periodic Wake Check"></span></span>
-                <input type="number" id="set-bs-crit-wake" min="15" max="360" value="60">
-              </label>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Remote Test</legend>
-            <div class="geo-row" style="justify-content:space-between;align-items:center;">
-              <span class="muted" style="font-size:12px;">Toggle soft standby on the Kindle right now without touching the power button.</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-standby-toggle">Toggle Standby</button>
-            </div>
-          </fieldset>
-        </section>
-
-        <!-- Pane 4: Touch & Hot-Corners -->
-        <section class="dev-pane hidden" data-dev-pane="touch" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Touch, Hot-Corners &amp; Interactive Widgets</h2>
-            <p class="muted">Configure tap corners, widget interactions, and corner indicators. Changes save automatically.</p>
-          </div>
-          <fieldset>
-            <legend>Corner Shortcuts &amp; Hold</legend>
-            <label class="checkbox-row">
-              <input type="checkbox" id="gest-enabled">
-              Enable capacitive touchscreen controls in dashboard mode
-            </label>
-            <div class="form-grid">
-              <label>
-                Top-Left Corner (Tap)
-                <select id="gest-hc-tl" class="gest-select" data-slot="hot_corner_tl"></select>
-                <select id="gest-target-hot_corner_tl" class="gest-page-target hidden" data-for-slot="hot_corner_tl" aria-label="Target page for Top-Left Corner"></select>
-              </label>
-              <label>
-                Top-Right Corner (Tap)
-                <select id="gest-hc-tr" class="gest-select" data-slot="hot_corner_tr"></select>
-                <select id="gest-target-hot_corner_tr" class="gest-page-target hidden" data-for-slot="hot_corner_tr" aria-label="Target page for Top-Right Corner"></select>
-              </label>
-              <label>
-                Bottom-Left Corner (Tap)
-                <select id="gest-hc-bl" class="gest-select" data-slot="hot_corner_bl"></select>
-                <select id="gest-target-hot_corner_bl" class="gest-page-target hidden" data-for-slot="hot_corner_bl" aria-label="Target page for Bottom-Left Corner"></select>
-              </label>
-              <label>
-                Bottom-Right Corner (Tap)
-                <select id="gest-hc-br" class="gest-select" data-slot="hot_corner_br"></select>
-                <select id="gest-target-hot_corner_br" class="gest-page-target hidden" data-for-slot="hot_corner_br" aria-label="Target page for Bottom-Right Corner"></select>
-              </label>
-              <label>
-                Long-Press (3s)
-                <select id="gest-long" class="gest-select" data-slot="long_press"></select>
-                <select id="gest-target-long_press" class="gest-page-target hidden" data-for-slot="long_press" aria-label="Target page for Long-Press"></select>
-              </label>
-              <label>
-                <span class="lbl-help">Page Chooser Hold (min)<span class="help-tip-slot" data-help="How long a page selected from the Page Chooser stays pinned before returning to the automatic schedule. Hot-corner page switches do not trigger a hold. 0 = next refresh tick, 60 = 1 hour, -1 = pin indefinitely." data-help-label="Page Chooser Hold"></span></span>
-                <input type="number" id="gest-hold" min="-1" max="1440" value="60">
-              </label>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Interactive Widgets &amp; On-Screen Indicators</legend>
-            <label class="checkbox-row">
-              <input type="checkbox" id="gest-scroll">
-              <span>In-widget vertical scrolling</span>
-              <span class="help-tip-slot" data-help="Lets you swipe up or down directly inside long lists (Headlines, Calendar, To-Do, Stocks) to paginate without leaving the page." data-help-label="In-widget vertical scrolling"></span>
-            </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="gest-interactive">
-              <span>Interactive widget taps</span>
-              <span class="help-tip-slot" data-help="Enables tapping inside widgets to open Headline articles, check off To-Dos, toggle Habits, cycle Photos, or expand Calendar/Weather modals." data-help-label="Interactive widget taps"></span>
-            </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="gest-hc-indicators">
-              <span>Show subtle corner action icons</span>
-              <span class="help-tip-slot" data-help="Draws minimal icons (gear, ‹ / ›, lightbulb, etc.) in active hot-corners on the Kindle screen so tap targets are easy to find." data-help-label="Corner action icons"></span>
-            </label>
-            <div class="form-grid">
-              <label>
-                Corner Icon Size (px)
-                <input type="number" id="gest-hc-size" min="10" max="32" value="16">
-              </label>
-              <label>
-                <span class="lbl-help">Diagonal Offset (px)<span class="help-tip-slot" data-help="Distance inward along the 45° diagonal from each screen corner where hot-corner icons are drawn." data-help-label="Diagonal Offset"></span></span>
-                <input type="number" id="gest-hc-inset" min="4" max="60" value="22">
-              </label>
-            </div>
-            <label class="checkbox-row">
-              <input type="checkbox" id="gest-feedback">
-              <span>Show instant 1-line on-screen feedback</span>
-              <span class="help-tip-slot" data-help="Briefly prints a 1-line status banner at the top of the Kindle (e.g. &quot;Next page…&quot;, &quot;Light: 50%&quot;) when a touch gesture triggers." data-help-label="On-screen feedback"></span>
-            </label>
-          </fieldset>
-        </section>
-
-        <!-- Pane 5: Logs & Network -->
-        <section class="dev-pane hidden" data-dev-pane="logs" role="tabpanel">
-          <div class="dev-pane-head">
-            <h2>Logs &amp; Network</h2>
-            <p class="muted">Kindle LAN address, image endpoint, and live dashboard daemon logs.</p>
-          </div>
-          <fieldset>
-            <legend>Network Connection</legend>
-            <div class="geo-row" style="align-items:flex-end;">
-              <label style="flex:1;">
-                <span class="lbl-help">Target Kindle IP Address<span class="help-tip-slot" data-help="Private LAN IP of your jailbroken Kindle. Used by the server for SSH telemetry, live frontlight control, and remote dashboard commands." data-help-label="Target Kindle IP Address"></span></span>
-                <input type="text" id="set-kindle-ip" placeholder="192.168.1.50">
-              </label>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-save-ip">Reconnect</button>
-            </div>
-            <div class="ak-adb-box">
-              <div class="ak-adb-head">
-                <span class="endpoint-label" style="margin:0;">Kindle Plain-HTTP Image Endpoint</span>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-kindle-copy-url">Copy</button>
-              </div>
-              <code id="kindle-http-endpoint">http://YOUR_SERVER:8086/clere.png</code>
-            </div>
-          </fieldset>
-          <fieldset class="dev-log-fieldset">
-            <legend>Kindle Dashboard Log (/tmp/clere_dashboard.log)</legend>
-            <div class="geo-row" style="justify-content:space-between;align-items:center;">
-              <span class="muted" style="font-size:11px;">Latest 40 lines from the Kindle over SSH</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-logs">Refresh Log</button>
-            </div>
-            <pre id="dev-log-output" class="log-pre log-pre-tall">Loading logs…</pre>
-          </fieldset>
-        </section>
       </div>
     </div>
   </dialog>
@@ -1546,6 +883,6 @@
     </div>
   </dialog>
 
-  <script src="./app.js?v=177" defer></script>
+  <script src="./app.js?v=178" defer></script>
 </body>
 </html>

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Clere MDM — Fleet Console</title>
+  <title>Clere Devices — Fleet &amp; MDM Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=7">
+  <link rel="stylesheet" href="../mdm.css?v=8">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -16,7 +16,7 @@
         <rect x="13.5" y="14.25" width="14" height="3.5" rx="1.75" fill="var(--accent)"/>
       </svg>
       <div>
-        <h1 class="mdm-brand-title">Clere MDM</h1>
+        <h1 class="mdm-brand-title">Clere Devices</h1>
         <div class="mdm-brand-sub" id="mdm-fleet-summary">Loading fleet…</div>
       </div>
     </div>
@@ -26,7 +26,7 @@
       <span class="mdm-pill" id="mdm-apk-badge">APK: —</span>
       <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-enroll">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        Enroll Tablet
+        Add Device
       </button>
       <a class="btn btn-secondary btn-sm" href="../">
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
@@ -100,28 +100,28 @@
           <div class="mdm-view-head">
             <div>
               <h2>Devices</h2>
-              <p class="muted">Manage connected Android tablets, push OTA updates, and open live Remote Control.</p>
+              <p class="muted">Manage all Tablets, Wall Displays, and E-Ink Readers from one console.</p>
             </div>
             <div class="mdm-btn-row" role="toolbar" aria-label="Fleet bulk actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-wake">Wake All</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-sleep">Sleep All</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-reload">Reload All</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-wake">Wake Tablets</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-sleep">Sleep Tablets</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-reload">Reload Tablets</button>
               <button type="button" class="btn btn-primary btn-sm" id="btn-fleet-ota">Push OTA to All</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-refresh" aria-label="Refresh tablet fleet">Refresh</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-refresh" aria-label="Refresh device fleet">Refresh</button>
             </div>
           </div>
 
           <div class="mdm-card" style="padding:0;overflow:hidden;">
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="devices-table-caption">
               <table class="mdm-table">
-                <caption id="devices-table-caption" class="visually-hidden">Managed Android tablets</caption>
+                <caption id="devices-table-caption" class="visually-hidden">Managed tablets and E-Ink displays</caption>
                 <thead>
                   <tr>
                     <th scope="col">Device</th>
                     <th scope="col">Status</th>
                     <th scope="col">Battery</th>
-                    <th scope="col">App / Mode</th>
-                    <th scope="col">Assigned Policies</th>
+                    <th scope="col">Details / Mode</th>
+                    <th scope="col">Policies / Endpoint</th>
                     <th scope="col">Actions</th>
                   </tr>
                 </thead>
@@ -129,8 +129,8 @@
               </table>
             </div>
             <div id="fleet-empty-state" class="mdm-empty hidden">
-              <h3>No Android tablets enrolled yet</h3>
-              <p class="muted">Click <strong>Enroll Tablet</strong> in the top bar to scan a QR code with Clere Kiosk.</p>
+              <h3>No devices configured yet</h3>
+              <p class="muted">Click <strong>Add Device</strong> in the top bar to enroll a tablet via QR or add an E-Ink display.</p>
             </div>
           </div>
         </div>
@@ -158,6 +158,7 @@
                 <input type="checkbox" id="mdm-enabled">
                 <span>MDM Enabled</span>
               </label>
+              <a class="btn btn-secondary btn-sm" id="btn-mdm-open-kiosk" href="../kiosk/" target="_blank" rel="noopener">Live Kiosk</a>
               <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-remote" disabled>Remote Control</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh" aria-label="Refresh selected tablet">Refresh</button>
             </div>
@@ -165,6 +166,7 @@
 
           <div class="mdm-tabs" role="tablist" aria-label="Device detail sections">
             <button type="button" class="mdm-tab active" id="dtab-overview" role="tab" aria-selected="true" aria-controls="dpane-overview" tabindex="0" data-dev-tab="overview">Overview &amp; Controls</button>
+            <button type="button" class="mdm-tab" id="dtab-display" role="tab" aria-selected="false" aria-controls="dpane-display" tabindex="-1" data-dev-tab="display">Display &amp; Layout</button>
             <button type="button" class="mdm-tab" id="dtab-policies" role="tab" aria-selected="false" aria-controls="dpane-policies" tabindex="-1" data-dev-tab="policies">Assigned Policies</button>
             <button type="button" class="mdm-tab" id="dtab-provisioning" role="tab" aria-selected="false" aria-controls="dpane-provisioning" tabindex="-1" data-dev-tab="provisioning">Provisioning &amp; QR</button>
             <button type="button" class="mdm-tab" id="dtab-diagnostics" role="tab" aria-selected="false" aria-controls="dpane-diagnostics" tabindex="-1" data-dev-tab="diagnostics">Diagnostics &amp; Logs</button>
@@ -239,6 +241,97 @@
               </div>
               <div id="mdm-shot-wrap" class="mdm-shot-wrap hidden">
                 <img id="mdm-shot-img" alt="Tablet live screenshot">
+              </div>
+            </div>
+          </section>
+
+          <!-- Device Tab 1b: Display & Layout (Moved from Studio Settings) -->
+          <section class="mdm-pane hidden" id="dpane-display" data-dev-pane="display" role="tabpanel" aria-labelledby="dtab-display">
+            <div id="tab-detected-vp" class="mdm-banner hidden"></div>
+            <form id="tab-display-form" class="mdm-pane">
+              <div class="mdm-card">
+                <div class="mdm-card-head">
+                  <div>
+                    <h3>Device Identity &amp; Endpoint</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Profile name, optional short URL path, and direct Kiosk link.</p>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm" id="btn-tab-save-display">Save Display Settings</button>
+                </div>
+                <div class="mdm-form-grid" style="margin-top:12px;">
+                  <div><label for="tab-dev-name">Device Name</label><input type="text" id="tab-dev-name" required></div>
+                  <div><label for="tab-dev-slug">Custom URL Path <span class="muted">(optional)</span></label><input type="text" id="tab-dev-slug" placeholder="e.g. kitchen or wall-tab"></div>
+                </div>
+                <div class="mdm-adb-box" style="margin-top:12px;">
+                  <div class="mdm-adb-head">
+                    <span class="muted" style="font-size:11.5px;font-weight:600;">Device Kiosk Full-Screen URL</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-copy-id="tab-kiosk-url">Copy</button>
+                  </div>
+                  <code id="tab-kiosk-url">./kiosk/</code>
+                </div>
+              </div>
+
+              <div class="mdm-card">
+                <h3>Orientation, Geometry &amp; Theme</h3>
+                <div class="mdm-form-grid">
+                  <div>
+                    <label for="set-tab-orient">Screen Orientation</label>
+                    <select id="set-tab-orient">
+                      <option value="landscape_cw">Landscape (Wide)</option>
+                      <option value="portrait">Portrait (Tall)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="set-tab-scale">HiDPI Scale Factor</label>
+                    <input type="number" id="set-tab-scale" min="0.5" max="3.0" step="0.05" value="1.0">
+                  </div>
+                  <div>
+                    <label for="set-tab-width">Canvas Width (px)</label>
+                    <input type="number" id="set-tab-width" min="320" max="4096" step="10" value="2000">
+                  </div>
+                  <div>
+                    <label for="set-tab-height">Canvas Height (px)</label>
+                    <input type="number" id="set-tab-height" min="320" max="4096" step="10" value="1200">
+                  </div>
+                  <div>
+                    <label for="set-tab-theme">Default Kiosk Theme</label>
+                    <select id="set-tab-theme">
+                      <option value="ambient_dark">Ambient Dark (Molten Silica)</option>
+                      <option value="glass_light">Molten Silica Light</option>
+                      <option value="ambient_auto">Ambient Auto (Day/Night)</option>
+                      <option value="mcm_light">Mid-Century Light (Parchment)</option>
+                      <option value="mcm_dark">Mid-Century Dark (Walnut)</option>
+                      <option value="mcm_auto">Mid-Century Auto (System)</option>
+                      <option value="antique_os">Antique OS</option>
+                      <option value="orchard_os">Orchard OS</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="set-tab-idle">Idle Return (sec, 0 = off)</label>
+                    <input type="number" id="set-tab-idle" min="0" max="3600" value="0">
+                  </div>
+                  <div>
+                    <label for="set-tab-pad">Canvas Padding (px)</label>
+                    <input type="number" id="set-tab-pad" min="0" max="64" value="14">
+                  </div>
+                  <div>
+                    <label for="set-tab-gap">Widget Gap (px)</label>
+                    <input type="number" id="set-tab-gap" min="0" max="40" value="12">
+                  </div>
+                </div>
+                <label class="mdm-check-row" for="set-tab-eink-webview" style="margin-top:12px;">
+                  <input type="checkbox" id="set-tab-eink-webview">
+                  <span>E-Ink WebView mode (disable animations &amp; video wallpapers for Android E-Ink tablets)</span>
+                </label>
+              </div>
+            </form>
+
+            <div class="mdm-card">
+              <div class="mdm-danger-zone" style="margin-top:0;">
+                <div>
+                  <strong>Remove Device Profile</strong>
+                  <p class="muted" style="margin:2px 0 0;font-size:11.5px;">Deletes this tablet profile from Clere Studio (does not wipe the physical tablet).</p>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-tab-delete-dev">Delete Device</button>
               </div>
             </div>
           </section>
@@ -335,6 +428,357 @@
             <div class="mdm-card">
               <h3>Recent Device Events</h3>
               <div id="mdm-events-list" class="mdm-events-list"></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 1C: E-Ink / Kindle Device Detail (Moved from Studio Settings) -->
+        <div id="eink-detail-view" class="hidden">
+          <div class="mdm-breadcrumb-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-eink-back-to-devices">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+              All Devices
+            </button>
+          </div>
+
+          <div class="mdm-dev-header">
+            <div class="mdm-dev-title-group">
+              <span class="dev-dot" id="eink-dev-dot" aria-hidden="true"></span>
+              <div>
+                <h2 id="eink-dev-name">E-Ink Display</h2>
+                <div class="muted mdm-dev-meta" id="eink-dev-status-text">Checking status…</div>
+              </div>
+            </div>
+            <div class="mdm-dev-header-actions">
+              <span class="mdm-pill" id="eink-sync-badge">—</span>
+              <a class="btn btn-secondary btn-sm" id="btn-eink-open-live" href="../eink/" target="_blank" rel="noopener">Live E-Ink</a>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-eink-refresh" aria-label="Refresh E-Ink device status">Refresh</button>
+            </div>
+          </div>
+
+          <div class="mdm-tabs" role="tablist" aria-label="E-Ink device sections">
+            <button type="button" class="mdm-tab active" id="etab-status" role="tab" aria-selected="true" aria-controls="epane-status" tabindex="0" data-eink-tab="status">Status &amp; Controls</button>
+            <button type="button" class="mdm-tab" id="etab-display" role="tab" aria-selected="false" aria-controls="epane-display" tabindex="-1" data-eink-tab="display">Display &amp; Orientation</button>
+            <button type="button" class="mdm-tab" id="etab-standby" role="tab" aria-selected="false" aria-controls="epane-standby" tabindex="-1" data-eink-tab="standby">Power &amp; Standby</button>
+            <button type="button" class="mdm-tab" id="etab-touch" role="tab" aria-selected="false" aria-controls="epane-touch" tabindex="-1" data-eink-tab="touch">Touch &amp; Hot-Corners</button>
+            <button type="button" class="mdm-tab" id="etab-logs" role="tab" aria-selected="false" aria-controls="epane-logs" tabindex="-1" data-eink-tab="logs">Logs &amp; Network</button>
+          </div>
+
+          <!-- E-Ink Tab 1: Status & Controls -->
+          <section class="mdm-pane" id="epane-status" data-eink-pane="status" role="tabpanel" aria-labelledby="etab-status">
+            <div class="mdm-card">
+              <div class="mdm-telemetry-grid">
+                <div class="mdm-tel-item"><span>Battery</span><strong id="eink-tel-batt">—</strong></div>
+                <div class="mdm-tel-item"><span>Power Draw</span><strong id="eink-tel-power">—</strong></div>
+                <div class="mdm-tel-item"><span>Wi-Fi</span><strong id="eink-tel-wifi">—</strong></div>
+                <div class="mdm-tel-item"><span>Uptime</span><strong id="eink-tel-uptime">—</strong></div>
+                <div class="mdm-tel-item"><span>Storage Free</span><strong id="eink-tel-storage">—</strong></div>
+                <div class="mdm-tel-item"><span>Device / MAC</span><strong id="eink-tel-mac">—</strong></div>
+              </div>
+            </div>
+
+            <div class="mdm-grid-2">
+              <div class="mdm-card">
+                <h3>Remote Controls (SSH)</h3>
+                <div class="mdm-inline" style="margin-bottom:12px;">
+                  <select id="eink-page-select" aria-label="Quick page switch" style="flex:1;margin-top:0;"></select>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-eink-push-page">Push Page</button>
+                </div>
+                <div class="mdm-btn-row">
+                  <button type="button" class="btn btn-primary btn-sm" data-eink-act="start">Start Dashboard</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-eink-act="stop">Stop (Kindle UI)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-eink-act="deep_clean">Anti-Ghosting Clean</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-eink-act="reboot">Reboot Kindle</button>
+                </div>
+                <label class="mdm-check-row" for="eink-autostart" style="margin-top:12px;">
+                  <input type="checkbox" id="eink-autostart">
+                  <span>Auto-start 24/7 dashboard on boot</span>
+                </label>
+              </div>
+
+              <div class="mdm-card">
+                <h3>Live Frontlight</h3>
+                <div class="mdm-slider-head">
+                  <label for="eink-fl-slider">Frontlight Level (0 = hardware LED off)</label>
+                  <span class="muted"><strong id="eink-fl-val">0</strong> / 24</span>
+                </div>
+                <div class="mdm-slider-row">
+                  <input type="range" id="eink-fl-slider" min="0" max="24" value="0">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-eink-fl">Apply Now</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- E-Ink Tab 2: Display & Orientation -->
+          <section class="mdm-pane hidden" id="epane-display" data-eink-pane="display" role="tabpanel" aria-labelledby="etab-display">
+            <form id="eink-display-form" class="mdm-pane">
+              <div class="mdm-card">
+                <div class="mdm-card-head">
+                  <div>
+                    <h3>Screen Geometry &amp; Brightness</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">E-Ink rotation, HiDPI density, daytime frontlight, and theme.</p>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Save Display Settings</button>
+                </div>
+                <div class="mdm-form-grid" style="margin-top:12px;">
+                  <div>
+                    <label for="eink-set-orientation">Screen Orientation</label>
+                    <select id="eink-set-orientation">
+                      <option value="portrait">Portrait (758 × 1024)</option>
+                      <option value="landscape_cw">Landscape — USB Right (90° CW)</option>
+                      <option value="landscape_ccw">Landscape — USB Left (90° CCW)</option>
+                    </select>
+                  </div>
+                  <div><label for="eink-set-scale">HiDPI Scale Factor</label><input type="number" id="eink-set-scale" min="0.5" max="3.0" step="0.05" value="1.0"></div>
+                  <div><label for="eink-set-width">Width (px)</label><input type="number" id="eink-set-width" min="320" max="4096" step="2" value="758"></div>
+                  <div><label for="eink-set-height">Height (px)</label><input type="number" id="eink-set-height" min="320" max="4096" step="2" value="1024"></div>
+                  <div><label for="eink-set-fl">Daytime Frontlight (0–24)</label><input type="number" id="eink-set-fl" min="0" max="24" value="0"></div>
+                  <div>
+                    <label for="eink-set-theme">Global E-Ink Theme</label>
+                    <select id="eink-set-theme">
+                      <option value="auto">Auto (Dark in Quiet Hours)</option>
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                      <option value="orchard_os">Orchard OS (Classic Pinstripes)</option>
+                      <option value="antique_os">Antique OS (Classic Bevels)</option>
+                      <option value="broadsheet">Broadsheet (Editorial Serif)</option>
+                    </select>
+                  </div>
+                </div>
+                <label class="mdm-check-row" for="eink-set-color" style="margin-top:10px;">
+                  <input type="checkbox" id="eink-set-color">
+                  <span>Color E-Ink panel (Kaleido 3 / Gallery color-boosted PNG rendering)</span>
+                </label>
+              </div>
+
+              <div class="mdm-card">
+                <h3>E-Ink Rendering, Spacing &amp; Transitions</h3>
+                <div class="mdm-slider-head">
+                  <label for="eink-set-contrast">Grayscale Contrast</label>
+                  <span class="muted" id="eink-set-contrast-val">1.15</span>
+                </div>
+                <input type="range" id="eink-set-contrast" min="0.7" max="1.8" step="0.05" value="1.15">
+                <div class="mdm-form-grid" style="margin-top:12px;">
+                  <div><label for="eink-set-pad">Canvas Padding (px)</label><input type="number" id="eink-set-pad" min="0" max="32" value="12"></div>
+                  <div><label for="eink-set-gap">Widget Gap (px)</label><input type="number" id="eink-set-gap" min="0" max="24" value="10"></div>
+                  <div><label for="eink-set-clean-flips">Full Clean Every N Flips (0 = off)</label><input type="number" id="eink-set-clean-flips" min="0" max="50" value="6"></div>
+                  <div>
+                    <label for="eink-set-transition">Page Transition Effect</label>
+                    <select id="eink-set-transition">
+                      <option value="instant">Instant (Standard)</option>
+                      <option value="sweep_lr">Sweep (Left → Right)</option>
+                      <option value="sweep_tb">Sweep (Top → Bottom)</option>
+                      <option value="diagonal">16-Block Diagonal</option>
+                      <option value="mosaic">16-Block Random Mosaic</option>
+                      <option value="checkerboard">16-Block Checkerboard</option>
+                      <option value="ripple">16-Block Center-Out Ripple</option>
+                      <option value="spiral">16-Block Inward Spiral</option>
+                      <option value="curtain">Center-Out Curtain Wipe</option>
+                      <option value="random">Random Each Page</option>
+                    </select>
+                  </div>
+                </div>
+                <label class="mdm-check-row" for="eink-set-dither" style="margin-top:10px;">
+                  <input type="checkbox" id="eink-set-dither">
+                  <span>Apply Floyd-Steinberg 1-bit dithering</span>
+                </label>
+                <label class="mdm-check-row" for="eink-set-fast-flip">
+                  <input type="checkbox" id="eink-set-fast-flip">
+                  <span>Flicker-free page switching (partial refresh)</span>
+                </label>
+              </div>
+            </form>
+          </section>
+
+          <!-- E-Ink Tab 3: Power & Standby -->
+          <section class="mdm-pane hidden" id="epane-standby" data-eink-pane="standby" role="tabpanel" aria-labelledby="etab-standby">
+            <form id="eink-standby-form" class="mdm-pane">
+              <div class="mdm-card">
+                <div class="mdm-card-head">
+                  <div>
+                    <h3>Power Button &amp; Soft Standby</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Keeps Wi-Fi, SSH, and the dashboard daemon alive while pausing updates.</p>
+                  </div>
+                  <div class="mdm-btn-row">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-eink-standby-toggle">Toggle Standby Now</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Save Power Settings</button>
+                  </div>
+                </div>
+                <div class="mdm-form-grid" style="margin-top:12px;">
+                  <div>
+                    <label for="eink-set-standby-page">Power Button Action / Standby Screen</label>
+                    <select id="eink-set-standby-page">
+                      <option value="">Keep Current Page (Freeze Screen)</option>
+                      <option value="__frontlight_only__">Frontlight Off Only (Keep Running)</option>
+                      <option value="__blank_white__">Blank White Screen</option>
+                    </select>
+                  </div>
+                  <div><label for="eink-set-fl-timeout">Frontlight Auto-Off After Tap (sec, 0 = always on)</label><input type="number" id="eink-set-fl-timeout" min="0" max="3600" value="0"></div>
+                  <div>
+                    <label for="eink-gest-power-double">Power Button Double-Click</label>
+                    <select id="eink-gest-power-double" class="eink-gest-select" data-slot="power_double_press"></select>
+                    <select id="eink-gest-target-power_double_press" class="eink-gest-target hidden" data-for-slot="power_double_press" style="margin-top:6px;"></select>
+                  </div>
+                  <div>
+                    <label for="eink-gest-power-triple">Power Button Triple-Click</label>
+                    <select id="eink-gest-power-triple" class="eink-gest-select" data-slot="power_triple_press"></select>
+                    <select id="eink-gest-target-power_triple_press" class="eink-gest-target hidden" data-for-slot="power_triple_press" style="margin-top:6px;"></select>
+                  </div>
+                </div>
+                <label class="mdm-check-row" for="eink-set-standby-wake-tap" style="margin-top:10px;">
+                  <input type="checkbox" id="eink-set-standby-wake-tap">
+                  <span>Wake from standby on any screen tap (in addition to power button)</span>
+                </label>
+                <label class="mdm-check-row" for="eink-set-fl-always-usb">
+                  <input type="checkbox" id="eink-set-fl-always-usb">
+                  <span>Keep frontlight continuously on while plugged into USB</span>
+                </label>
+              </div>
+
+              <div class="mdm-card">
+                <div class="mdm-card-head" style="margin-bottom:10px;">
+                  <div class="mdm-inline">
+                    <h3 style="margin:0;">Automatic Battery Save</h3>
+                    <span class="mdm-pill" id="eink-bs-badge">Off</span>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-eink-bs-toggle">Enable Battery Save</button>
+                </div>
+                <label class="mdm-check-row" for="eink-set-bs-enabled">
+                  <input type="checkbox" id="eink-set-bs-enabled">
+                  <span>Enable two-stage automatic battery save when unplugged</span>
+                </label>
+                <div class="mdm-form-grid" style="margin-top:10px;">
+                  <div><label for="eink-set-bs-low-pct">Stage 1: Low Battery %</label><input type="number" id="eink-set-bs-low-pct" min="5" max="80" value="20"></div>
+                  <div><label for="eink-set-bs-hyst">Exit Hysteresis %</label><input type="number" id="eink-set-bs-hyst" min="1" max="20" value="5"></div>
+                  <div><label for="eink-set-bs-interval">Stage 1 Interval (min)</label><input type="number" id="eink-set-bs-interval" min="15" max="360" value="60"></div>
+                  <div><label for="eink-set-bs-fl-level">Stage 1 Max Frontlight (0–24)</label><input type="number" id="eink-set-bs-fl-level" min="0" max="24" value="4"></div>
+                  <div><label for="eink-set-bs-crit-pct">Stage 2: Critical Battery %</label><input type="number" id="eink-set-bs-crit-pct" min="3" max="50" value="10"></div>
+                  <div><label for="eink-set-bs-crit-wake">Stage 2 Periodic Wake Check (min)</label><input type="number" id="eink-set-bs-crit-wake" min="15" max="360" value="60"></div>
+                </div>
+                <label class="mdm-check-row" for="eink-set-bs-pause-live" style="margin-top:10px;">
+                  <input type="checkbox" id="eink-set-bs-pause-live">
+                  <span>Pause 1-min clock &amp; live partial updates in Stage 1</span>
+                </label>
+                <label class="mdm-check-row" for="eink-set-bs-fl-override">
+                  <input type="checkbox" id="eink-set-bs-fl-override">
+                  <span>Cap frontlight brightness in Stage 1</span>
+                </label>
+                <label class="mdm-check-row" for="eink-set-bs-crit-enabled">
+                  <input type="checkbox" id="eink-set-bs-crit-enabled">
+                  <span>Stage 2: Turn Wi-Fi &amp; frontlight off at critical battery</span>
+                </label>
+              </div>
+            </form>
+          </section>
+
+          <!-- E-Ink Tab 4: Touch & Hot-Corners -->
+          <section class="mdm-pane hidden" id="epane-touch" data-eink-pane="touch" role="tabpanel" aria-labelledby="etab-touch">
+            <form id="eink-touch-form" class="mdm-pane">
+              <div class="mdm-card">
+                <div class="mdm-card-head">
+                  <div>
+                    <h3>Corner Shortcuts &amp; Hold</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Configure capacitive touchscreen hot-corners and long-press actions.</p>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Save Touch Settings</button>
+                </div>
+                <label class="mdm-check-row" for="eink-gest-enabled" style="margin-top:10px;">
+                  <input type="checkbox" id="eink-gest-enabled">
+                  <span>Enable capacitive touchscreen controls in dashboard mode</span>
+                </label>
+                <div class="mdm-form-grid" style="margin-top:10px;">
+                  <div>
+                    <label for="eink-gest-tl">Top-Left Corner (Tap)</label>
+                    <select id="eink-gest-tl" class="eink-gest-select" data-slot="hot_corner_tl"></select>
+                    <select id="eink-gest-target-hot_corner_tl" class="eink-gest-target hidden" data-for-slot="hot_corner_tl" style="margin-top:6px;"></select>
+                  </div>
+                  <div>
+                    <label for="eink-gest-tr">Top-Right Corner (Tap)</label>
+                    <select id="eink-gest-tr" class="eink-gest-select" data-slot="hot_corner_tr"></select>
+                    <select id="eink-gest-target-hot_corner_tr" class="eink-gest-target hidden" data-for-slot="hot_corner_tr" style="margin-top:6px;"></select>
+                  </div>
+                  <div>
+                    <label for="eink-gest-bl">Bottom-Left Corner (Tap)</label>
+                    <select id="eink-gest-bl" class="eink-gest-select" data-slot="hot_corner_bl"></select>
+                    <select id="eink-gest-target-hot_corner_bl" class="eink-gest-target hidden" data-for-slot="hot_corner_bl" style="margin-top:6px;"></select>
+                  </div>
+                  <div>
+                    <label for="eink-gest-br">Bottom-Right Corner (Tap)</label>
+                    <select id="eink-gest-br" class="eink-gest-select" data-slot="hot_corner_br"></select>
+                    <select id="eink-gest-target-hot_corner_br" class="eink-gest-target hidden" data-for-slot="hot_corner_br" style="margin-top:6px;"></select>
+                  </div>
+                  <div>
+                    <label for="eink-gest-long">Long-Press (3s)</label>
+                    <select id="eink-gest-long" class="eink-gest-select" data-slot="long_press"></select>
+                    <select id="eink-gest-target-long_press" class="eink-gest-target hidden" data-for-slot="long_press" style="margin-top:6px;"></select>
+                  </div>
+                  <div><label for="eink-gest-hold">Page Chooser Hold (min, -1 = pin)</label><input type="number" id="eink-gest-hold" min="-1" max="1440" value="60"></div>
+                </div>
+              </div>
+
+              <div class="mdm-card">
+                <h3>Interactive Widgets &amp; On-Screen Indicators</h3>
+                <label class="mdm-check-row" for="eink-gest-scroll"><input type="checkbox" id="eink-gest-scroll"><span>In-widget vertical scrolling</span></label>
+                <label class="mdm-check-row" for="eink-gest-interactive"><input type="checkbox" id="eink-gest-interactive"><span>Interactive widget taps</span></label>
+                <label class="mdm-check-row" for="eink-gest-hc-indicators"><input type="checkbox" id="eink-gest-hc-indicators"><span>Show subtle corner action icons</span></label>
+                <label class="mdm-check-row" for="eink-gest-feedback"><input type="checkbox" id="eink-gest-feedback"><span>Show instant 1-line on-screen feedback</span></label>
+                <div class="mdm-form-grid" style="margin-top:10px;">
+                  <div><label for="eink-gest-hc-size">Corner Icon Size (px)</label><input type="number" id="eink-gest-hc-size" min="10" max="32" value="16"></div>
+                  <div><label for="eink-gest-hc-inset">Diagonal Offset (px)</label><input type="number" id="eink-gest-hc-inset" min="4" max="60" value="22"></div>
+                </div>
+              </div>
+            </form>
+          </section>
+
+          <!-- E-Ink Tab 5: Logs & Network -->
+          <section class="mdm-pane hidden" id="epane-logs" data-eink-pane="logs" role="tabpanel" aria-labelledby="etab-logs">
+            <form id="eink-net-form" class="mdm-pane">
+              <div class="mdm-card">
+                <div class="mdm-card-head">
+                  <div>
+                    <h3>Device Identity &amp; Network</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Profile name, SSH address, and plain-HTTP E-Ink image endpoint.</p>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Save &amp; Reconnect</button>
+                </div>
+                <div class="mdm-form-grid" style="margin-top:12px;">
+                  <div><label for="eink-edit-name">Device Name</label><input type="text" id="eink-edit-name" required></div>
+                  <div><label for="eink-edit-slug">Custom URL Path <span class="muted">(optional)</span></label><input type="text" id="eink-edit-slug" placeholder="e.g. desk-kindle"></div>
+                  <div><label for="eink-set-ip">Target Kindle IP Address (SSH)</label><input type="text" id="eink-set-ip" placeholder="192.168.1.50"></div>
+                </div>
+                <div class="mdm-adb-box" style="margin-top:12px;">
+                  <div class="mdm-adb-head">
+                    <span class="muted" style="font-size:11.5px;font-weight:600;">Plain-HTTP Image Endpoint</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-copy-id="eink-http-endpoint">Copy</button>
+                  </div>
+                  <code id="eink-http-endpoint">http://YOUR_SERVER:8086/clere.png</code>
+                </div>
+                <div class="mdm-btn-row" style="margin-top:10px;">
+                  <a class="btn btn-secondary btn-sm" id="btn-eink-client-bundle" href="#">Download Client Bundle (.zip)</a>
+                </div>
+              </div>
+            </form>
+
+            <div class="mdm-card">
+              <div class="mdm-card-head">
+                <div>
+                  <h3>Kindle Dashboard Log (/tmp/clere_dashboard.log)</h3>
+                  <p class="muted" style="margin:2px 0 0;font-size:12px;">Latest 40 lines fetched from the Kindle over SSH.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-eink-load-logs">Refresh Log</button>
+              </div>
+              <pre id="eink-logs-pre" class="mdm-logs-pre">Click "Refresh Log" to fetch logs from the Kindle over SSH.</pre>
+            </div>
+
+            <div class="mdm-card">
+              <div class="mdm-danger-zone" style="margin-top:0;">
+                <div>
+                  <strong>Remove Device Profile</strong>
+                  <p class="muted" style="margin:2px 0 0;font-size:11.5px;">Deletes this E-Ink device profile from Clere Studio.</p>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-eink-delete-dev">Delete Device</button>
+              </div>
             </div>
           </section>
         </div>
@@ -544,7 +988,7 @@
           <div class="mdm-view-head">
             <div>
               <h2>Pages</h2>
-              <p class="muted">Select any Studio page to assign it to tablets and policies.</p>
+              <p class="muted">Select any Studio page to assign it to tablets, E-Ink displays, and policies.</p>
             </div>
             <a class="btn btn-secondary btn-sm" href="../">Edit Page Layouts in Studio</a>
           </div>
@@ -552,10 +996,11 @@
           <div class="mdm-card" style="padding:0;overflow:hidden;">
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="pages-table-caption">
               <table class="mdm-table">
-                <caption id="pages-table-caption" class="visually-hidden">Clere Studio tablet pages and assignments</caption>
+                <caption id="pages-table-caption" class="visually-hidden">Clere Studio pages and device assignments</caption>
                 <thead>
                   <tr>
                     <th scope="col">Studio Page</th>
+                    <th scope="col">Type</th>
                     <th scope="col">Widgets</th>
                     <th scope="col">Assigned Devices</th>
                     <th scope="col">Assigned Policies</th>
@@ -568,8 +1013,8 @@
           </div>
 
           <div class="mdm-card" style="margin-top:14px;">
-            <h3>Effective Pages per Tablet</h3>
-            <p class="muted" style="margin:0 0 10px;font-size:12px;">When no pages are explicitly assigned, a tablet displays all enabled Studio tablet pages.</p>
+            <h3>Effective Pages per Device</h3>
+            <p class="muted" style="margin:0 0 10px;font-size:12px;">When no pages are explicitly assigned, a device displays all enabled Studio pages of its type.</p>
             <div id="pages-effective-grid" class="mdm-card-grid"></div>
           </div>
         </div>
@@ -610,7 +1055,7 @@
                 <div id="pg-devices-grid" class="mdm-multi-grid"></div>
               </div>
 
-              <div class="mdm-card">
+              <div class="mdm-card" id="pg-policies-card">
                 <div class="mdm-card-head" style="margin-bottom:10px;">
                   <div>
                     <h3 style="margin:0;">Assigned Policies</h3>
@@ -749,13 +1194,19 @@
     </div>
   </dialog>
 
-  <!-- One-Scan Auto-Enrollment Dialog -->
-  <dialog id="mdm-enroll-dialog" closedby="any" aria-labelledby="mdm-enroll-title" style="max-width:460px;">
+  <!-- Add / Enroll Device Dialog -->
+  <dialog id="mdm-enroll-dialog" closedby="any" aria-labelledby="mdm-enroll-title" style="max-width:560px;width:94vw;">
     <div class="dialog-header">
-      <h1 id="mdm-enroll-title">Enroll New Android Tablet</h1>
+      <h1 id="mdm-enroll-title">Add or Enroll Device</h1>
       <button type="button" class="btn-icon" id="btn-mdm-enroll-close" aria-label="Close" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
-    <div style="padding:16px;text-align:center;">
+    <div style="padding:14px 16px 0;">
+      <div class="mdm-tabs" role="tablist" aria-label="Add device method">
+        <button type="button" class="mdm-tab active" id="atab-qr" role="tab" aria-selected="true" aria-controls="apane-qr" tabindex="0" data-add-tab="qr">QR Enroll Android Tablet</button>
+        <button type="button" class="mdm-tab" id="atab-manual" role="tab" aria-selected="false" aria-controls="apane-manual" tabindex="-1" data-add-tab="manual">Add Device Manually</button>
+      </div>
+    </div>
+    <div id="apane-qr" data-add-pane="qr" role="tabpanel" aria-labelledby="atab-qr" style="padding:16px;text-align:center;">
       <p class="muted" id="mdm-enroll-meta" style="margin:0 0 12px;font-size:12.5px;">Generating enrollment QR…</p>
       <div class="mdm-qr-box" id="mdm-enroll-svg"></div>
       <div class="mdm-btn-row" style="justify-content:center;margin-top:14px;">
@@ -763,6 +1214,41 @@
         <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-enroll-done">Refresh Fleet</button>
       </div>
     </div>
+    <form id="apane-manual" data-add-pane="manual" role="tabpanel" aria-labelledby="atab-manual" class="hidden" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+      <div class="mdm-form-grid">
+        <div>
+          <label for="new-dev-class">Device Type</label>
+          <select id="new-dev-class">
+            <option value="generic_tablet">Tablet / Web Kiosk</option>
+            <option value="generic_eink">E-Ink Reader (Monochrome)</option>
+            <option value="generic_color_eink">Color E-Ink Display</option>
+            <option value="generic_android_eink">Android E-Ink (WebView)</option>
+          </select>
+        </div>
+        <div>
+          <label for="new-dev-hw">Known Model Preset <span class="muted">(optional)</span></label>
+          <select id="new-dev-hw"><option value="">None — custom settings</option></select>
+        </div>
+        <div><label for="new-dev-name">Device Name</label><input type="text" id="new-dev-name" placeholder="e.g. Kitchen Display, Desk Kindle"></div>
+        <div><label for="new-dev-slug">Custom URL Path <span class="muted">(optional)</span></label><input type="text" id="new-dev-slug" placeholder="e.g. kitchen or kindle-desk"></div>
+        <div><label for="new-dev-w">Width (px)</label><input type="number" id="new-dev-w" min="320" max="4096" step="2" value="1920"></div>
+        <div><label for="new-dev-h">Height (px)</label><input type="number" id="new-dev-h" min="320" max="4096" step="2" value="1200"></div>
+        <div>
+          <label for="new-dev-orient">Orientation</label>
+          <select id="new-dev-orient">
+            <option value="landscape_cw">Landscape (Wide)</option>
+            <option value="portrait">Portrait (Tall)</option>
+          </select>
+        </div>
+        <div><label for="new-dev-scale">HiDPI Scale Factor</label><input type="number" id="new-dev-scale" min="0.5" max="3.0" step="0.05" value="1.0"></div>
+        <div id="new-dev-ip-wrap" class="hidden"><label for="new-dev-ip">Device IP <span class="muted">(optional, E-Ink SSH)</span></label><input type="text" id="new-dev-ip" placeholder="192.168.1.50"></div>
+      </div>
+      <div id="new-dev-hw-note" class="muted" style="font-size:12px;"></div>
+      <div class="mdm-form-footer" style="padding-top:4px;border:none;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-add-dev-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="btn-add-dev-submit">Add Device</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Upload APK to Library Dialog -->
@@ -812,6 +1298,6 @@
   </dialog>
 
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=7" defer></script>
+  <script src="../mdm.js?v=8" defer></script>
 </body>
 </html>

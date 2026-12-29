@@ -13,7 +13,23 @@
   };
   const ALL_SECTIONS = Object.keys(SECTION_LABELS);
 
+  const GESTURE_ACTIONS = [
+    ["open_settings", "Open Kindle Quick Settings"],
+    ["open_page_chooser", "Open Page Chooser"],
+    ["next_page", "Next Page"],
+    ["prev_page", "Previous Page"],
+    ["refresh", "Refresh (Clean Flash)"],
+    ["cycle_frontlight", "Cycle Frontlight (0%→100%)"],
+    ["toggle_theme", "Toggle E-Ink Theme (Light/Dark/Auto)"],
+    ["cycle_orientation", "Cycle Orientation (Portrait/Landscape)"],
+    ["jump_watchface", "Jump to Page"],
+    ["exit_dashboard", "Exit to Normal Kindle UI"],
+    ["disabled", "Disabled"],
+  ];
+
   let config = null;
+  let hardwareCatalog = [];
+  let kindleStatus = null;
   let activeNav = "devices";
   let selectedDeviceId = new URLSearchParams(window.location.search).get("device") || "";
   let editingPolicyId = null;
@@ -22,7 +38,7 @@
 
   const statusMap = new Map();
   let policiesData = { policies: [], assignments: {} };
-  let pagesOverview = { pages: [], tablets: [], page_policies: [] };
+  let pagesOverview = { pages: [], eink_pages: [], tablets: [], eink_devices: [], page_policies: [] };
   let libraryData = { clere_kiosk: {}, apps: [] };
   let fleetApps = [];
   let peSelectedApps = new Set();
@@ -64,25 +80,43 @@
     return resp.json();
   }
 
+  function allDevices() {
+    return config?.devices || [];
+  }
+
   function tabletDevices() {
-    return (config?.devices || []).filter((d) => d.kind === "tablet");
+    return allDevices().filter((d) => d.kind === "tablet");
+  }
+
+  function einkDevices() {
+    return allDevices().filter((d) => d.kind !== "tablet");
+  }
+
+  function currentAnyDevice() {
+    return allDevices().find((d) => d.id === selectedDeviceId) || null;
   }
 
   function currentDevice() {
     return tabletDevices().find((d) => d.id === selectedDeviceId) || null;
   }
 
+  function allOverviewPages() {
+    return [...(pagesOverview.pages || []), ...(pagesOverview.eink_pages || [])];
+  }
+
   function renderHierarchicalSidebar() {
-    // 1. Indented Devices
+    // 1. Indented Devices (Tablets + E-Ink)
     const devWrap = $("#rail-children-devices");
     if (devWrap) {
-      devWrap.innerHTML = tabletDevices().map((d) => {
-        const online = Boolean(statusMap.get(d.id)?.reachable);
+      devWrap.innerHTML = allDevices().map((d) => {
+        const isTab = d.kind === "tablet";
+        const online = isTab ? Boolean(statusMap.get(d.id)?.reachable) : Boolean(kindleStatus?.reachable);
         const active = activeNav === "devices" && selectedDeviceId === d.id;
         return `
           <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-dev="${escapeHtml(d.id)}">
             <span class="dev-dot ${online ? "online" : ""}" aria-hidden="true"></span>
             <span class="mdm-rail-child-label">${escapeHtml(d.name)}</span>
+            ${isTab ? "" : `<span class="mdm-kind-tag">E-Ink</span>`}
           </button>`;
       }).join("");
       devWrap.querySelectorAll("[data-rail-dev]").forEach((b) => {
@@ -113,14 +147,15 @@
       });
     }
 
-    // 3. Indented Pages
+    // 3. Indented Pages (Tablet + E-Ink)
     const pgWrap = $("#rail-children-pages");
     if (pgWrap) {
-      pgWrap.innerHTML = (pagesOverview.pages || []).map((pg) => {
+      pgWrap.innerHTML = allOverviewPages().map((pg) => {
         const active = activeNav === "pages" && selectedPageId === pg.id;
         return `
           <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-page="${escapeHtml(pg.id)}">
             <span class="mdm-rail-child-label">${escapeHtml(pg.name)}</span>
+            ${pg.kind === "eink" ? `<span class="mdm-kind-tag">E-Ink</span>` : ""}
           </button>`;
       }).join("");
       pgWrap.querySelectorAll("[data-rail-page]").forEach((b) => {
@@ -170,6 +205,7 @@
       return;
     }
     const tabs = tabletDevices();
+    const devs = allDevices();
     await Promise.all([
       ...tabs.map(async (d) => {
         try {
@@ -178,17 +214,24 @@
           statusMap.set(d.id, { reachable: false });
         }
       }),
+      einkDevices().length
+        ? apiFetch("/device/status").then((r) => { kindleStatus = r; }).catch(() => { kindleStatus = { reachable: false }; })
+        : Promise.resolve(),
+      hardwareCatalog.length
+        ? Promise.resolve()
+        : apiFetch("/devices/catalog").then((r) => { hardwareCatalog = Array.isArray(r) ? r : (r.catalog || []); populateHardwareCatalogSelect(); }).catch(() => {}),
       apiFetch("/tablet/policies").then((r) => { policiesData = r; }).catch(() => {}),
       apiFetch("/tablet/pages-overview").then((r) => { pagesOverview = r; }).catch(() => {}),
       apiFetch("/tablet/library/apps").then((r) => { libraryData = r; }).catch(() => {}),
       apiFetch("/tablet/fleet/apps").then((r) => { fleetApps = r.apps || []; }).catch(() => {}),
     ]);
 
-    const onlineCount = tabs.filter((d) => statusMap.get(d.id)?.reachable).length;
-    $("#mdm-fleet-summary").textContent = `${onlineCount}/${tabs.length} tablets online`;
-    $("#nav-count-devices").textContent = String(tabs.length);
+    const onlineTabs = tabs.filter((d) => statusMap.get(d.id)?.reachable).length;
+    const onlineEink = einkDevices().length && kindleStatus?.reachable ? 1 : 0;
+    $("#mdm-fleet-summary").textContent = `${onlineTabs + onlineEink}/${devs.length} devices online`;
+    $("#nav-count-devices").textContent = String(devs.length);
     $("#nav-count-policies").textContent = String((policiesData.policies || []).length);
-    $("#nav-count-pages").textContent = String((pagesOverview.pages || []).length);
+    $("#nav-count-pages").textContent = String(allOverviewPages().length);
     $("#nav-count-apps").textContent = String(1 + (libraryData.apps || []).length);
 
     const sampleSt = tabs.length ? (statusMap.get(tabs[0].id) || {}) : {};
@@ -201,8 +244,13 @@
     renderHierarchicalSidebar();
 
     if (activeNav === "devices") {
-      if (selectedDeviceId && currentDevice()) renderDeviceDetail();
-      else renderFleetTable();
+      const sel = currentAnyDevice();
+      if (selectedDeviceId && sel) {
+        if (sel.kind === "tablet") renderDeviceDetail();
+        else renderEinkDetail();
+      } else {
+        renderFleetTable();
+      }
     } else if (activeNav === "policies") {
       if (editingPolicyId) openPolicyEditor(editingPolicyId);
       else renderPoliciesList();
@@ -220,56 +268,96 @@
     const u = new URL(window.location.href);
     u.searchParams.delete("device");
     history.replaceState(null, "", u.toString());
-    document.title = "Devices · Clere MDM";
+    document.title = "Devices · Clere Devices";
     $("#devices-fleet-view").classList.remove("hidden");
     $("#device-detail-view").classList.add("hidden");
+    $("#eink-detail-view").classList.add("hidden");
     renderFleetTable();
     renderHierarchicalSidebar();
   }
 
   function showDeviceDetail(devId) {
     selectedDeviceId = devId;
+    const dev = currentAnyDevice();
+    if (!dev) { showFleetList(); return; }
     const u = new URL(window.location.href);
     u.searchParams.set("device", devId);
     history.replaceState(null, "", u.toString());
     $("#devices-fleet-view").classList.add("hidden");
-    $("#device-detail-view").classList.remove("hidden");
-    renderDeviceDetail();
+    if (dev.kind === "tablet") {
+      $("#eink-detail-view").classList.add("hidden");
+      $("#device-detail-view").classList.remove("hidden");
+      renderDeviceDetail();
+    } else {
+      $("#device-detail-view").classList.add("hidden");
+      $("#eink-detail-view").classList.remove("hidden");
+      renderEinkDetail();
+    }
     renderHierarchicalSidebar();
   }
 
   function renderFleetTable() {
     const tbody = $("#fleet-devices-tbody");
-    const tabs = tabletDevices();
-    $("#fleet-empty-state").classList.toggle("hidden", tabs.length > 0);
-    if (!tabs.length) { tbody.innerHTML = ""; return; }
+    const devs = allDevices();
+    $("#fleet-empty-state").classList.toggle("hidden", devs.length > 0);
+    if (!devs.length) { tbody.innerHTML = ""; return; }
 
     const polById = new Map((policiesData.policies || []).map((p) => [p.id, p]));
-    tbody.innerHTML = tabs.map((d) => {
-      const st = statusMap.get(d.id) || {};
-      const online = Boolean(st.reachable);
-      const batt = st.battery_percent != null ? `${st.battery_percent}%${st.charging ? ` ${BOLT_SVG}` : ""}` : "—";
-      const ver = st.app_version ? `v${st.app_version}` : "—";
-      const mode = !online ? "Offline" : st.is_device_owner ? "Device Owner" : "Standard";
-      const pols = (d.android_kiosk?.policy_ids || [])
-        .map((pid) => polById.get(pid)?.name)
-        .filter(Boolean);
-      const polHtml = pols.length
-        ? pols.map((n) => `<span class="mdm-pill accent">${escapeHtml(n)}</span>`).join(" ")
-        : `<span class="muted">Direct settings</span>`;
+    tbody.innerHTML = devs.map((d) => {
+      const isTab = d.kind === "tablet";
+      if (isTab) {
+        const st = statusMap.get(d.id) || {};
+        const online = Boolean(st.reachable);
+        const batt = st.battery_percent != null ? `${st.battery_percent}%${st.charging ? ` ${BOLT_SVG}` : ""}` : "—";
+        const ver = st.app_version ? `v${st.app_version}` : "—";
+        const mode = !online ? "Offline" : st.is_device_owner ? "Device Owner" : "Standard";
+        const pols = (d.android_kiosk?.policy_ids || []).map((pid) => polById.get(pid)?.name).filter(Boolean);
+        const polHtml = pols.length
+          ? pols.map((n) => `<span class="mdm-pill accent">${escapeHtml(n)}</span>`).join(" ")
+          : `<span class="muted">Direct settings</span>`;
+        const liveUrl = d.url_slug ? `${APP_BASE}/${encodeURIComponent(d.url_slug)}/` : `${APP_BASE}/kiosk/?device=${encodeURIComponent(d.id)}`;
+        return `
+          <tr>
+            <th scope="row">
+              <div class="mdm-inline">
+                <button type="button" class="mdm-link-btn" data-open-dev="${escapeHtml(d.id)}">${escapeHtml(d.name)}</button>
+                <span class="mdm-kind-tag">Tablet</span>
+              </div>
+              <div class="muted" style="font-size:11.5px;font-weight:400;">${escapeHtml(st.device_model || `${d.width}×${d.height}`)}</div>
+            </th>
+            <td><span class="mdm-inline"><span class="dev-dot ${online ? "online" : ""}"></span>${online ? "Online" : "Offline"}</span></td>
+            <td><span class="mdm-inline">${batt}</span></td>
+            <td><span class="mdm-pill ${online && st.is_device_owner ? "ok" : ""}">${escapeHtml(ver)} · ${escapeHtml(mode)}</span></td>
+            <td>${polHtml}</td>
+            <td>
+              <div class="mdm-btn-row">
+                <button type="button" class="btn btn-primary btn-sm" data-fleet-remote="${escapeHtml(d.id)}" ${online ? "" : "disabled"}>Remote</button>
+                <a class="btn btn-secondary btn-sm" href="${liveUrl}" target="_blank" rel="noopener">Live</a>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-dev="${escapeHtml(d.id)}">Manage</button>
+              </div>
+            </td>
+          </tr>`;
+      }
+      const ks = kindleStatus || {};
+      const online = Boolean(ks.reachable);
+      const batt = ks.battery_percent != null ? `${ks.battery_percent}%${ks.charging ? ` ${BOLT_SVG}` : ""}` : "—";
+      const liveUrl = d.url_slug ? `${APP_BASE}/${encodeURIComponent(d.url_slug)}/` : `${APP_BASE}/eink/`;
       return `
         <tr>
           <th scope="row">
-            <button type="button" class="mdm-link-btn" data-open-dev="${escapeHtml(d.id)}">${escapeHtml(d.name)}</button>
-            <div class="muted" style="font-size:11.5px;font-weight:400;">${escapeHtml(st.device_model || d.id)}</div>
+            <div class="mdm-inline">
+              <button type="button" class="mdm-link-btn" data-open-dev="${escapeHtml(d.id)}">${escapeHtml(d.name)}</button>
+              <span class="mdm-kind-tag">E-Ink</span>
+            </div>
+            <div class="muted" style="font-size:11.5px;font-weight:400;">${escapeHtml(d.hardware_id || "e-ink")} · ${d.width}×${d.height}</div>
           </th>
-          <td><span class="mdm-inline"><span class="dev-dot ${online ? "online" : ""}"></span>${online ? "Online" : "Offline"}</span></td>
+          <td><span class="mdm-inline"><span class="dev-dot ${online ? "online" : ""}"></span>${online ? (ks.standby ? "Standby" : "Online") : "Offline"}</span></td>
           <td><span class="mdm-inline">${batt}</span></td>
-          <td><span class="mdm-pill ${online && st.is_device_owner ? "ok" : ""}">${escapeHtml(ver)} · ${escapeHtml(mode)}</span></td>
-          <td>${polHtml}</td>
+          <td><span class="mdm-pill">${escapeHtml(d.orientation || config?.display?.orientation || "portrait")}</span></td>
+          <td><span class="muted" style="font-size:12px;">${escapeHtml(d.ip || config?.display?.kindle_ip || "Pull client")}</span></td>
           <td>
             <div class="mdm-btn-row">
-              <button type="button" class="btn btn-primary btn-sm" data-fleet-remote="${escapeHtml(d.id)}" ${online ? "" : "disabled"}>Remote</button>
+              <a class="btn btn-secondary btn-sm" href="${liveUrl}" target="_blank" rel="noopener">Live</a>
               <button type="button" class="btn btn-secondary btn-sm" data-open-dev="${escapeHtml(d.id)}">Manage</button>
             </div>
           </td>
@@ -298,7 +386,7 @@
 
     const online = Boolean(st.reachable);
     const caps = new Set(Array.isArray(st.capabilities) ? st.capabilities : []);
-    document.title = `${dev.name} · Clere MDM`;
+    document.title = `${dev.name} · Clere Devices`;
     $("#mdm-dev-name").textContent = dev.name;
     $("#mdm-dev-dot").classList.toggle("online", online);
     $("#mdm-dev-status-text").textContent = !dev.android_kiosk?.enabled
@@ -308,6 +396,41 @@
     $("#mdm-mode-badge").classList.toggle("ok", online && st.is_device_owner);
     $("#mdm-enabled").checked = Boolean(dev.android_kiosk?.enabled);
     $("#btn-mdm-remote").disabled = !online;
+
+    const liveUrl = dev.url_slug ? `${APP_BASE}/${encodeURIComponent(dev.url_slug)}/` : `${APP_BASE}/kiosk/?device=${encodeURIComponent(dev.id)}`;
+    if ($("#btn-mdm-open-kiosk")) $("#btn-mdm-open-kiosk").href = liveUrl;
+    if ($("#tab-kiosk-url")) $("#tab-kiosk-url").textContent = liveUrl;
+    if ($("#tab-dev-name")) $("#tab-dev-name").value = dev.name || "";
+    if ($("#tab-dev-slug")) $("#tab-dev-slug").value = dev.url_slug || "";
+    const td = config?.tablet_display || {};
+    if ($("#set-tab-orient")) $("#set-tab-orient").value = (dev.orientation || td.orientation || "landscape_cw") === "portrait" ? "portrait" : "landscape_cw";
+    if ($("#set-tab-scale")) $("#set-tab-scale").value = String(dev.scale_factor ?? 1.0);
+    if ($("#set-tab-width")) $("#set-tab-width").value = String(dev.width || td.width || 2000);
+    if ($("#set-tab-height")) $("#set-tab-height").value = String(dev.height || td.height || 1200);
+    if ($("#set-tab-theme")) $("#set-tab-theme").value = dev.theme || td.theme || "ambient_dark";
+    if ($("#set-tab-idle")) $("#set-tab-idle").value = String(td.idle_return_sec ?? 0);
+    if ($("#set-tab-pad")) $("#set-tab-pad").value = String(td.padding_px ?? 14);
+    if ($("#set-tab-gap")) $("#set-tab-gap").value = String(td.gap_px ?? 12);
+    if ($("#set-tab-eink-webview")) $("#set-tab-eink-webview").checked = Boolean(dev.is_eink_webview);
+    if ($("#btn-tab-delete-dev")) $("#btn-tab-delete-dev").disabled = allDevices().length <= 1;
+
+    const vpBanner = $("#tab-detected-vp");
+    if (vpBanner) {
+      if (st.viewport_w && st.viewport_h && (st.viewport_w !== dev.width || st.viewport_h !== dev.height)) {
+        vpBanner.classList.remove("hidden");
+        vpBanner.innerHTML = `
+          <span>Detected live viewport: <strong>${st.viewport_w} × ${st.viewport_h}</strong> (currently configured as ${dev.width} × ${dev.height}).</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-apply-vp">Match Detected Size</button>`;
+        $("#btn-apply-vp")?.addEventListener("click", () => {
+          $("#set-tab-width").value = String(st.viewport_w);
+          $("#set-tab-height").value = String(st.viewport_h);
+          $("#set-tab-orient").value = st.viewport_h > st.viewport_w ? "portrait" : "landscape_cw";
+          showToast("Dimensions updated — click Save Display Settings to apply");
+        });
+      } else {
+        vpBanner.classList.add("hidden");
+      }
+    }
 
     $("#tel-batt").innerHTML = st.battery_percent != null
       ? `${st.battery_percent}%${st.charging ? ` ${BOLT_SVG}` : ""}${st.battery_temp_c != null ? ` · ${escapeHtml(st.battery_temp_c)}°C` : ""}`
@@ -621,15 +744,18 @@
   }
 
   function renderPagesOverview() {
-    const pages = pagesOverview.pages || [];
+    const pages = allOverviewPages();
     const tablets = pagesOverview.tablets || [];
+    const einks = pagesOverview.eink_devices || [];
     const policies = policiesData.policies || [];
     const tbody = $("#pages-overview-tbody");
 
     tbody.innerHTML = pages.length
       ? pages.map((pg) => {
-          const assignedDevs = tablets.filter((t) => (t.effective_page_ids || []).includes(pg.id));
-          const assignedPols = policies.filter((p) => (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pg.id));
+          const isEink = pg.kind === "eink";
+          const pool = isEink ? einks : tablets;
+          const assignedDevs = pool.filter((t) => (t.effective_page_ids || []).includes(pg.id));
+          const assignedPols = isEink ? [] : policies.filter((p) => (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pg.id));
           const devSummary = assignedDevs.length
             ? (assignedDevs.length <= 3
                 ? assignedDevs.map((t) => `<span class="mdm-pill">${escapeHtml(t.name)}</span>`).join(" ")
@@ -644,20 +770,23 @@
                 <button type="button" class="mdm-link-btn" data-open-page="${escapeHtml(pg.id)}">${escapeHtml(pg.name)}</button>
                 ${pg.enabled ? "" : `<span class="mdm-pill" style="margin-left:6px;">Disabled</span>`}
               </th>
+              <td><span class="mdm-kind-tag">${isEink ? "E-Ink" : "Tablet"}</span></td>
               <td class="muted">${pg.widget_count}</td>
               <td>${devSummary}</td>
               <td>${polSummary}</td>
               <td><button type="button" class="btn btn-secondary btn-sm" data-open-page="${escapeHtml(pg.id)}">Assign</button></td>
             </tr>`;
         }).join("")
-      : `<tr><td colspan="5" class="muted">No tablet pages found in Studio.</td></tr>`;
+      : `<tr><td colspan="6" class="muted">No pages found in Studio.</td></tr>`;
 
     tbody.querySelectorAll("[data-open-page]").forEach((b) => {
       b.addEventListener("click", () => openPageDetail(b.getAttribute("data-open-page")));
     });
 
     const pageById = new Map(pages.map((p) => [p.id, p]));
-    $("#pages-effective-grid").innerHTML = tablets.map((t) => {
+    const allDevs = [...tablets, ...einks];
+    $("#pages-effective-grid").innerHTML = allDevs.map((t) => {
+      const isTab = t.kind !== "eink";
       const eff = t.effective_page_ids || [];
       const pills = eff.length
         ? eff.map((pid) => {
@@ -669,8 +798,12 @@
       return `
         <div class="mdm-card" style="display:flex;flex-direction:column;gap:8px;">
           <div class="mdm-card-head">
-            <span class="mdm-inline"><span class="dev-dot ${t.reachable ? "online" : ""}"></span><strong>${escapeHtml(t.name)}</strong></span>
-            <button type="button" class="btn btn-secondary btn-sm" data-reload-tab="${escapeHtml(t.id)}" ${t.reachable ? "" : "disabled"}>Reload</button>
+            <span class="mdm-inline">
+              <span class="dev-dot ${(isTab ? t.reachable : kindleStatus?.reachable) ? "online" : ""}"></span>
+              <strong>${escapeHtml(t.name)}</strong>
+              <span class="mdm-kind-tag">${isTab ? "Tablet" : "E-Ink"}</span>
+            </span>
+            ${isTab ? `<button type="button" class="btn btn-secondary btn-sm" data-reload-tab="${escapeHtml(t.id)}" ${t.reachable ? "" : "disabled"}>Reload</button>` : ""}
           </div>
           <div class="mdm-btn-row">${pills}</div>
         </div>`;
@@ -689,23 +822,24 @@
 
   function openPageDetail(pageId) {
     selectedPageId = pageId;
-    const pg = (pagesOverview.pages || []).find((p) => p.id === pageId);
+    const pg = allOverviewPages().find((p) => p.id === pageId);
     if (!pg) { loadPagesView(); return; }
-    document.title = `${pg.name} · Pages · Clere MDM`;
+    const isEink = pg.kind === "eink";
+    document.title = `${pg.name} · Pages · Clere Devices`;
     $("#pages-overview-view").classList.add("hidden");
     $("#page-detail-view").classList.remove("hidden");
     $("#page-detail-title").textContent = pg.name;
-    $("#page-detail-meta").textContent = `${pg.widget_count} widgets · ${pg.enabled ? "Enabled" : "Disabled"}`;
+    $("#page-detail-meta").textContent = `${isEink ? "E-Ink Page" : "Tablet Page"} · ${pg.widget_count} widgets · ${pg.enabled ? "Enabled" : "Disabled"}`;
     $("#pg-dirty-pill").classList.add("hidden");
+    $("#pg-policies-card")?.classList.toggle("hidden", isEink);
     if ($("#pg-dev-search")) $("#pg-dev-search").value = "";
     if ($("#pg-pol-search")) $("#pg-pol-search").value = "";
 
+    const pool = isEink ? (pagesOverview.eink_devices || []) : (pagesOverview.tablets || []);
     pgSelectedDevs = new Set(
-      (pagesOverview.tablets || [])
-        .filter((t) => (t.direct_page_ids || []).includes(pageId))
-        .map((t) => t.id)
+      pool.filter((t) => (t.direct_page_ids || []).includes(pageId)).map((t) => t.id)
     );
-    pgSelectedPols = new Set(
+    pgSelectedPols = isEink ? new Set() : new Set(
       (policiesData.policies || [])
         .filter((p) => (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pageId))
         .map((p) => p.id)
@@ -719,20 +853,24 @@
     const polGrid = $("#pg-policies-grid");
     const dq = ($("#pg-dev-search")?.value || "").trim().toLowerCase();
     const pq = ($("#pg-pol-search")?.value || "").trim().toLowerCase();
+    const pg = allOverviewPages().find((p) => p.id === selectedPageId);
+    const isEink = pg?.kind === "eink";
 
-    const tablets = (pagesOverview.tablets || []).filter((t) => !dq || t.name.toLowerCase().includes(dq));
-    devGrid.innerHTML = tablets.length
-      ? tablets.map((t) => {
+    const pool = (isEink ? (pagesOverview.eink_devices || []) : (pagesOverview.tablets || []))
+      .filter((t) => !dq || t.name.toLowerCase().includes(dq));
+    devGrid.innerHTML = pool.length
+      ? pool.map((t) => {
           const src = t.page_sources?.[selectedPageId];
-          const viaPol = src && src !== "direct";
+          const viaPol = !isEink && src && src !== "direct";
+          const online = isEink ? Boolean(kindleStatus?.reachable) : Boolean(t.reachable);
           return `
             <label class="mdm-chip-check">
               <input type="checkbox" data-pg-dev="${escapeHtml(t.id)}" ${pgSelectedDevs.has(t.id) ? "checked" : ""}>
-              <span class="dev-dot ${t.reachable ? "online" : ""}" aria-hidden="true"></span>
+              <span class="dev-dot ${online ? "online" : ""}" aria-hidden="true"></span>
               <span class="mdm-chip-text">${escapeHtml(t.name)}${viaPol ? `<span class="mdm-chip-sub">Via Policy: ${escapeHtml(src)}</span>` : ""}</span>
             </label>`;
         }).join("")
-      : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No matching tablets.</div>`;
+      : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No matching devices.</div>`;
 
     devGrid.querySelectorAll("[data-pg-dev]").forEach((chk) => {
       chk.addEventListener("change", () => {
@@ -743,23 +881,25 @@
       });
     });
 
-    const policies = (policiesData.policies || []).filter((p) => !pq || p.name.toLowerCase().includes(pq));
-    polGrid.innerHTML = policies.length
-      ? policies.map((p) => `
-          <label class="mdm-chip-check">
-            <input type="checkbox" data-pg-pol="${escapeHtml(p.id)}" ${pgSelectedPols.has(p.id) ? "checked" : ""}>
-            <span class="mdm-chip-text">${escapeHtml(p.name)}<span class="mdm-chip-sub">${(policiesData.assignments?.[p.id] || []).length} assigned tablets</span></span>
-          </label>`).join("")
-      : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No policies created yet.</div>`;
+    if (!isEink) {
+      const policies = (policiesData.policies || []).filter((p) => !pq || p.name.toLowerCase().includes(pq));
+      polGrid.innerHTML = policies.length
+        ? policies.map((p) => `
+            <label class="mdm-chip-check">
+              <input type="checkbox" data-pg-pol="${escapeHtml(p.id)}" ${pgSelectedPols.has(p.id) ? "checked" : ""}>
+              <span class="mdm-chip-text">${escapeHtml(p.name)}<span class="mdm-chip-sub">${(policiesData.assignments?.[p.id] || []).length} assigned tablets</span></span>
+            </label>`).join("")
+        : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No policies created yet.</div>`;
 
-    polGrid.querySelectorAll("[data-pg-pol]").forEach((chk) => {
-      chk.addEventListener("change", () => {
-        const id = chk.getAttribute("data-pg-pol");
-        if (chk.checked) pgSelectedPols.add(id);
-        else pgSelectedPols.delete(id);
-        $("#pg-dirty-pill").classList.remove("hidden");
+      polGrid.querySelectorAll("[data-pg-pol]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const id = chk.getAttribute("data-pg-pol");
+          if (chk.checked) pgSelectedPols.add(id);
+          else pgSelectedPols.delete(id);
+          $("#pg-dirty-pill").classList.remove("hidden");
+        });
       });
-    });
+    }
   }
 
   // ==================== APPS ====================
@@ -1374,11 +1514,513 @@
       dragStart = null;
     });
     canvas?.addEventListener("pointercancel", () => { dragStart = null; });
+
+    wireUnifiedDeviceControls();
+  }
+
+  // ==================== E-INK / KINDLE DETAIL & UNIFIED DEVICE MANAGEMENT ====================
+  function syncEinkGestureTargets() {
+    const pages = config?.pages || [];
+    document.querySelectorAll(".eink-gest-select").forEach((sel) => {
+      const slot = sel.getAttribute("data-slot");
+      const tgt = document.querySelector(`.eink-gest-target[data-for-slot="${slot}"]`);
+      if (!tgt) return;
+      const isJump = sel.value === "jump_watchface";
+      tgt.classList.toggle("hidden", !isJump);
+      if (isJump && !tgt.options.length) {
+        tgt.innerHTML = pages.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+      }
+    });
+  }
+
+  async function renderEinkDetail() {
+    const dev = currentAnyDevice();
+    if (!dev || dev.kind === "tablet") { showFleetList(); return; }
+    try { kindleStatus = await apiFetch("/device/status"); } catch { kindleStatus = { reachable: false }; }
+    const st = kindleStatus || {};
+    const online = Boolean(st.reachable);
+    const disp = config?.display || {};
+    const gest = config?.gestures || {};
+    const bs = config?.battery_save || {};
+    const pages = config?.pages || [];
+
+    document.title = `${dev.name} · Clere Devices`;
+    $("#eink-dev-name").textContent = dev.name;
+    $("#eink-dev-dot").classList.toggle("online", online);
+    $("#eink-dev-status-text").textContent = online
+      ? (st.standby ? "Soft Standby · Wi-Fi & SSH active" : st.dashboard_running ? "Dashboard Running" : "Online · Kindle UI")
+      : `Offline · ${dev.ip || disp.kindle_ip || "No SSH IP configured"}`;
+    const syncB = $("#eink-sync-badge");
+    syncB.textContent = !online ? "Offline" : st.standby ? "Standby" : st.dashboard_running ? "Running" : "Idle";
+    syncB.classList.toggle("ok", online && st.dashboard_running);
+
+    const liveUrl = dev.url_slug ? `${APP_BASE}/${encodeURIComponent(dev.url_slug)}/` : `${APP_BASE}/eink/`;
+    $("#btn-eink-open-live").href = liveUrl;
+
+    $("#eink-tel-batt").innerHTML = st.battery_percent != null
+      ? `${st.battery_percent}%${st.charging ? ` ${BOLT_SVG}` : ""}`
+      : "—";
+    $("#eink-tel-power").textContent = st.current_ma != null ? `${st.current_ma} mA` : "—";
+    $("#eink-tel-wifi").textContent = st.wifi_ssid || st.ip || "—";
+    $("#eink-tel-uptime").textContent = st.uptime || "—";
+    $("#eink-tel-storage").textContent = st.storage_free || "—";
+    $("#eink-tel-mac").textContent = [st.model, st.mac].filter(Boolean).join(" · ") || dev.hardware_id || "—";
+
+    const pgSel = $("#eink-page-select");
+    pgSel.innerHTML = pages.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+    const fl = st.frontlight != null ? st.frontlight : (disp.kindle_fl_intensity ?? 0);
+    $("#eink-fl-slider").value = String(fl);
+    $("#eink-fl-val").textContent = String(fl);
+    $("#eink-autostart").checked = Boolean(st.autostart);
+
+    document.querySelectorAll("[data-eink-act], #btn-eink-fl, #btn-eink-push-page, #btn-eink-standby-toggle, #btn-eink-bs-toggle, #btn-eink-load-logs").forEach((b) => {
+      b.disabled = !online;
+    });
+
+    // Display & Orientation fields
+    $("#eink-set-orientation").value = dev.orientation || disp.orientation || "portrait";
+    $("#eink-set-scale").value = String(dev.scale_factor ?? 1.0);
+    $("#eink-set-width").value = String(dev.width || disp.width || 758);
+    $("#eink-set-height").value = String(dev.height || disp.height || 1024);
+    $("#eink-set-fl").value = String(disp.kindle_fl_intensity ?? 0);
+    $("#eink-set-theme").value = dev.theme || disp.theme || "auto";
+    $("#eink-set-color").checked = Boolean(dev.color_eink);
+    $("#eink-set-contrast").value = String(disp.contrast ?? 1.15);
+    $("#eink-set-contrast-val").textContent = Number(disp.contrast ?? 1.15).toFixed(2);
+    $("#eink-set-pad").value = String(disp.padding_px ?? 12);
+    $("#eink-set-gap").value = String(disp.gap_px ?? 10);
+    $("#eink-set-dither").checked = Boolean(disp.dither);
+    $("#eink-set-fast-flip").checked = disp.fast_page_flip !== false;
+    $("#eink-set-clean-flips").value = String(disp.clean_every_n_flips ?? 6);
+    $("#eink-set-transition").value = dev.page_transition || disp.page_transition || "sweep_lr";
+
+    // Standby & Battery Save
+    const sbSel = $("#eink-set-standby-page");
+    const baseOpts = [
+      `<option value="">Keep Current Page (Freeze Screen)</option>`,
+      `<option value="__frontlight_only__">Frontlight Off Only (Keep Running)</option>`,
+      `<option value="__blank_white__">Blank White Screen</option>`,
+      ...pages.map((p) => `<option value="${escapeHtml(p.id)}">Page: ${escapeHtml(p.name)}</option>`),
+    ];
+    sbSel.innerHTML = baseOpts.join("");
+    sbSel.value = disp.standby_page_id || "";
+    $("#eink-set-standby-wake-tap").checked = disp.standby_wake_on_tap !== false;
+    $("#eink-set-fl-timeout").value = String(disp.fl_timeout_seconds ?? 0);
+    $("#eink-set-fl-always-usb").checked = disp.fl_always_on_usb !== false;
+
+    const bsActive = Boolean(st.battery_save_stage > 0);
+    $("#eink-bs-badge").textContent = bsActive ? `Stage ${st.battery_save_stage}` : "Off";
+    $("#eink-bs-badge").classList.toggle("warn", bsActive);
+    $("#btn-eink-bs-toggle").textContent = bsActive ? "Exit Battery Save" : "Enable Battery Save";
+    $("#eink-set-bs-enabled").checked = bs.enabled !== false;
+    $("#eink-set-bs-low-pct").value = String(bs.low_threshold_percent ?? 20);
+    $("#eink-set-bs-hyst").value = String(bs.hysteresis_percent ?? 5);
+    $("#eink-set-bs-interval").value = String(bs.interval_minutes ?? 60);
+    $("#eink-set-bs-pause-live").checked = bs.pause_live_updates !== false;
+    $("#eink-set-bs-fl-override").checked = Boolean(bs.frontlight_override);
+    $("#eink-set-bs-fl-level").value = String(bs.low_fl_intensity ?? 4);
+    $("#eink-set-bs-crit-enabled").checked = bs.critical_enabled !== false;
+    $("#eink-set-bs-crit-pct").value = String(bs.critical_threshold_percent ?? 10);
+    $("#eink-set-bs-crit-wake").value = String(bs.critical_wake_minutes ?? 60);
+
+    // Touch & Gestures
+    $("#eink-gest-enabled").checked = gest.enabled !== false;
+    $("#eink-gest-hold").value = String(gest.manual_hold_minutes ?? 60);
+    $("#eink-gest-scroll").checked = gest.widget_scroll_enabled !== false;
+    $("#eink-gest-interactive").checked = gest.interactive_widgets !== false;
+    $("#eink-gest-hc-indicators").checked = gest.show_hot_corner_indicators !== false;
+    $("#eink-gest-hc-size").value = String(gest.hot_corner_icon_size_px ?? 16);
+    $("#eink-gest-hc-inset").value = String(gest.hot_corner_inset_px ?? 22);
+    $("#eink-gest-feedback").checked = gest.show_gesture_feedback !== false;
+
+    const targets = gest.jump_page_targets || {};
+    document.querySelectorAll(".eink-gest-select").forEach((sel) => {
+      const slot = sel.getAttribute("data-slot");
+      if (!sel.options.length) {
+        sel.innerHTML = GESTURE_ACTIONS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("");
+      }
+      sel.value = gest[slot] || "disabled";
+      const tgt = document.querySelector(`.eink-gest-target[data-for-slot="${slot}"]`);
+      if (tgt) {
+        tgt.innerHTML = pages.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+        if (targets[slot]) tgt.value = targets[slot];
+      }
+    });
+    syncEinkGestureTargets();
+
+    // Logs & Network
+    $("#eink-edit-name").value = dev.name || "";
+    $("#eink-edit-slug").value = dev.url_slug || "";
+    $("#eink-set-ip").value = dev.ip || disp.kindle_ip || "";
+    const host = window.location.hostname || "YOUR_SERVER";
+    const ep = dev.url_slug
+      ? `http://${host}:8086/${dev.url_slug}/render.png`
+      : `http://${host}:8086/api/devices/${dev.id}/render.png`;
+    $("#eink-http-endpoint").textContent = ep;
+    $("#btn-eink-client-bundle").href = `${APP_BASE}/api/devices/${encodeURIComponent(dev.id)}/client-bundle.zip`;
+    $("#btn-eink-delete-dev").disabled = allDevices().length <= 1;
+  }
+
+  function populateHardwareCatalogSelect() {
+    const sel = $("#new-dev-hw");
+    if (!sel) return;
+    const opts = [`<option value="">None — custom settings</option>`];
+    for (const hw of hardwareCatalog) {
+      opts.push(`<option value="${escapeHtml(hw.id)}">${escapeHtml(hw.name)} (${hw.width}×${hw.height})</option>`);
+    }
+    sel.innerHTML = opts.join("");
+  }
+
+  async function deleteSelectedDevice() {
+    const dev = currentAnyDevice();
+    if (!dev) return;
+    if (allDevices().length <= 1) { showToast("Cannot delete the last device"); return; }
+    if (!window.confirm(`Delete device profile "${dev.name}"? This only removes the profile from Clere.`)) return;
+    try {
+      config.devices = config.devices.filter((d) => d.id !== dev.id);
+      config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+      showToast(`Deleted "${dev.name}"`);
+      showFleetList();
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  function wireUnifiedDeviceControls() {
+    // Tablet Display & Layout form
+    $("#tab-display-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dev = currentDevice();
+      if (!dev) return;
+      dev.name = ($("#tab-dev-name").value || "").trim() || dev.name;
+      dev.url_slug = ($("#tab-dev-slug").value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      dev.orientation = $("#set-tab-orient").value;
+      dev.scale_factor = Number($("#set-tab-scale").value) || 1.0;
+      dev.width = Number($("#set-tab-width").value) || 2000;
+      dev.height = Number($("#set-tab-height").value) || 1200;
+      dev.theme = $("#set-tab-theme").value;
+      dev.is_eink_webview = $("#set-tab-eink-webview").checked;
+      config.tablet_display = Object.assign({}, config.tablet_display || {}, {
+        orientation: dev.orientation,
+        width: dev.width,
+        height: dev.height,
+        theme: dev.theme,
+        idle_return_sec: Number($("#set-tab-idle").value) || 0,
+        padding_px: Number($("#set-tab-pad").value) || 14,
+        gap_px: Number($("#set-tab-gap").value) || 12,
+      });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("Tablet display settings saved");
+        if (statusMap.get(dev.id)?.reachable) {
+          apiFetch(`/tablet/${encodeURIComponent(dev.id)}/action`, {
+            method: "POST",
+            body: JSON.stringify({ action: "browser.reload", params: {} }),
+          }).catch(() => {});
+        }
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+    $("#btn-tab-delete-dev")?.addEventListener("click", deleteSelectedDevice);
+
+    // E-Ink back, refresh, delete, tabs
+    $("#btn-eink-back-to-devices")?.addEventListener("click", showFleetList);
+    $("#btn-eink-refresh")?.addEventListener("click", () => renderEinkDetail());
+    $("#btn-eink-delete-dev")?.addEventListener("click", deleteSelectedDevice);
+
+    const einkTabs = Array.from(document.querySelectorAll("[data-eink-tab]"));
+    const activateEinkTab = (tabName, focusTab = false) => {
+      einkTabs.forEach((b) => {
+        const on = b.getAttribute("data-eink-tab") === tabName;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", String(on));
+        b.setAttribute("tabindex", on ? "0" : "-1");
+        if (on && focusTab) b.focus();
+      });
+      document.querySelectorAll("[data-eink-pane]").forEach((p) => {
+        p.classList.toggle("hidden", p.getAttribute("data-eink-pane") !== tabName);
+      });
+      if (tabName === "logs") loadEinkLogs();
+    };
+    einkTabs.forEach((b, idx) => {
+      b.addEventListener("click", () => activateEinkTab(b.getAttribute("data-eink-tab")));
+      b.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight") { ev.preventDefault(); activateEinkTab(einkTabs[(idx + 1) % einkTabs.length].getAttribute("data-eink-tab"), true); }
+        else if (ev.key === "ArrowLeft") { ev.preventDefault(); activateEinkTab(einkTabs[(idx - 1 + einkTabs.length) % einkTabs.length].getAttribute("data-eink-tab"), true); }
+      });
+    });
+
+    // E-Ink SSH actions
+    document.querySelectorAll("[data-eink-act]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const act = b.getAttribute("data-eink-act");
+        if (act === "reboot" && !window.confirm("Reboot the Kindle now?")) return;
+        try {
+          await apiFetch("/device/action", { method: "POST", body: JSON.stringify({ action: act }) });
+          showToast(`Sent: ${act}`);
+          setTimeout(() => renderEinkDetail(), 1200);
+        } catch (err) { showToast(err.message); }
+      });
+    });
+    $("#btn-eink-push-page")?.addEventListener("click", async () => {
+      const pid = $("#eink-page-select")?.value;
+      if (!pid) return;
+      try {
+        await apiFetch("/device/action", { method: "POST", body: JSON.stringify({ action: "refresh", page_id: pid }) });
+        showToast("Page pushed to Kindle");
+      } catch (err) { showToast(err.message); }
+    });
+    $("#eink-fl-slider")?.addEventListener("input", (e) => { $("#eink-fl-val").textContent = e.target.value; });
+    $("#btn-eink-fl")?.addEventListener("click", async () => {
+      try {
+        await apiFetch("/device/action", { method: "POST", body: JSON.stringify({ action: "frontlight", value: Number($("#eink-fl-slider").value) }) });
+        showToast(`Frontlight set to ${$("#eink-fl-slider").value}`);
+      } catch (err) { showToast(err.message); }
+    });
+    $("#eink-autostart")?.addEventListener("change", async (e) => {
+      try {
+        await apiFetch("/device/action", { method: "POST", body: JSON.stringify({ action: e.target.checked ? "autostart_on" : "autostart_off" }) });
+        showToast(e.target.checked ? "Auto-start enabled" : "Auto-start disabled");
+      } catch (err) { showToast(err.message); }
+    });
+    $("#btn-eink-standby-toggle")?.addEventListener("click", async () => {
+      try {
+        await apiFetch("/device/action", { method: "POST", body: JSON.stringify({ action: "standby_toggle" }) });
+        showToast("Toggled soft standby");
+        setTimeout(() => renderEinkDetail(), 1000);
+      } catch (err) { showToast(err.message); }
+    });
+    $("#btn-eink-bs-toggle")?.addEventListener("click", async () => {
+      const active = Boolean(kindleStatus?.battery_save_stage > 0);
+      try {
+        await apiFetch("/device/battery-save", { method: "POST", body: JSON.stringify({ enabled: !active }) });
+        showToast(active ? "Exited Battery Save" : "Entered Battery Save");
+        setTimeout(() => renderEinkDetail(), 800);
+      } catch (err) { showToast(err.message); }
+    });
+
+    async function loadEinkLogs() {
+      const pre = $("#eink-logs-pre");
+      if (!pre) return;
+      pre.textContent = "Fetching Kindle logs…";
+      try {
+        const res = await apiFetch("/device/logs?lines=40");
+        pre.textContent = res.logs || res.output || "(No log output)";
+      } catch (err) {
+        pre.textContent = `Could not fetch logs: ${err.message}`;
+      }
+    }
+    $("#btn-eink-load-logs")?.addEventListener("click", loadEinkLogs);
+    $("#eink-set-contrast")?.addEventListener("input", (e) => {
+      $("#eink-set-contrast-val").textContent = Number(e.target.value).toFixed(2);
+    });
+    document.querySelectorAll(".eink-gest-select").forEach((s) => {
+      s.addEventListener("change", syncEinkGestureTargets);
+    });
+
+    // E-Ink Display form
+    $("#eink-display-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dev = currentAnyDevice();
+      if (!dev) return;
+      dev.orientation = $("#eink-set-orientation").value;
+      dev.scale_factor = Number($("#eink-set-scale").value) || 1.0;
+      dev.width = Number($("#eink-set-width").value) || 758;
+      dev.height = Number($("#eink-set-height").value) || 1024;
+      dev.theme = $("#eink-set-theme").value;
+      dev.color_eink = $("#eink-set-color").checked;
+      dev.page_transition = $("#eink-set-transition").value;
+      config.display = Object.assign({}, config.display || {}, {
+        orientation: dev.orientation,
+        width: dev.width,
+        height: dev.height,
+        kindle_fl_intensity: Number($("#eink-set-fl").value) || 0,
+        theme: dev.theme,
+        contrast: Number($("#eink-set-contrast").value) || 1.15,
+        padding_px: Number($("#eink-set-pad").value) || 12,
+        gap_px: Number($("#eink-set-gap").value) || 10,
+        dither: $("#eink-set-dither").checked,
+        fast_page_flip: $("#eink-set-fast-flip").checked,
+        clean_every_n_flips: Number($("#eink-set-clean-flips").value) || 0,
+        page_transition: dev.page_transition,
+      });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("E-Ink display settings saved");
+        await refreshAll();
+      } catch (err) { showToast(err.message); }
+    });
+
+    // E-Ink Standby & Battery Save form
+    $("#eink-standby-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      config.display = Object.assign({}, config.display || {}, {
+        standby_page_id: $("#eink-set-standby-page").value || "",
+        standby_wake_on_tap: $("#eink-set-standby-wake-tap").checked,
+        fl_timeout_seconds: Number($("#eink-set-fl-timeout").value) || 0,
+        fl_always_on_usb: $("#eink-set-fl-always-usb").checked,
+      });
+      config.gestures = Object.assign({}, config.gestures || {}, {
+        power_double_press: $("#eink-gest-power-double").value,
+        power_triple_press: $("#eink-gest-power-triple").value,
+        jump_page_targets: Object.assign({}, config.gestures?.jump_page_targets || {}, {
+          power_double_press: $("#eink-gest-target-power_double_press")?.value || "",
+          power_triple_press: $("#eink-gest-target-power_triple_press")?.value || "",
+        }),
+      });
+      config.battery_save = Object.assign({}, config.battery_save || {}, {
+        enabled: $("#eink-set-bs-enabled").checked,
+        low_threshold_percent: Number($("#eink-set-bs-low-pct").value) || 20,
+        hysteresis_percent: Number($("#eink-set-bs-hyst").value) || 5,
+        interval_minutes: Number($("#eink-set-bs-interval").value) || 60,
+        pause_live_updates: $("#eink-set-bs-pause-live").checked,
+        frontlight_override: $("#eink-set-bs-fl-override").checked,
+        low_fl_intensity: Number($("#eink-set-bs-fl-level").value) || 4,
+        critical_enabled: $("#eink-set-bs-crit-enabled").checked,
+        critical_threshold_percent: Number($("#eink-set-bs-crit-pct").value) || 10,
+        critical_wake_minutes: Number($("#eink-set-bs-crit-wake").value) || 60,
+      });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("Power & standby settings saved");
+      } catch (err) { showToast(err.message); }
+    });
+
+    // E-Ink Touch & Hot-Corners form
+    $("#eink-touch-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const targets = Object.assign({}, config.gestures?.jump_page_targets || {});
+      for (const slot of ["hot_corner_tl", "hot_corner_tr", "hot_corner_bl", "hot_corner_br", "long_press"]) {
+        const t = document.querySelector(`.eink-gest-target[data-for-slot="${slot}"]`);
+        if (t) targets[slot] = t.value || "";
+      }
+      config.gestures = Object.assign({}, config.gestures || {}, {
+        enabled: $("#eink-gest-enabled").checked,
+        hot_corner_tl: $("#eink-gest-tl").value,
+        hot_corner_tr: $("#eink-gest-tr").value,
+        hot_corner_bl: $("#eink-gest-bl").value,
+        hot_corner_br: $("#eink-gest-br").value,
+        long_press: $("#eink-gest-long").value,
+        manual_hold_minutes: Number($("#eink-gest-hold").value),
+        widget_scroll_enabled: $("#eink-gest-scroll").checked,
+        interactive_widgets: $("#eink-gest-interactive").checked,
+        show_hot_corner_indicators: $("#eink-gest-hc-indicators").checked,
+        hot_corner_icon_size_px: Number($("#eink-gest-hc-size").value) || 16,
+        hot_corner_inset_px: Number($("#eink-gest-hc-inset").value) || 22,
+        show_gesture_feedback: $("#eink-gest-feedback").checked,
+        jump_page_targets: targets,
+      });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("Touch & hot-corner settings saved");
+      } catch (err) { showToast(err.message); }
+    });
+
+    // E-Ink Network & Identity form
+    $("#eink-net-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dev = currentAnyDevice();
+      if (!dev) return;
+      dev.name = ($("#eink-edit-name").value || "").trim() || dev.name;
+      dev.url_slug = ($("#eink-edit-slug").value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      dev.ip = ($("#eink-set-ip").value || "").trim();
+      config.display = Object.assign({}, config.display || {}, { kindle_ip: dev.ip });
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("Network settings saved — reconnecting…");
+        await refreshAll();
+      } catch (err) { showToast(err.message); }
+    });
+
+    // Add / Enroll Device modal tabs + manual device creation
+    const addTabs = Array.from(document.querySelectorAll("[data-add-tab]"));
+    addTabs.forEach((b) => {
+      b.addEventListener("click", () => {
+        const t = b.getAttribute("data-add-tab");
+        addTabs.forEach((x) => {
+          const on = x.getAttribute("data-add-tab") === t;
+          x.classList.toggle("active", on);
+          x.setAttribute("aria-selected", String(on));
+          x.setAttribute("tabindex", on ? "0" : "-1");
+        });
+        document.querySelectorAll("[data-add-pane]").forEach((p) => {
+          p.classList.toggle("hidden", p.getAttribute("data-add-pane") !== t);
+        });
+      });
+    });
+    $("#btn-add-dev-cancel")?.addEventListener("click", () => $("#mdm-enroll-dialog").close());
+    const syncManualClassFields = () => {
+      const cls = $("#new-dev-class").value;
+      const isEink = cls === "generic_eink" || cls === "generic_color_eink";
+      $("#new-dev-ip-wrap")?.classList.toggle("hidden", !isEink);
+      if (isEink) {
+        $("#new-dev-w").value = "758"; $("#new-dev-h").value = "1024"; $("#new-dev-orient").value = "portrait";
+      } else {
+        $("#new-dev-w").value = "1920"; $("#new-dev-h").value = "1200"; $("#new-dev-orient").value = "landscape_cw";
+      }
+    };
+    $("#new-dev-class")?.addEventListener("change", syncManualClassFields);
+    $("#new-dev-hw")?.addEventListener("change", () => {
+      const hw = hardwareCatalog.find((h) => h.id === $("#new-dev-hw").value);
+      if (!hw) { $("#new-dev-hw-note").textContent = ""; return; }
+      $("#new-dev-w").value = String(hw.width || 1920);
+      $("#new-dev-h").value = String(hw.height || 1200);
+      $("#new-dev-scale").value = String(hw.scale_factor || 1.0);
+      $("#new-dev-orient").value = hw.orientation || (hw.height > hw.width ? "portrait" : "landscape_cw");
+      if (!$("#new-dev-name").value.trim()) $("#new-dev-name").value = hw.name;
+      $("#new-dev-hw-note").textContent = hw.notes || "";
+      $("#new-dev-ip-wrap")?.classList.toggle("hidden", hw.kind !== "eink");
+    });
+    $("#apane-manual")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cls = $("#new-dev-class").value;
+      const hw = hardwareCatalog.find((h) => h.id === $("#new-dev-hw").value);
+      const isEink = hw ? hw.kind === "eink" : (cls === "generic_eink" || cls === "generic_color_eink");
+      const name = ($("#new-dev-name").value || "").trim() || (isEink ? "E-Ink Display" : "Tablet Kiosk");
+      const slug = ($("#new-dev-slug").value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      const baseId = (slug || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")) || "device";
+      const existing = new Set(allDevices().map((d) => d.id));
+      let id = baseId;
+      let n = 2;
+      while (existing.has(id)) { id = `${baseId}-${n++}`; }
+      const newDev = {
+        id,
+        name,
+        kind: isEink ? "eink" : "tablet",
+        hardware_id: hw ? hw.id : cls,
+        width: Number($("#new-dev-w").value) || (isEink ? 758 : 1920),
+        height: Number($("#new-dev-h").value) || (isEink ? 1024 : 1200),
+        orientation: $("#new-dev-orient").value || "landscape_cw",
+        scale_factor: Number($("#new-dev-scale").value) || 1.0,
+        color_eink: cls === "generic_color_eink" || Boolean(hw?.color_eink),
+        is_eink_webview: cls === "generic_android_eink" || Boolean(hw?.is_eink_webview),
+        ip: isEink ? ($("#new-dev-ip").value || "").trim() : "",
+        url_slug: slug,
+        theme: isEink ? (config.display?.theme || "auto") : (config.tablet_display?.theme || "ambient_dark"),
+        page_transition: "instant",
+        enabled: true,
+        page_ids: [],
+      };
+      try {
+        config.devices.push(newDev);
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        $("#mdm-enroll-dialog").close();
+        $("#apane-manual").reset();
+        showToast(`Added "${newDev.name}"`);
+        await refreshAll();
+        showDeviceDetail(newDev.id);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
   }
 
   wireUi();
   refreshAll().then(() => {
-    if (selectedDeviceId && currentDevice()) showDeviceDetail(selectedDeviceId);
+    if (selectedDeviceId && currentAnyDevice()) showDeviceDetail(selectedDeviceId);
     else showFleetList();
   });
 })();

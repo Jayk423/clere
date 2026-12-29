@@ -455,45 +455,81 @@ def create_mdm_router(
             {
                 "id": p.id,
                 "name": p.name,
+                "kind": "tablet",
                 "enabled": bool(p.enabled),
                 "theme": p.theme,
                 "widget_count": len(p.widgets or []),
             }
             for p in (config.tablet_pages or [])
         ]
+        eink_pages = [
+            {
+                "id": p.id,
+                "name": p.name,
+                "kind": "eink",
+                "enabled": bool(p.enabled),
+                "theme": p.theme,
+                "widget_count": len(p.widgets or []),
+            }
+            for p in (config.pages or [])
+        ]
         tablets = []
+        eink_devices = []
+        all_eink_ids = [p.id for p in (config.pages or [])]
         for dev in config.devices:
-            if dev.kind != "tablet":
-                continue
-            eff_ids, page_sources = resolve_effective_page_ids(dev, config)
-            tablets.append({
-                "id": dev.id,
-                "name": dev.name,
-                "reachable": tablet_hub.is_connected(dev.id),
-                "direct_page_ids": list(dev.page_ids or []),
-                "effective_page_ids": eff_ids,
-                "page_sources": page_sources,
-            })
+            if dev.kind == "tablet":
+                eff_ids, page_sources = resolve_effective_page_ids(dev, config)
+                tablets.append({
+                    "id": dev.id,
+                    "name": dev.name,
+                    "kind": "tablet",
+                    "reachable": tablet_hub.is_connected(dev.id),
+                    "direct_page_ids": list(dev.page_ids or []),
+                    "effective_page_ids": eff_ids,
+                    "page_sources": page_sources,
+                })
+            else:
+                direct = list(dev.page_ids or [])
+                eff_ids = [pid for pid in direct if pid in all_eink_ids] if direct else list(all_eink_ids)
+                eink_devices.append({
+                    "id": dev.id,
+                    "name": dev.name,
+                    "kind": "eink",
+                    "reachable": False,
+                    "direct_page_ids": direct,
+                    "effective_page_ids": eff_ids,
+                    "page_sources": {pid: "direct" for pid in direct},
+                })
         page_policies = [
             {"id": p.id, "name": p.name, "page_ids": list(p.page_ids or [])}
             for p in config.mdm_policies
             if "pages" in (p.managed_sections or [])
         ]
-        return {"pages": pages, "tablets": tablets, "page_policies": page_policies}
+        return {
+            "pages": pages,
+            "eink_pages": eink_pages,
+            "tablets": tablets,
+            "eink_devices": eink_devices,
+            "page_policies": page_policies,
+        }
 
     @router.put("/api/tablet/pages/{page_id}/assign")
     async def assign_page_to_devices_and_policies(page_id: str, body: PageAssignRequest):
         config = store.load()
         page = next((p for p in (config.tablet_pages or []) if p.id == page_id), None)
+        page_kind = "tablet"
         if page is None:
-            raise HTTPException(status_code=404, detail=f"Tablet page '{page_id}' not found.")
+            page = next((p for p in (config.pages or []) if p.id == page_id), None)
+            page_kind = "eink"
+        if page is None:
+            raise HTTPException(status_code=404, detail=f"Page '{page_id}' not found.")
 
         target_devs = set(body.device_ids or [])
-        target_pols = set(body.policy_ids or [])
+        target_pols = set(body.policy_ids or []) if page_kind == "tablet" else set()
         affected_devs: set[str] = set()
 
         for dev in config.devices:
-            if dev.kind != "tablet":
+            if dev.kind != page_kind:
                 continue
             cur = list(dev.page_ids or [])
             has_pg = page_id in cur
@@ -507,29 +543,30 @@ def create_mdm_router(
                 affected_devs.add(dev.id)
 
         pol_affected_devs: set[str] = set()
-        for pol in config.mdm_policies:
-            cur = list(pol.page_ids or [])
-            has_pg = page_id in cur
-            want_pg = pol.id in target_pols
-            if want_pg and not has_pg:
-                cur.append(page_id)
-                pol.page_ids = cur
-                if "pages" not in (pol.managed_sections or []):
-                    pol.managed_sections = list(pol.managed_sections or []) + ["pages"]
-                for dev in config.devices:
-                    if dev.kind == "tablet" and pol.id in (dev.android_kiosk.policy_ids or []):
-                        pol_affected_devs.add(dev.id)
-            elif not want_pg and has_pg:
-                pol.page_ids = [pid for pid in cur if pid != page_id]
-                for dev in config.devices:
-                    if dev.kind == "tablet" and pol.id in (dev.android_kiosk.policy_ids or []):
-                        pol_affected_devs.add(dev.id)
+        if page_kind == "tablet":
+            for pol in config.mdm_policies:
+                cur = list(pol.page_ids or [])
+                has_pg = page_id in cur
+                want_pg = pol.id in target_pols
+                if want_pg and not has_pg:
+                    cur.append(page_id)
+                    pol.page_ids = cur
+                    if "pages" not in (pol.managed_sections or []):
+                        pol.managed_sections = list(pol.managed_sections or []) + ["pages"]
+                    for dev in config.devices:
+                        if dev.kind == "tablet" and pol.id in (dev.android_kiosk.policy_ids or []):
+                            pol_affected_devs.add(dev.id)
+                elif not want_pg and has_pg:
+                    pol.page_ids = [pid for pid in cur if pid != page_id]
+                    for dev in config.devices:
+                        if dev.kind == "tablet" and pol.id in (dev.android_kiosk.policy_ids or []):
+                            pol_affected_devs.add(dev.id)
 
         store.save(config)
-        synced = await _fanout_policy_sync(config, pol_affected_devs)
+        synced = await _fanout_policy_sync(config, pol_affected_devs) if page_kind == "tablet" else {}
         all_affected = affected_devs | pol_affected_devs
         reloaded: Dict[str, bool] = {}
-        if body.reload:
+        if body.reload and page_kind == "tablet":
             for dev_id in all_affected:
                 if tablet_hub.is_connected(dev_id):
                     try:
@@ -539,6 +576,7 @@ def create_mdm_router(
                         reloaded[dev_id] = False
         return {
             "page_id": page_id,
+            "kind": page_kind,
             "device_ids": sorted(target_devs),
             "policy_ids": sorted(target_pols),
             "synced": synced,

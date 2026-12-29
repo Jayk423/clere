@@ -736,7 +736,7 @@
     if (manageBtn) {
       manageBtn.addEventListener("click", () => {
         closeDevicePickerMenu();
-        openDeviceModal("devices");
+        window.location.href = "./mdm/";
       });
     }
   }
@@ -768,14 +768,17 @@
           : `./kiosk/?device=${encodeURIComponent(dev.id)}`;
       }
     }
+    const openMdm = $("#btn-open-mdm");
+    const settingsMdm = $("#btn-settings-open-devices");
+    const mdmHref = dev ? `./mdm/?device=${encodeURIComponent(dev.id)}` : "./mdm/";
+    if (openMdm) openMdm.href = mdmHref;
+    if (settingsMdm) settingsMdm.href = mdmHref;
     const modeSw = $("#view-mode-switch");
     if (modeSw) modeSw.classList.toggle("hidden", isTab);
     const renderBtn = $("#btn-render");
     if (renderBtn) renderBtn.classList.toggle("hidden", isTab);
-    const topDot = $("#topbar-dev-dot");
     const topLbl = $("#topbar-dev-label");
-    if (topDot) topDot.classList.toggle("hidden", isTab);
-    if (topLbl && isTab) topLbl.textContent = "Settings";
+    if (topLbl) topLbl.textContent = "Settings";
     for (const sel of ["#toggle-touch-zones", "#toggle-interact"]) {
       const inp = $(sel);
       if (inp && inp.closest("label")) inp.closest("label").classList.toggle("hidden", isTab);
@@ -1447,8 +1450,9 @@
     }
   }
 
-  /* ---------- Kindle Device Status & Controls ---------- */
+  /* ---------- Kindle Device Status & Controls (moved to /mdm/) ---------- */
   function applyDeviceStatus(st) {
+    if (!$("#dev-dot")) return;
     const topDot = $("#topbar-dev-dot");
     const topLabel = $("#topbar-dev-label");
     const dot = $("#dev-dot");
@@ -7148,8 +7152,12 @@
   }
 
   function openDeviceModal(initialTab = null) {
-    modalDeviceId = activeDeviceProfile()?.id || null;
-    renderDevicesPane();
+    const GLOBAL_TABS = new Set(["location", "schedule", "ha", "hue", "ai", "backup"]);
+    if (typeof initialTab === "string" && !GLOBAL_TABS.has(initialTab)) {
+      const dev = activeDeviceProfile();
+      window.location.href = dev ? `./mdm/?device=${encodeURIComponent(dev.id)}` : "./mdm/";
+      return;
+    }
     const loc = config.location || { location_name: "New York", latitude: 40.7128, longitude: -74.006, units: "imperial" };
     $("#set-loc-name").value = loc.location_name || "";
     $("#set-loc-units").value = loc.units || "imperial";
@@ -7279,96 +7287,13 @@
     window.__clereSyncAiProvider(inferredProv, ai.text_model, ai.image_model);
     if ($("#set-ai-key")) $("#set-ai-key").value = ai.api_key || "";
     refreshAiDiagnostics();
-    $("#ha-test-status").textContent = ha.token ? "Token saved" : "Not configured";
+    if ($("#ha-test-status")) $("#ha-test-status").textContent = ha.token ? "Token saved" : "Not configured";
 
-    $("#set-kindle-ip").value = config.display.kindle_ip || "";
-    const sel = $("#dev-page-select");
-    sel.innerHTML = "";
-    config.pages.forEach((p) => {
-      const opt = document.createElement("option");
-      opt.value = p.id;
-      opt.textContent = p.name;
-      if (p.id === activePageId) opt.selected = true;
-      sel.appendChild(opt);
-    });
-    const g = config.gestures || {
-      enabled: true,
-      swipe_left: "next_page",
-      swipe_right: "prev_page",
-      swipe_down: "disabled",
-      swipe_up: "disabled",
-      long_press: "exit_dashboard",
-      hot_corner_tl: "disabled",
-      hot_corner_tr: "open_settings",
-      hot_corner_bl: "prev_page",
-      hot_corner_br: "next_page",
-      manual_hold_minutes: 60,
-      widget_scroll_enabled: true,
-      interactive_widgets: true,
-      show_gesture_feedback: true,
-    };
-    $("#gest-enabled").checked = g.enabled !== false;
-    $("#gest-hc-tl").value = g.hot_corner_tl || "disabled";
-    $("#gest-hc-tr").value = g.hot_corner_tr || "open_settings";
-    $("#gest-hc-bl").value = g.hot_corner_bl || "prev_page";
-    $("#gest-hc-br").value = g.hot_corner_br || "next_page";
-    $("#gest-long").value = g.long_press || "exit_dashboard";
-    if ($("#gest-power-double")) $("#gest-power-double").value = g.power_double_press || "disabled";
-    if ($("#gest-power-triple")) $("#gest-power-triple").value = g.power_triple_press || "disabled";
-    populateGesturePageTargets(g.jump_page_targets || {});
-    $("#gest-hold").value = g.manual_hold_minutes ?? 60;
-    $("#gest-scroll").checked = g.widget_scroll_enabled !== false;
-    $("#gest-interactive").checked = g.interactive_widgets !== false;
-    $("#gest-hc-indicators").checked = g.show_hot_corner_indicators !== false;
-    $("#gest-hc-size").value = g.hot_corner_icon_size_px ?? 16;
-    $("#gest-hc-inset").value = g.hot_corner_inset_px ?? 22;
-    $("#gest-feedback").checked = g.show_gesture_feedback !== false;
-    $("#set-orientation").value = config.display.orientation || "portrait";
-    $("#set-fl").value = config.display.kindle_fl_intensity;
-    if ($("#set-theme")) $("#set-theme").value = config.display.theme || "auto";
-    $("#set-contrast").value = config.display.contrast;
-    $("#set-contrast-val").textContent = config.display.contrast.toFixed(2);
-    $("#set-pad").value = config.display.padding_px;
-    $("#set-gap").value = config.display.gap_px;
-    $("#set-dither").checked = config.display.dither;
-    $("#set-fast-page-flip").checked = config.display.fast_page_flip !== false;
-    $("#set-clean-flips").value = config.display.clean_every_n_flips ?? 6;
-    if ($("#set-page-transition")) $("#set-page-transition").value = config.display.page_transition || "sweep_lr";
-    const standbySel = $("#set-standby-page");
-    standbySel.innerHTML =
-      '<option value="">Keep Current Page (Freeze Screen)</option>' +
-      '<option value="__frontlight_only__">Frontlight Off Only (Keep Dashboard Running)</option>' +
-      '<option value="__blank_white__">Blank White Screen</option>' +
-      config.pages.map((p) => `<option value="${escapeAttr(p.id)}">Show Page: ${escapeHtml(p.name)}</option>`).join("");
-    standbySel.value = config.display.standby_page_id || "";
-    $("#set-standby-wake-tap").checked = config.display.standby_wake_on_tap !== false;
-    if ($("#set-fl-timeout")) $("#set-fl-timeout").value = config.display.fl_timeout_seconds ?? 0;
-    if ($("#set-fl-always-usb")) $("#set-fl-always-usb").checked = config.display.fl_always_on_usb !== false;
-    const bs = config.battery_save || {};
-    $("#set-bs-enabled").checked = bs.enabled !== false;
-    $("#set-bs-low-pct").value = bs.low_threshold_percent ?? 20;
-    $("#set-bs-hyst").value = bs.hysteresis_percent ?? 5;
-    $("#set-bs-interval").value = bs.interval_minutes ?? 60;
-    $("#set-bs-pause-live").checked = bs.pause_live_updates !== false;
-    $("#set-bs-fl-override").checked = !!bs.frontlight_override;
-    $("#set-bs-fl-level").value = bs.low_fl_intensity ?? 4;
-    $("#set-bs-crit-enabled").checked = bs.critical_enabled !== false;
-    $("#set-bs-crit-pct").value = bs.critical_threshold_percent ?? 10;
-    $("#set-bs-crit-wake").value = bs.critical_wake_minutes ?? 60;
-
-    populateModalDeviceFields();
-    syncDeviceModalScope();
     const prefs = loadUiPrefs();
-    const dev = modalDeviceProfile();
-    const isTab = dev ? dev.kind === "tablet" : activeDevice === "tablet";
-    const requestedTab = typeof initialTab === "string"
-      ? initialTab
-      : (isTab ? (prefs.tabletDevTab || "tablet") : (prefs.devTab || "status"));
+    const savedTab = GLOBAL_TABS.has(prefs.devTab) ? prefs.devTab : "location";
+    const requestedTab = (typeof initialTab === "string" && GLOBAL_TABS.has(initialTab)) ? initialTab : savedTab;
     selectDeviceTab(requestedTab);
     $("#device-dialog").showModal();
-    if (!isTab) {
-      refreshDeviceStatus();
-    }
   }
 
   function updateTabletSettingsSummary() {
@@ -9239,8 +9164,8 @@
     $("#btn-render").addEventListener("click", () => triggerRender());
 
     // Unified Kindle & Dashboard Settings modal (sidebar tabs + auto-save on change)
-    $("#set-contrast").addEventListener("input", (e) => {
-      $("#set-contrast-val").textContent = parseFloat(e.target.value).toFixed(2);
+    $("#set-contrast")?.addEventListener("input", (e) => {
+      if ($("#set-contrast-val")) $("#set-contrast-val").textContent = parseFloat(e.target.value).toFixed(2);
     });
     $("#btn-detect-loc").addEventListener("click", () => {
       if (!navigator.geolocation) {
@@ -9626,8 +9551,8 @@
       });
     }
     $("#btn-close-device").addEventListener("click", () => $("#device-dialog").close());
-    $("#btn-dev-poll").addEventListener("click", () => refreshDeviceStatus());
-    document.querySelectorAll(".dev-nav-btn").forEach((btn) => {
+    $("#btn-dev-poll")?.addEventListener("click", () => refreshDeviceStatus());
+    document.querySelectorAll(".dev-nav-btn[data-dev-tab]").forEach((btn) => {
       btn.addEventListener("click", () => selectDeviceTab(btn.dataset.devTab));
     });
 
@@ -9990,14 +9915,14 @@
       });
     }
 
-    $("#btn-dev-save-ip").addEventListener("click", () => scheduleDevAutosave("ip"));
-    $("#set-kindle-ip").addEventListener("change", () => scheduleDevAutosave("ip"));
-    $("#btn-dev-start").addEventListener("click", () => runDeviceAction("start"));
-    $("#btn-dev-stop").addEventListener("click", () => runDeviceAction("stop"));
-    $("#btn-dev-clean").addEventListener("click", () => runDeviceAction("deep_clean"));
-    $("#btn-dev-reboot").addEventListener("click", () => runDeviceAction("reboot"));
-    $("#btn-dev-standby-toggle").addEventListener("click", () => runDeviceAction("standby_toggle"));
-    $("#btn-dev-bs-toggle").addEventListener("click", async () => {
+    $("#btn-dev-save-ip")?.addEventListener("click", () => scheduleDevAutosave("ip"));
+    $("#set-kindle-ip")?.addEventListener("change", () => scheduleDevAutosave("ip"));
+    $("#btn-dev-start")?.addEventListener("click", () => runDeviceAction("start"));
+    $("#btn-dev-stop")?.addEventListener("click", () => runDeviceAction("stop"));
+    $("#btn-dev-clean")?.addEventListener("click", () => runDeviceAction("deep_clean"));
+    $("#btn-dev-reboot")?.addEventListener("click", () => runDeviceAction("reboot"));
+    $("#btn-dev-standby-toggle")?.addEventListener("click", () => runDeviceAction("standby_toggle"));
+    $("#btn-dev-bs-toggle")?.addEventListener("click", async () => {
       const btn = $("#btn-dev-bs-toggle");
       const enable = btn.textContent.trim().startsWith("Enable");
       btn.disabled = true;
@@ -10015,20 +9940,20 @@
         btn.disabled = false;
       }
     });
-    $("#btn-dev-push-page").addEventListener("click", () => {
-      const pid = $("#dev-page-select").value;
+    $("#btn-dev-push-page")?.addEventListener("click", () => {
+      const pid = $("#dev-page-select")?.value;
       runDeviceAction("refresh", null, pid);
     });
-    $("#dev-fl-slider").addEventListener("input", (e) => {
-      $("#dev-fl-val").textContent = e.target.value;
+    $("#dev-fl-slider")?.addEventListener("input", (e) => {
+      if ($("#dev-fl-val")) $("#dev-fl-val").textContent = e.target.value;
     });
-    $("#btn-dev-fl").addEventListener("click", () => {
-      runDeviceAction("frontlight", clampInt($("#dev-fl-slider").value, 0, 24));
+    $("#btn-dev-fl")?.addEventListener("click", () => {
+      runDeviceAction("frontlight", clampInt($("#dev-fl-slider")?.value, 0, 24));
     });
-    $("#dev-autostart").addEventListener("change", (e) => {
+    $("#dev-autostart")?.addEventListener("change", (e) => {
       runDeviceAction(e.target.checked ? "autostart_on" : "autostart_off");
     });
-    $("#btn-dev-logs").addEventListener("click", () => loadDeviceLogs());
+    $("#btn-dev-logs")?.addEventListener("click", () => loadDeviceLogs());
 
     // In-modal device switcher (lets user configure any E-Ink or Tablet device without closing Settings)
     const modalPicker = $("#dev-modal-picker");

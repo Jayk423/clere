@@ -671,7 +671,7 @@ def test_mdm_v2_guardrails_audio_logs_and_page_route(tmp_path: Path, monkeypatch
 
     r_mdm = client.get("/mdm/")
     assert r_mdm.status_code == 200
-    assert "Clere MDM" in r_mdm.text
+    assert "Clere Devices" in r_mdm.text
 
     monkeypatch.setenv("STUDIO_PASSWORD", "topsecret")
     assert client.get("/mdm/").status_code == 401
@@ -832,6 +832,20 @@ def test_mdm_hybrid_policies_pages_app_library_and_fleet(tmp_path: Path, monkeyp
     )
     assert pa.status_code == 200
     assert pa.json()["policy_ids"] == ["bedtime"]
+
+    # Unified Pages overview also includes E-Ink pages and supports E-Ink assignment
+    ov2 = client.get("/api/tablet/pages-overview").json()
+    assert len(ov2["eink_pages"]) >= 1
+    assert len(ov2["eink_devices"]) >= 1
+    eink_pg_id = ov2["eink_pages"][0]["id"]
+    eink_dev_id = ov2["eink_devices"][0]["id"]
+    pa_eink = client.put(
+        f"/api/tablet/pages/{eink_pg_id}/assign",
+        json={"device_ids": [eink_dev_id], "policy_ids": [], "reload": False},
+    )
+    assert pa_eink.status_code == 200
+    assert pa_eink.json()["kind"] == "eink"
+    assert pa_eink.json()["device_ids"] == [eink_dev_id]
 
     # Delete library app and policy cleanly
     assert client.delete(f"/api/tablet/library/apps/{app_id}").status_code == 200
