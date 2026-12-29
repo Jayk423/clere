@@ -2,11 +2,15 @@ package com.clere.kiosk.nativeui
 
 import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.net.http.SslError
+import android.util.Log
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,7 +26,6 @@ import com.clere.kiosk.DeviceController
 import com.clere.kiosk.LocalTlsHelper
 import com.clere.kiosk.Prefs
 import com.clere.kiosk.nativeui.widgets.WebOverlaySpec
-import java.net.URLEncoder
 
 /**
  * Lightweight, transparent single-page WebView layer hosted inside Native Compose HorizontalPager.
@@ -47,22 +50,19 @@ fun NativeWebSlide(
     val latestOpenOverlay by rememberUpdatedState(onOpenWebOverlay)
     val latestRunAction by rememberUpdatedState(onRunTabletAction)
 
-    val slideUrl = remember(pageId, prefs.deviceId) {
-        val qs = buildString {
-            append("?single_page=").append(URLEncoder.encode(pageId, "UTF-8"))
-            append("&native_shell=1")
-            if (prefs.deviceId.isNotBlank()) {
-                append("&device=").append(URLEncoder.encode(prefs.deviceId, "UTF-8"))
-            }
-        }
-        repo.resolveServerUrl("/kiosk/$qs")
+    val slideUrl = remember(pageId, prefs.kioskUrl, prefs.serverUrl, prefs.deviceId) {
+        val base = prefs.effectiveKioskUrl().ifBlank { repo.resolveServerUrl("/kiosk/") }
+        Uri.parse(base).buildUpon()
+            .appendQueryParameter("single_page", pageId)
+            .appendQueryParameter("native_shell", "1")
+            .build()
+            .toString()
     }
 
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
                 setBackgroundColor(AndroidColor.TRANSPARENT)
-                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 overScrollMode = View.OVER_SCROLL_NEVER
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
@@ -73,7 +73,7 @@ fun NativeWebSlide(
                 settings.textZoom = 100
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                settings.cacheMode = WebSettings.LOAD_DEFAULT
                 webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
                     override fun onReceivedSslError(
@@ -85,6 +85,17 @@ fun NativeWebSlide(
                             handler?.proceed()
                         } else {
                             handler?.cancel()
+                        }
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?,
+                    ) {
+                        if (request?.isForMainFrame == true) {
+                            Log.w("NativeWebSlide", "Main frame error (${error?.errorCode}): ${error?.description} for ${request.url}")
+                            view?.postDelayed({ view.reload() }, 6000L)
                         }
                     }
                 }
@@ -121,7 +132,7 @@ fun NativeWebSlide(
                 )
                 setTag(com.clere.kiosk.R.id.clere_webview_url_tag, slideUrl)
                 setTag(com.clere.kiosk.R.id.clere_webview_ver_tag, configVer)
-                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                Log.i("NativeWebSlide", "Loading slide $pageId -> $slideUrl")
                 loadUrl(slideUrl)
             }
         },
