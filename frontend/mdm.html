@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Devices — Fleet &amp; MDM Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=8">
+  <link rel="stylesheet" href="../mdm.css?v=9">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -103,10 +103,10 @@
               <p class="muted">Manage all Tablets, Wall Displays, and E-Ink Readers from one console.</p>
             </div>
             <div class="mdm-btn-row" role="toolbar" aria-label="Fleet bulk actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-wake">Wake Tablets</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-sleep">Sleep Tablets</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-reload">Reload Tablets</button>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-fleet-ota">Push OTA to All</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-wake" disabled>Wake</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-sleep" disabled>Sleep</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-reload" disabled>Reload</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-fleet-ota" disabled>Push OTA</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-refresh" aria-label="Refresh device fleet">Refresh</button>
             </div>
           </div>
@@ -117,6 +117,7 @@
                 <caption id="devices-table-caption" class="visually-hidden">Managed tablets and E-Ink displays</caption>
                 <thead>
                   <tr>
+                    <th scope="col" class="mdm-col-check"><input type="checkbox" id="fleet-select-all" aria-label="Select all tablets"></th>
                     <th scope="col">Device</th>
                     <th scope="col">Status</th>
                     <th scope="col">Battery</th>
@@ -1043,6 +1044,21 @@
               </div>
             </div>
 
+            <div class="mdm-card">
+              <div class="mdm-card-head" style="margin-bottom:10px;">
+                <div>
+                  <h3 style="margin:0;">Page Preview</h3>
+                  <p class="muted" id="pg-preview-meta" style="margin:2px 0 0;font-size:12px;">Live render of this Studio page.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-pg-preview-refresh">Refresh Preview</button>
+              </div>
+              <div class="mdm-page-preview-stage" id="pg-preview-stage">
+                <div class="mdm-page-preview-box" id="pg-preview-box">
+                  <iframe id="pg-preview-frame" title="Live Studio page preview" loading="lazy"></iframe>
+                </div>
+              </div>
+            </div>
+
             <div class="mdm-grid-2">
               <div class="mdm-card">
                 <div class="mdm-card-head" style="margin-bottom:10px;">
@@ -1298,6 +1314,6 @@
   </dialog>
 
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=8" defer></script>
+  <script src="../mdm.js?v=9" defer></script>
 </body>
 </html>

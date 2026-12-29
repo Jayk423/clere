@@ -45,6 +45,8 @@
   let peSelectedPages = new Set();
   let pgSelectedDevs = new Set();
   let pgSelectedPols = new Set();
+  let fleetSelectedIds = new Set();
+  let pgPreviewDims = { vw: 2000, vh: 1200 };
   let toastTimer = null;
 
   function showToast(msg) {
@@ -296,11 +298,40 @@
     renderHierarchicalSidebar();
   }
 
+  function syncFleetSelectionUi() {
+    const tabs = tabletDevices();
+    const validIds = new Set(tabs.map((d) => d.id));
+    for (const id of Array.from(fleetSelectedIds)) {
+      if (!validIds.has(id)) fleetSelectedIds.delete(id);
+    }
+    const selCount = fleetSelectedIds.size;
+    const allChk = $("#fleet-select-all");
+    if (allChk) {
+      allChk.disabled = tabs.length === 0;
+      allChk.checked = tabs.length > 0 && selCount === tabs.length;
+      allChk.indeterminate = selCount > 0 && selCount < tabs.length;
+    }
+    const suffix = selCount > 0 ? ` (${selCount})` : "";
+    const btns = [
+      ["#btn-fleet-wake", `Wake${suffix}`],
+      ["#btn-fleet-sleep", `Sleep${suffix}`],
+      ["#btn-fleet-reload", `Reload${suffix}`],
+      ["#btn-fleet-ota", `Push OTA${suffix}`],
+    ];
+    for (const [sel, label] of btns) {
+      const b = $(sel);
+      if (b) {
+        b.textContent = label;
+        b.disabled = selCount === 0;
+      }
+    }
+  }
+
   function renderFleetTable() {
     const tbody = $("#fleet-devices-tbody");
     const devs = allDevices();
     $("#fleet-empty-state").classList.toggle("hidden", devs.length > 0);
-    if (!devs.length) { tbody.innerHTML = ""; return; }
+    if (!devs.length) { tbody.innerHTML = ""; syncFleetSelectionUi(); return; }
 
     const polById = new Map((policiesData.policies || []).map((p) => [p.id, p]));
     tbody.innerHTML = devs.map((d) => {
@@ -318,6 +349,9 @@
         const liveUrl = d.url_slug ? `${APP_BASE}/${encodeURIComponent(d.url_slug)}/` : `${APP_BASE}/kiosk/?device=${encodeURIComponent(d.id)}`;
         return `
           <tr>
+            <td class="mdm-col-check">
+              <input type="checkbox" data-fleet-sel="${escapeHtml(d.id)}" aria-label="Select ${escapeHtml(d.name)}" ${fleetSelectedIds.has(d.id) ? "checked" : ""}>
+            </td>
             <th scope="row">
               <div class="mdm-inline">
                 <button type="button" class="mdm-link-btn" data-open-dev="${escapeHtml(d.id)}">${escapeHtml(d.name)}</button>
@@ -344,6 +378,7 @@
       const liveUrl = d.url_slug ? `${APP_BASE}/${encodeURIComponent(d.url_slug)}/` : `${APP_BASE}/eink/`;
       return `
         <tr>
+          <td class="mdm-col-check"></td>
           <th scope="row">
             <div class="mdm-inline">
               <button type="button" class="mdm-link-btn" data-open-dev="${escapeHtml(d.id)}">${escapeHtml(d.name)}</button>
@@ -364,6 +399,14 @@
         </tr>`;
     }).join("");
 
+    tbody.querySelectorAll("[data-fleet-sel]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const id = chk.getAttribute("data-fleet-sel");
+        if (chk.checked) fleetSelectedIds.add(id);
+        else fleetSelectedIds.delete(id);
+        syncFleetSelectionUi();
+      });
+    });
     tbody.querySelectorAll("[data-open-dev]").forEach((b) => {
       b.addEventListener("click", () => showDeviceDetail(b.getAttribute("data-open-dev")));
     });
@@ -373,6 +416,7 @@
         openRemoteModal();
       });
     });
+    syncFleetSelectionUi();
   }
 
   async function renderDeviceDetail() {
@@ -468,6 +512,7 @@
       const reqCap = btn.getAttribute("data-mdm-cap");
       btn.disabled = !online || (reqCap && !caps.has(reqCap));
     });
+    syncDisplayAudioSliders(online);
 
     // Assigned policies checklist
     const assignedSet = new Set(dev.android_kiosk?.policy_ids || []);
@@ -545,11 +590,24 @@
     }
   }
 
+  function syncDisplayAudioSliders(forceOnline = null) {
+    const dev = currentDevice();
+    const online = forceOnline !== null ? Boolean(forceOnline) : Boolean(dev && statusMap.get(dev.id)?.reachable);
+    const autoBr = Boolean($("#mdm-auto-br")?.checked);
+    const muted = Boolean($("#mdm-mute")?.checked);
+    if ($("#mdm-br-slider")) $("#mdm-br-slider").disabled = !online || autoBr;
+    if ($("#btn-mdm-set-br")) $("#btn-mdm-set-br").disabled = !online || autoBr;
+    if ($("#mdm-vol-slider")) $("#mdm-vol-slider").disabled = !online || muted;
+    if ($("#btn-mdm-set-vol")) $("#btn-mdm-set-vol").disabled = !online || muted;
+  }
+
   async function runFleetBulkAction(action) {
+    const ids = Array.from(fleetSelectedIds);
+    if (!ids.length) { showToast("Select at least one tablet first"); return; }
     try {
       const res = await apiFetch("/tablet/fleet/action", {
         method: "POST",
-        body: JSON.stringify({ action, device_ids: [] }),
+        body: JSON.stringify({ action, device_ids: ids }),
       });
       const vals = Object.values(res.results || {});
       const ok = vals.filter((v) => v.ok).length;
@@ -844,8 +902,54 @@
         .filter((p) => (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pageId))
         .map((p) => p.id)
     );
+    renderPagePreview(pg, false);
     renderPageDetailGrids();
     renderHierarchicalSidebar();
+  }
+
+  function layoutPagePreview() {
+    const stage = $("#pg-preview-stage");
+    const box = $("#pg-preview-box");
+    const frame = $("#pg-preview-frame");
+    if (!stage || !box || !frame) return;
+    const availW = Math.max(220, stage.clientWidth - 24);
+    const maxH = 380;
+    const { vw, vh } = pgPreviewDims;
+    const scale = Math.min(availW / vw, maxH / vh, 1);
+    box.style.width = `${Math.round(vw * scale)}px`;
+    box.style.height = `${Math.round(vh * scale)}px`;
+    frame.style.width = `${vw}px`;
+    frame.style.height = `${vh}px`;
+    frame.style.transform = `scale(${scale})`;
+  }
+
+  function renderPagePreview(pg, forceFresh = false) {
+    const frame = $("#pg-preview-frame");
+    const meta = $("#pg-preview-meta");
+    if (!frame || !pg) return;
+    const isEink = pg.kind === "eink";
+    let vw = 2000;
+    let vh = 1200;
+    if (isEink) {
+      const d = einkDevices()[0];
+      const orient = d?.orientation || config?.display?.orientation || "portrait";
+      const bw = d?.width || config?.display?.width || 758;
+      const bh = d?.height || config?.display?.height || 1024;
+      const isLand = orient === "landscape_cw" || orient === "landscape_ccw";
+      vw = isLand ? Math.max(bw, bh) : Math.min(bw, bh);
+      vh = isLand ? Math.min(bw, bh) : Math.max(bw, bh);
+    } else {
+      const d = tabletDevices()[0];
+      const orient = d?.orientation || config?.tablet_display?.orientation || "landscape_cw";
+      const bw = d?.width || config?.tablet_display?.width || 2000;
+      const bh = d?.height || config?.tablet_display?.height || 1200;
+      vw = orient === "portrait" ? Math.min(bw, bh) : Math.max(bw, bh);
+      vh = orient === "portrait" ? Math.max(bw, bh) : Math.min(bw, bh);
+    }
+    pgPreviewDims = { vw, vh };
+    if (meta) meta.textContent = `${isEink ? "E-Ink" : "Tablet"} live preview · ${vw}×${vh}`;
+    frame.src = `${APP_BASE}/api/render-html/${encodeURIComponent(pg.id)}?device=${isEink ? "kindle" : "tablet"}&vw=${vw}&vh=${vh}${forceFresh ? "&fresh=1" : ""}&_t=${Date.now()}`;
+    requestAnimationFrame(layoutPagePreview);
   }
 
   function renderPageDetailGrids() {
@@ -1157,12 +1261,29 @@
       }
     });
 
-    // Fleet bulk actions
+    // Fleet bulk actions & multi-select
+    $("#fleet-select-all")?.addEventListener("change", (e) => {
+      fleetSelectedIds.clear();
+      if (e.target.checked) {
+        tabletDevices().forEach((d) => fleetSelectedIds.add(d.id));
+      }
+      document.querySelectorAll("[data-fleet-sel]").forEach((chk) => {
+        chk.checked = e.target.checked;
+      });
+      syncFleetSelectionUi();
+    });
     $("#btn-fleet-wake")?.addEventListener("click", () => runFleetBulkAction("screen.on"));
     $("#btn-fleet-sleep")?.addEventListener("click", () => runFleetBulkAction("screen.off"));
     $("#btn-fleet-reload")?.addEventListener("click", () => runFleetBulkAction("browser.reload"));
-    $("#btn-fleet-ota")?.addEventListener("click", () => openDeployDialog("clere-kiosk"));
+    $("#btn-fleet-ota")?.addEventListener("click", () => runFleetBulkAction("system.ota"));
     $("#btn-fleet-refresh")?.addEventListener("click", () => refreshAll());
+    $("#btn-pg-preview-refresh")?.addEventListener("click", () => {
+      const pg = allOverviewPages().find((p) => p.id === selectedPageId);
+      if (pg) renderPagePreview(pg, true);
+    });
+    if (typeof ResizeObserver === "function" && $("#pg-preview-stage")) {
+      new ResizeObserver(() => layoutPagePreview()).observe($("#pg-preview-stage"));
+    }
     $("#btn-back-to-devices")?.addEventListener("click", () => showFleetList());
     $("#btn-dev-goto-policies")?.addEventListener("click", () => switchNav("policies"));
 
@@ -1208,10 +1329,16 @@
       $("#mdm-br-val").textContent = `${Math.round((v / 255) * 100)}% (${v}/255)`;
     });
     $("#btn-mdm-set-br")?.addEventListener("click", () => runDeviceAction("display.brightness", { value: Number($("#mdm-br-slider").value || 180) }));
-    $("#mdm-auto-br")?.addEventListener("change", (e) => runDeviceAction("display.auto_brightness", { enabled: e.target.checked }));
+    $("#mdm-auto-br")?.addEventListener("change", (e) => {
+      syncDisplayAudioSliders();
+      runDeviceAction("display.auto_brightness", { enabled: e.target.checked });
+    });
     $("#mdm-vol-slider")?.addEventListener("input", (e) => { $("#mdm-vol-val").textContent = `${Number(e.target.value || 0)}%`; });
     $("#btn-mdm-set-vol")?.addEventListener("click", () => runDeviceAction("audio.volume", { percent: Number($("#mdm-vol-slider").value || 50) }));
-    $("#mdm-mute")?.addEventListener("change", (e) => runDeviceAction("audio.mute", { muted: e.target.checked }));
+    $("#mdm-mute")?.addEventListener("change", (e) => {
+      syncDisplayAudioSliders();
+      runDeviceAction("audio.mute", { muted: e.target.checked });
+    });
     document.querySelectorAll("[data-media-act]").forEach((b) => b.addEventListener("click", () => runDeviceAction("media.control", { action: b.getAttribute("data-media-act") })));
     document.querySelectorAll("[data-mdm-act]").forEach((b) => b.addEventListener("click", () => runDeviceAction(b.getAttribute("data-mdm-act"), {})));
     $("#btn-mdm-shot")?.addEventListener("click", () => {
