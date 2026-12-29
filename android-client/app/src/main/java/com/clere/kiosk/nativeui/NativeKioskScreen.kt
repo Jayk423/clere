@@ -121,84 +121,25 @@ fun NativeKioskScreen(
                     .fillMaxSize()
                     .clipToBounds()
             ) {
-                PageBackgroundLayer(
-                    bg = page.background,
-                    palette = palette,
-                    isActivePage = pagerState.currentPage == pageIdx,
-                    repo = repo,
-                )
-
-                val padDp = (bundle.display.paddingPx * 0.65f).dp.coerceIn(6.dp, 22.dp)
-                val gapDp = (bundle.display.gapPx * 0.55f).dp.coerceIn(4.dp, 14.dp)
-                val sbHeight = if (page.statusBar.enabled) 34.dp else 0.dp
-
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (page.statusBar.enabled && page.statusBar.position != "bottom") {
-                        NativeStatusBar(
-                            cfg = page.statusBar,
-                            pageName = page.name,
-                            pageIndex = pageIdx,
-                            pageCount = pages.size,
-                            timezone = bundle.timezone,
-                            palette = palette,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(sbHeight)
-                                .padding(horizontal = padDp),
-                        )
-                    }
-
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(padDp)
-                    ) {
-                        val canvasW = maxWidth
-                        val canvasH = maxHeight
-                        val halfGap = gapDp / 2f
-
-                        for (widget in page.widgets) {
-                            val left = canvasW * (widget.rect.x / 100f) + halfGap
-                            val top = canvasH * (widget.rect.y / 100f) + halfGap
-                            val width = (canvasW * (widget.rect.w / 100f) - gapDp).coerceAtLeast(36.dp)
-                            val height = (canvasH * (widget.rect.h / 100f) - gapDp).coerceAtLeast(36.dp)
-
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = left, y = top)
-                                    .width(width)
-                                    .height(height)
-                            ) {
-                                RenderNativeWidget(
-                                    widget = widget,
-                                    page = page,
-                                    bundle = bundle,
-                                    palette = palette,
-                                    repo = repo,
-                                    controller = controller,
-                                    onRunTabletAction = onRunTabletAction,
-                                    onOpenWebOverlay = { spec -> activeOverlay = spec },
-                                )
-                            }
-                        }
-                    }
-
-                    if (page.statusBar.enabled && page.statusBar.position == "bottom") {
-                        NativeStatusBar(
-                            cfg = page.statusBar,
-                            pageName = page.name,
-                            pageIndex = pageIdx,
-                            pageCount = pages.size,
-                            timezone = bundle.timezone,
-                            palette = palette,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(sbHeight)
-                                .padding(horizontal = padDp),
-                        )
-                    }
+                // Hardware-decoded Media3 ExoPlayer video wallpaper (disk-cached offline)
+                if (page.background.kind == "video") {
+                    PageBackgroundLayer(
+                        bg = page.background,
+                        palette = palette,
+                        isActivePage = pagerState.currentPage == pageIdx,
+                        repo = repo,
+                    )
                 }
+
+                // 100% pixel-identical Studio WYSIWYG + all interactive modals (transparent over ExoPlayer)
+                NativeWebSlide(
+                    pageId = page.id,
+                    configVer = bundle.configVer,
+                    repo = repo,
+                    controller = controller,
+                    onRunTabletAction = onRunTabletAction,
+                    onOpenWebOverlay = { spec -> activeOverlay = spec },
+                )
             }
         }
 

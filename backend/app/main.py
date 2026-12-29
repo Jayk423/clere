@@ -1105,6 +1105,7 @@ async def kiosk_render(
     device: Optional[str] = Query(default=None),
     fresh: bool = Query(default=False),
     mock: bool = Query(default=False),
+    native_shell: bool = Query(default=False),
     vw: Optional[int] = Query(default=None, ge=320, le=3840),
     vh: Optional[int] = Query(default=None, ge=320, le=2160),
     dpr: float = Query(default=1.0, ge=1.0, le=3.0),
@@ -1126,6 +1127,17 @@ async def kiosk_render(
         dpr=dpr,
         device_id=device,
     )
+    if native_shell and page.background.kind == "video":
+        import re as _re
+        doc = _re.sub(r"<video\b[^>]*>.*?</video>", "", doc, flags=_re.DOTALL | _re.IGNORECASE)
+        transparent_css = (
+            "<style>html,body,.page,.page-root,.page-bg-video-wrap{background:transparent!important;"
+            "background-image:none!important;}.page-bg-video-wrap{display:none!important;}</style>\n"
+        )
+        if "</head>" in doc:
+            doc = doc.replace("</head>", f"{transparent_css}</head>", 1)
+        else:
+            doc = transparent_css + doc
     return HTMLResponse(
         content=doc,
         headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
