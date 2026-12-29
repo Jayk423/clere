@@ -205,6 +205,7 @@ class RenderScheduler:
         self._last_battery_check_ts: float = 0.0
         self._last_battery_percent: Optional[int] = None
         self._tablet_quiet_state: dict[str, bool] = {}
+        self._tablet_reboot_date: dict[str, str] = {}
         self._last_charging: bool = False
         self.status = RenderStatus()
         self.push_hub = PushHub()
@@ -2258,6 +2259,33 @@ class RenderScheduler:
             except Exception as exc:
                 logger.warning("Tablet '%s' quiet hours transition failed: %s", dev.id, exc)
 
+    async def sync_tablet_scheduled_reboots(self, config: DashboardConfig, now_local: datetime) -> None:
+        """Trigger opt-in scheduled Device Owner reboots at most once per calendar date."""
+        today_key = now_local.strftime("%Y-%m-%d")
+        for dev in config.devices:
+            if dev.kind != "tablet" or not dev.enabled or not dev.android_kiosk.enabled:
+                continue
+            ak = dev.android_kiosk
+            if ak.reboot_schedule == "off":
+                continue
+            if now_local.hour != int(ak.reboot_hour):
+                continue
+            if ak.reboot_schedule == "weekly" and now_local.weekday() != int(ak.reboot_weekday):
+                continue
+            if self._tablet_reboot_date.get(dev.id) == today_key:
+                continue
+            if not tablet_hub.is_connected(dev.id):
+                continue
+            st = tablet_hub.get_status(dev.id)
+            if not st.get("is_device_owner"):
+                continue
+            try:
+                self._tablet_reboot_date[dev.id] = today_key
+                await tablet_hub.run_action(dev.id, "system.reboot", {}, timeout=8.0)
+                logger.info("Triggered scheduled %s reboot for tablet %s", ak.reboot_schedule, dev.id)
+            except Exception as exc:
+                logger.warning("Scheduled reboot failed for tablet %s: %s", dev.id, exc)
+
     async def _loop(self) -> None:
         # Small startup delay so uvicorn is accepting connections before first screenshot
         await asyncio.sleep(3.0)
@@ -2272,6 +2300,7 @@ class RenderScheduler:
                 cur_hm = (now_local.hour, now_local.minute)
 
                 await self.sync_tablet_quiet_hours(config, now_local)
+                await self.sync_tablet_scheduled_reboots(config, now_local)
 
                 # Auto-dismiss idle Kindle overlays (Page Switcher, Settings, Modals) after 150s
                 if (

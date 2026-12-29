@@ -78,6 +78,8 @@ class CommandRegistry(
             val apkPath = params.optString("apk_path", "/api/tablet/apk").trim()
             val url = if (rawUrl.isNotBlank()) rawUrl else "${prefs.serverUrl}$apkPath"
             val sha = params.optString("apk_sha256", "").trim().ifBlank { null }
+            // Wake screen right before self-OTA so Doze doesn't defer relaunch after install
+            controller.screenOn()
             controller.startSilentOtaUpdate(url, sha, relaunchKiosk = true)
             JSONObject().put("ota_started", true)
         }
@@ -92,8 +94,28 @@ class CommandRegistry(
         register("policy.sync") { params ->
             prefs.applyPolicy(params)
             controller.reconcileDeviceOwnerPolicies(KioskActivity.currentInstance)
+            KioskActivity.currentInstance?.applyOrientationLock()
             KioskActivity.currentInstance?.loadConfiguredUrlIfChanged()
             JSONObject().put("policy_applied", true)
+        }
+        register("audio.volume") { params ->
+            val pct = params.optInt("percent", 50).coerceIn(0, 100)
+            val actual = controller.setMediaVolumePercent(pct)
+            JSONObject().put("media_volume_pct", actual).put("media_muted", actual == 0)
+        }
+        register("audio.mute") { params ->
+            val muted = params.optBoolean("muted", true)
+            val actual = controller.setMediaMuted(muted)
+            JSONObject().put("media_muted", actual).put("media_volume_pct", controller.getMediaVolumePercent())
+        }
+        register("media.control") { params ->
+            val act = params.optString("action", "play_pause")
+            controller.dispatchMediaControl(act)
+            JSONObject().put("action", act).put("dispatched", true)
+        }
+        register("device.logs") { params ->
+            val lines = params.optInt("lines", 200).coerceIn(20, 500)
+            JSONObject().put("lines", controller.collectRecentLogs(lines))
         }
         register("input.tap") { params ->
             val x = params.optDouble("x_norm", -1.0).toFloat()
@@ -117,10 +139,15 @@ class CommandRegistry(
             JSONObject().put("dispatched", ok)
         }
         register("input.key") { params ->
-            val key = params.optString("key", "").trim()
+            val key = params.optString("key", "").trim().lowercase()
             if (key.isBlank()) throw IllegalArgumentException("Missing 'key' parameter")
-            val ok = ClereAccessibilityService.requireInstance().pressKey(key)
-            JSONObject().put("key", key).put("dispatched", ok)
+            if (key == "vol_up" || key == "vol_down") {
+                val vol = controller.adjustMediaVolume(raise = key == "vol_up")
+                JSONObject().put("key", key).put("media_volume_pct", vol).put("dispatched", true)
+            } else {
+                val ok = ClereAccessibilityService.requireInstance().pressKey(key)
+                JSONObject().put("key", key).put("dispatched", ok)
+            }
         }
         register("input.text") { params ->
             val text = params.optString("text", "")
@@ -134,8 +161,9 @@ class CommandRegistry(
             val fps = params.optInt("fps", 12)
             val maxW = params.optInt("max_width", 960)
             val quality = params.optInt("quality", 70)
-            val (w, h, mode) = svc.startScreenStream(fps = fps, maxWidth = maxW, quality = quality)
-            JSONObject().put("streaming", true).put("width", w).put("height", h).put("mode", mode)
+            val mode = params.optString("mode", "auto")
+            val (w, h, activeMode) = svc.startScreenStream(fps = fps, maxWidth = maxW, quality = quality, mode = mode)
+            JSONObject().put("streaming", true).put("width", w).put("height", h).put("mode", activeMode)
         }
         register("stream.stop") {
             ClereAgentService.instance?.stopScreenStream()

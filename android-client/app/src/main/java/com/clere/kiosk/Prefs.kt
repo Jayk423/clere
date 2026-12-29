@@ -73,6 +73,26 @@ class Prefs(context: Context) {
         get() = sp.getInt("motion_timeout_seconds", 120)
         set(value) = sp.edit().putInt("motion_timeout_seconds", value.coerceAtLeast(0)).apply()
 
+    var disallowVolumeKeys: Boolean
+        get() = sp.getBoolean("disallow_volume_keys", false)
+        set(value) = sp.edit().putBoolean("disallow_volume_keys", value).apply()
+
+    var disallowUsbFileTransfer: Boolean
+        get() = sp.getBoolean("disallow_usb_file_transfer", false)
+        set(value) = sp.edit().putBoolean("disallow_usb_file_transfer", value).apply()
+
+    var disallowFactoryReset: Boolean
+        get() = sp.getBoolean("disallow_factory_reset", false)
+        set(value) = sp.edit().putBoolean("disallow_factory_reset", value).apply()
+
+    var disallowMountPhysicalMedia: Boolean
+        get() = sp.getBoolean("disallow_mount_physical_media", false)
+        set(value) = sp.edit().putBoolean("disallow_mount_physical_media", value).apply()
+
+    var orientationLock: String
+        get() = sp.getString("orientation_lock", "auto") ?: "auto"
+        set(value) = sp.edit().putString("orientation_lock", value).apply()
+
     var allowedPackages: List<String>
         get() {
             val raw = sp.getString("allowed_packages", "[]") ?: "[]"
@@ -131,6 +151,21 @@ class Prefs(context: Context) {
         }
         if (policy.has("motion_timeout_seconds")) {
             motionTimeoutSeconds = policy.optInt("motion_timeout_seconds", 120)
+        }
+        if (policy.has("disallow_volume_keys")) {
+            disallowVolumeKeys = policy.optBoolean("disallow_volume_keys", false)
+        }
+        if (policy.has("disallow_usb_file_transfer")) {
+            disallowUsbFileTransfer = policy.optBoolean("disallow_usb_file_transfer", false)
+        }
+        if (policy.has("disallow_factory_reset")) {
+            disallowFactoryReset = policy.optBoolean("disallow_factory_reset", false)
+        }
+        if (policy.has("disallow_mount_physical_media")) {
+            disallowMountPhysicalMedia = policy.optBoolean("disallow_mount_physical_media", false)
+        }
+        if (policy.has("orientation_lock")) {
+            orientationLock = policy.optString("orientation_lock", "auto").trim().lowercase()
         }
         val path = policy.optString("kiosk_url_path", "").trim()
         if (path.isNotBlank() && serverUrl.isNotBlank()) {

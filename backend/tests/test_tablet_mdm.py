@@ -627,3 +627,97 @@ def test_remote_control_ws_relay_and_guaranteed_stop(tmp_path: Path, monkeypatch
     assert "input.tap" in cmds
     assert "input.key" in cmds
     assert cmds[-1] == "stream.stop"
+
+
+def test_mdm_v2_guardrails_audio_logs_and_page_route(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    tab.android_kiosk.disallow_volume_keys = True
+    tab.android_kiosk.disallow_usb_file_transfer = True
+    tab.android_kiosk.orientation_lock = "landscape"
+    tab.android_kiosk.reboot_schedule = "weekly"
+    tab.android_kiosk.reboot_hour = 3
+    tab.android_kiosk.reboot_weekday = 6
+    main_store.save(cfg)
+
+    pol = build_tablet_policy(tab, cfg)
+    assert pol["disallow_volume_keys"] is True
+    assert pol["disallow_usb_file_transfer"] is True
+    assert pol["disallow_factory_reset"] is False
+    assert pol["orientation_lock"] == "landscape"
+
+    assert normalize_command("set_volume", {"percent": 40}) == ("audio.volume", {"percent": 40})
+    assert normalize_command("mute", {"muted": True}) == ("audio.mute", {"muted": True})
+    assert normalize_command("logs", {"lines": 100}) == ("device.logs", {"lines": 100})
+
+    tel = normalize_telemetry({"media_volume_pct": 65, "media_muted": False}, connected=True)
+    assert tel["media_volume_pct"] == 65
+    assert tel["media_muted"] is False
+
+    # /mdm/ serves mdm.html and /mdm redirects to /mdm/; respects STUDIO_PASSWORD
+    monkeypatch.setenv("DASHBOARD_FRONTEND_DIR", str(Path(__file__).resolve().parents[2] / "frontend"))
+    client = TestClient(app)
+    r_redir = client.get("/mdm", follow_redirects=False)
+    assert r_redir.status_code == 307
+    assert r_redir.headers["location"].endswith("/mdm/")
+
+    r_mdm = client.get("/mdm/")
+    assert r_mdm.status_code == 200
+    assert "Clere MDM" in r_mdm.text
+
+    monkeypatch.setenv("STUDIO_PASSWORD", "topsecret")
+    assert client.get("/mdm/").status_code == 401
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+
+    # /api/tablet/{id}/logs calls device.logs RPC
+    async def fake_run(dev_id, cmd, params=None, **kw):
+        assert dev_id == tab.id and cmd == "device.logs"
+        return {"command": cmd, "result": {"lines": ["line 1", "line 2"]}}
+
+    monkeypatch.setattr(tablet_hub, "run_action", fake_run)
+    r_logs = client.get(f"/api/tablet/{tab.id}/logs?lines=50")
+    assert r_logs.status_code == 200
+    assert r_logs.json()["lines"] == ["line 1", "line 2"]
+
+
+def test_scheduler_tablet_scheduled_reboots(tmp_path: Path, monkeypatch):
+    async def _run():
+        cs = ConfigStore(tmp_path / "config.json")
+        cfg = ensure_default_devices(build_default_config())
+        tab = next(d for d in cfg.devices if d.kind == "tablet")
+        tab.android_kiosk.enabled = True
+        tab.android_kiosk.reboot_schedule = "weekly"
+        tab.android_kiosk.reboot_hour = 4
+        tab.android_kiosk.reboot_weekday = 6  # Sunday
+        cs.save(cfg)
+
+        calls = []
+        monkeypatch.setattr(tablet_hub, "is_connected", lambda dev_id: dev_id == tab.id)
+        monkeypatch.setattr(tablet_hub, "get_status", lambda dev_id: {"is_device_owner": True})
+
+        async def fake_run(dev_id, cmd, params=None, **kw):
+            calls.append((dev_id, cmd))
+            return {"command": cmd, "result": {}}
+
+        monkeypatch.setattr(tablet_hub, "run_action", fake_run)
+        sched = RenderScheduler(cs)
+        tz = ZoneInfo("America/New_York")
+
+        # Monday 4am -> wrong weekday (weekly=Sunday)
+        await sched.sync_tablet_scheduled_reboots(cfg, datetime(2026, 12, 28, 4, 10, tzinfo=tz))
+        assert calls == []
+
+        # Sunday 4am -> triggers once
+        await sched.sync_tablet_scheduled_reboots(cfg, datetime(2026, 12, 27, 4, 5, tzinfo=tz))
+        assert calls == [(tab.id, "system.reboot")]
+
+        # Same Sunday 4:30am -> deduplicated
+        await sched.sync_tablet_scheduled_reboots(cfg, datetime(2026, 12, 27, 4, 30, tzinfo=tz))
+        assert calls == [(tab.id, "system.reboot")]
+
+    asyncio.run(_run())

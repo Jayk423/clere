@@ -190,7 +190,12 @@ class ClereAgentService : Service() {
         }
     }
 
-    fun startScreenStream(fps: Int = 12, maxWidth: Int = 960, quality: Int = 70): Triple<Int, Int, String> {
+    fun startScreenStream(
+        fps: Int = 12,
+        maxWidth: Int = 960,
+        quality: Int = 70,
+        mode: String = "auto",
+    ): Triple<Int, Int, String> {
         val mgr = screenStreamManager ?: throw IllegalStateException("ScreenStreamManager unavailable")
         // Wake the screen so the window surface is active before capturing frames
         controller.screenOn()
@@ -220,8 +225,9 @@ class ClereAgentService : Service() {
             }
         }
 
-        // If ADB `appops set com.clere.kiosk PROJECT_MEDIA allow` has been granted, acquire full-device MediaProjection
-        if (hasProjectMediaAllowed()) {
+        val reqMode = mode.trim().lowercase()
+        val tryMediaProjection = reqMode == "media_projection" || (reqMode != "kiosk_window" && hasProjectMediaAllowed())
+        if (tryMediaProjection) {
             val latch = CountDownLatch(1)
             var resCode = android.app.Activity.RESULT_CANCELED
             var resData: Intent? = null

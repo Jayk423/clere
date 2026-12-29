@@ -45,6 +45,10 @@ COMMAND_ALIASES: Dict[str, str] = {
     "reboot": "system.reboot",
     "ota_update": "system.ota",
     "sync_policy": "policy.sync",
+    "set_volume": "audio.volume",
+    "volume": "audio.volume",
+    "mute": "audio.mute",
+    "logs": "device.logs",
 }
 
 KNOWN_COMMANDS = frozenset({
@@ -53,12 +57,16 @@ KNOWN_COMMANDS = frozenset({
     "display.brightness",
     "display.auto_brightness",
     "display.blackout",
+    "audio.volume",
+    "audio.mute",
+    "media.control",
     "app.launch",
     "app.list",
     "app.foreground",
     "app.install",
     "browser.reload",
     "device.screenshot",
+    "device.logs",
     "system.reboot",
     "system.ota",
     "system.wipe",
@@ -162,6 +170,11 @@ def build_tablet_policy(device: DeviceProfile, config: DashboardConfig) -> Dict[
         "motion_sensitivity": ak.motion_sensitivity,
         "motion_wake_in_quiet_hours": bool(ak.motion_wake_in_quiet_hours),
         "motion_timeout_seconds": int(ak.motion_timeout_seconds),
+        "disallow_volume_keys": bool(ak.disallow_volume_keys),
+        "disallow_usb_file_transfer": bool(ak.disallow_usb_file_transfer),
+        "disallow_factory_reset": bool(ak.disallow_factory_reset),
+        "disallow_mount_physical_media": bool(ak.disallow_mount_physical_media),
+        "orientation_lock": ak.orientation_lock,
     }
 
 
@@ -237,6 +250,12 @@ def normalize_telemetry(raw: Dict[str, Any], *, connected: bool = True, meta: Op
         "screen_on": raw.get("screen_on"),
         "screen_brightness": br,
         "auto_brightness": bool(raw.get("auto_brightness", False)),
+        "media_volume_pct": (
+            max(0, min(100, _int_or_none(raw.get("media_volume_pct"))))
+            if _int_or_none(raw.get("media_volume_pct")) is not None
+            else None
+        ),
+        "media_muted": bool(raw.get("media_muted", False)),
         "fl_intensity": fl_intensity,
         "blackout_active": bool(raw.get("blackout_active", False)),
         "ram_free_mb": _int_or_none(raw.get("ram_free_mb")),
@@ -530,6 +549,15 @@ class AndroidAgentHub:
                 pass
         elif canonical == "display.auto_brightness" and device_id in self._telemetry:
             self._telemetry[device_id]["auto_brightness"] = bool(norm_params.get("enabled", True))
+        elif canonical == "audio.volume" and "percent" in norm_params and device_id in self._telemetry:
+            try:
+                pct = max(0, min(100, int(norm_params["percent"])))
+                self._telemetry[device_id]["media_volume_pct"] = pct
+                self._telemetry[device_id]["media_muted"] = pct == 0
+            except (TypeError, ValueError):
+                pass
+        elif canonical == "audio.mute" and device_id in self._telemetry:
+            self._telemetry[device_id]["media_muted"] = bool(norm_params.get("muted", True))
         elif canonical == "app.list" and isinstance(res.get("result"), list):
             self._apps[device_id] = self._sanitize_apps(res["result"])
 

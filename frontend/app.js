@@ -7659,6 +7659,9 @@
             ? "Device Owner MDM"
             : "Standard Mode";
       }
+      if ($("#btn-ak-open-mdm")) {
+        $("#btn-ak-open-mdm").href = `./mdm/?device=${encodeURIComponent(dev.id)}`;
+      }
       const authBadge = $("#ak-auth-badge");
       if (authBadge) {
         const authOn = Boolean(st.studio_auth_enabled);

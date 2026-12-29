@@ -9,6 +9,7 @@ RESERVED_URL_SLUGS = frozenset({
     "kiosk",
     "eink",
     "kindle",
+    "mdm",
     "docs",
     "redoc",
     "openapi.json",
@@ -388,6 +389,14 @@ class AndroidKioskConfig(BaseModel):
     motion_sensitivity: MotionSensitivity = "medium"
     motion_wake_in_quiet_hours: bool = False
     motion_timeout_seconds: int = Field(ge=0, le=3600, default=120)
+    disallow_volume_keys: bool = False
+    disallow_usb_file_transfer: bool = False
+    disallow_factory_reset: bool = False
+    disallow_mount_physical_media: bool = False
+    orientation_lock: Literal["auto", "landscape", "portrait"] = "auto"
+    reboot_schedule: Literal["off", "daily", "weekly"] = "off"
+    reboot_hour: int = Field(ge=0, le=23, default=4)
+    reboot_weekday: int = Field(ge=0, le=6, default=6)
 
     @field_validator("kiosk_pin", mode="before")
     @classmethod

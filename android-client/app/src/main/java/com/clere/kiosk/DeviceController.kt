@@ -12,15 +12,19 @@ import android.content.pm.PackageInstaller
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.Process
 import android.os.StatFs
+import android.os.UserManager
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
+import android.view.KeyEvent
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -58,6 +62,8 @@ class DeviceController(private val context: Context) {
             "policy_sync",
             "motion_wake",
             "screen_stream",
+            "audio_control",
+            "diagnostics_logs",
         )
         if (ClereAccessibilityService.isRunning()) {
             caps.add("remote_control")
@@ -140,6 +146,8 @@ class DeviceController(private val context: Context) {
             put("screen_on", screenOn)
             if (brightness != null) put("screen_brightness", brightness)
             put("auto_brightness", isAutoBrightnessEnabled())
+            put("media_volume_pct", getMediaVolumePercent())
+            put("media_muted", isMediaMuted())
             put("blackout_active", prefs.blackoutActive)
             put("ram_free_mb", memInfo.availMem / (1024L * 1024L))
             put("ram_total_mb", memInfo.totalMem / (1024L * 1024L))
@@ -244,6 +252,93 @@ class DeviceController(private val context: Context) {
         KioskActivity.currentInstance?.applyWindowBrightness(clamped / 255.0f)
     }
 
+    fun getMediaVolumePercent(): Int {
+        return try {
+            val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, max)
+            ((cur * 100f) / max).toInt().coerceIn(0, 100)
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    fun isMediaMuted(): Boolean {
+        return try {
+            val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.isStreamMute(AudioManager.STREAM_MUSIC) || am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun setMediaVolumePercent(percent: Int): Int {
+        val clamped = percent.coerceIn(0, 100)
+        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val target = Math.round((clamped / 100f) * max).coerceIn(0, max)
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        if (target > 0) {
+            try {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+            } catch (_: Exception) {
+            }
+        }
+        return getMediaVolumePercent()
+    }
+
+    fun setMediaMuted(muted: Boolean): Boolean {
+        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+            0
+        )
+        return isMediaMuted()
+    }
+
+    fun adjustMediaVolume(raise: Boolean): Int {
+        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+            0
+        )
+        return getMediaVolumePercent()
+    }
+
+    fun dispatchMediaControl(action: String) {
+        val keyCode = when (action.trim().lowercase()) {
+            "play_pause", "toggle" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous", "prev" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> throw IllegalArgumentException("Unsupported media action: '$action'")
+        }
+        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    fun collectRecentLogs(maxLines: Int = 200): JSONArray {
+        val limit = maxLines.coerceIn(20, 500)
+        val out = JSONArray()
+        try {
+            val pid = Process.myPid().toString()
+            val proc = ProcessBuilder("logcat", "-d", "-t", limit.toString(), "-v", "time", "--pid=$pid")
+                .redirectErrorStream(true)
+                .start()
+            proc.inputStream.bufferedReader().useLines { seq ->
+                seq.forEach { line ->
+                    if (line.isNotBlank()) out.put(line)
+                }
+            }
+            proc.waitFor(3, TimeUnit.SECONDS)
+        } catch (exc: Exception) {
+            out.put("Logcat error: ${exc.message}")
+        }
+        return out
+    }
+
     fun setBlackout(enabled: Boolean) {
         prefs.blackoutActive = enabled
         KioskActivity.currentInstance?.setBlackout(enabled)
@@ -333,6 +428,12 @@ class DeviceController(private val context: Context) {
             dpm.setKeyguardDisabled(adminComponent, prefs.lockTaskEnabled)
             dpm.setStatusBarDisabled(adminComponent, prefs.lockTaskEnabled)
 
+            // Opt-in Kiosk Hardware Guardrails (never restricts ADB debugging)
+            applyUserRestriction(UserManager.DISALLOW_ADJUST_VOLUME, prefs.disallowVolumeKeys)
+            applyUserRestriction(UserManager.DISALLOW_USB_FILE_TRANSFER, prefs.disallowUsbFileTransfer)
+            applyUserRestriction(UserManager.DISALLOW_FACTORY_RESET, prefs.disallowFactoryReset)
+            applyUserRestriction(UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA, prefs.disallowMountPhysicalMedia)
+
             // Ensure Clere's bundled AccessibilityService is permitted under Device Owner mode
             try {
                 dpm.setPermittedAccessibilityServices(adminComponent, null)
@@ -398,8 +499,24 @@ class DeviceController(private val context: Context) {
     fun unenrollDeviceOwner(activity: Activity) {
         exitKioskTemporarily(activity)
         if (isDeviceOwner()) {
+            applyUserRestriction(UserManager.DISALLOW_ADJUST_VOLUME, false)
+            applyUserRestriction(UserManager.DISALLOW_USB_FILE_TRANSFER, false)
+            applyUserRestriction(UserManager.DISALLOW_FACTORY_RESET, false)
+            applyUserRestriction(UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA, false)
             dpm.clearPackagePersistentPreferredActivities(adminComponent, appCtx.packageName)
             dpm.clearDeviceOwnerApp(appCtx.packageName)
+        }
+    }
+
+    private fun applyUserRestriction(restriction: String, enabled: Boolean) {
+        try {
+            if (enabled) {
+                dpm.addUserRestriction(adminComponent, restriction)
+            } else {
+                dpm.clearUserRestriction(adminComponent, restriction)
+            }
+        } catch (exc: Exception) {
+            Log.w(TAG, "User restriction $restriction=$enabled failed: ${exc.message}")
         }
     }
 
