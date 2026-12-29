@@ -775,6 +775,20 @@
       const allowed = (card.getAttribute("data-sec-targets") || "").split(",");
       card.classList.toggle("hidden", !allowed.includes(target));
     });
+    document.querySelectorAll("[data-pe-only]").forEach((el) => {
+      el.classList.toggle("hidden", el.getAttribute("data-pe-only") !== target);
+    });
+    const qTitle = $("#pe-quiet-title");
+    const qHelpBtn = $("#pe-quiet-help")?.querySelector(".mdm-help-btn");
+    if (qTitle) qTitle.textContent = target === "eink" ? "Refresh Schedule & Quiet Hours" : "Quiet Hours & Brightness";
+    if (qHelpBtn) {
+      qHelpBtn.setAttribute(
+        "data-help",
+        target === "eink"
+          ? "Controls E-Ink data refresh interval, multi-page rotation, overnight quiet window, and night frontlight dimming."
+          : "Controls overnight dimming, blackout, or screen-off behavior and daytime brightness for assigned tablets."
+      );
+    }
     const devs = target === "all" ? allDevices() : target === "eink" ? einkDevices() : tabletDevices();
     const curChecked = new Set(Array.from(document.querySelectorAll("[data-pe-dev]:checked")).map((c) => c.getAttribute("data-pe-dev")));
     if (editingPolicyId && curChecked.size === 0) {

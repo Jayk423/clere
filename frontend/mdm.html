@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere Devices — Fleet &amp; MDM Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=14">
+  <link rel="stylesheet" href="../mdm.css?v=15">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -735,7 +735,7 @@
                 <div class="mdm-sec-head">
                   <label class="mdm-sec-toggle" for="pe-sec-location">
                     <input type="checkbox" id="pe-sec-location" data-sec-toggle="location">
-                    <strong>Location &amp; Timezone<span class="mdm-help-slot" data-help="Controls Weather, Sun/Moon arcs, Clocks, Quiet Hours, and Page Schedules for every Tablet and E-Ink device assigned this policy." data-help-label="Location & Timezone"></span></strong>
+                    <strong>Location &amp; Timezone<span class="mdm-help-slot" data-help="Controls Weather, Sun/Moon arcs, Clocks, Quiet Hours, and Page Schedules for assigned devices." data-help-label="Location & Timezone"></span></strong>
                   </label>
                   <span class="mdm-pill" data-sec-badge="location">Not managed</span>
                 </div>
@@ -764,44 +764,42 @@
                 </div>
               </fieldset>
 
-              <!-- Section 2: Schedule & Quiet Hours (Tablet & E-Ink) -->
+              <!-- Section 2: Schedule & Quiet Hours (Platform-Scoped) -->
               <fieldset class="mdm-sec-card" data-sec-card="quiet_hours" data-sec-targets="tablet,eink">
                 <legend class="visually-hidden">Schedule and Quiet Hours section</legend>
                 <div class="mdm-sec-head">
                   <label class="mdm-sec-toggle" for="pe-sec-quiet">
                     <input type="checkbox" id="pe-sec-quiet" data-sec-toggle="quiet_hours">
-                    <strong>Schedule &amp; Quiet Hours<span class="mdm-help-slot" data-help="Unified refresh schedule, overnight quiet window, E-Ink night frontlight, and Android tablet dimming/blackout behavior." data-help-label="Schedule & Quiet Hours"></span></strong>
+                    <strong><span id="pe-quiet-title">Quiet Hours &amp; Brightness</span><span class="mdm-help-slot" id="pe-quiet-help" data-help="Controls overnight dimming, blackout, or screen-off behavior and daytime brightness for assigned tablets." data-help-label="Quiet Hours"></span></strong>
                   </label>
                   <span class="mdm-pill" data-sec-badge="quiet_hours">Not managed</span>
                 </div>
                 <div class="mdm-sec-body hidden" data-sec-body="quiet_hours">
                   <div class="mdm-form-grid">
-                    <div><label for="pe-sched-interval">Data Refresh Interval (min)<span class="mdm-help-slot" data-help="How often full widget data (weather, calendar, RSS, stocks) is fetched and re-rendered for E-Ink displays. Pages with a Clock still tick every minute." data-help-label="Data Refresh Interval"></span></label><input type="number" id="pe-sched-interval" min="1" max="360" value="15"></div>
-                    <div>
+                    <div data-pe-only="eink"><label for="pe-sched-interval">Data Refresh Interval (min)<span class="mdm-help-slot" data-help="How often full widget data (weather, calendar, RSS, stocks) is fetched and re-rendered for E-Ink displays. Pages with a Clock still tick every minute." data-help-label="Data Refresh Interval"></span></label><input type="number" id="pe-sched-interval" min="1" max="360" value="15"></div>
+                    <div data-pe-only="eink">
                       <label for="pe-sched-mode">Multi-Page Mode<span class="mdm-help-slot" data-help="Switch by Time of Day uses each page's Start/End hours. Rotate cycles through all enabled pages on every refresh." data-help-label="Multi-Page Mode"></span></label>
                       <select id="pe-sched-mode">
                         <option value="schedule">Switch by Time of Day</option>
                         <option value="rotate">Rotate Pages Each Refresh</option>
                       </select>
                     </div>
+                    <div data-pe-only="tablet"><label for="pe-qmode">Quiet Action<span class="mdm-help-slot" data-help="What tablets do during Quiet Hours: Dim lowers screen brightness, Blackout covers the screen in pure black, Screen Off puts the display to sleep." data-help-label="Quiet Action"></span></label><select id="pe-qmode"><option value="off">Off</option><option value="dim">Dim</option><option value="blackout">Blackout</option><option value="screen_off">Screen Off</option></select></div>
+                    <div data-pe-only="tablet"><label for="pe-qsched">Schedule Source<span class="mdm-help-slot" data-help="Follow Global Schedule uses the default quiet window; Custom Hours uses the Start/End hours set below in this policy." data-help-label="Schedule Source"></span></label><select id="pe-qsched"><option value="global">Follow Global Schedule</option><option value="custom">Custom Hours</option></select></div>
                     <div><label for="pe-qstart">Quiet Start Hour (0–23)</label><input type="number" id="pe-qstart" min="0" max="23" value="23"></div>
                     <div><label for="pe-qend">Quiet End Hour (0–23)</label><input type="number" id="pe-qend" min="0" max="23" value="6"></div>
+                    <div data-pe-only="tablet"><label for="pe-qbr">Quiet Brightness (0–255)</label><input type="number" id="pe-qbr" min="0" max="255" value="15"></div>
+                    <div data-pe-only="tablet"><label for="pe-dbr">Day Brightness (1–255)</label><input type="number" id="pe-dbr" min="1" max="255" value="180"></div>
+                    <div data-pe-only="eink"><label for="pe-qh-interval">Quiet Refresh Interval (min)<span class="mdm-help-slot" data-help="Longer refresh interval used overnight on E-Ink displays to save battery and minimize screen flashes." data-help-label="Quiet Refresh Interval"></span></label><input type="number" id="pe-qh-interval" min="15" max="360" value="60"></div>
+                    <div data-pe-only="eink"><label for="pe-qh-fl">Quiet Frontlight (0–24)<span class="mdm-help-slot" data-help="Kindle frontlight level applied during Quiet Hours. Level 0 forces a true hardware LED cutoff." data-help-label="Quiet Frontlight"></span></label><input type="number" id="pe-qh-fl" min="0" max="24" value="0"></div>
                   </div>
-                  <div class="mdm-subhead">E-Ink Overnight Behavior</div>
-                  <label class="mdm-check-row" for="pe-qh-enabled"><input type="checkbox" id="pe-qh-enabled" checked><span>Slow down E-Ink data refreshes overnight</span></label>
-                  <label class="mdm-check-row" for="pe-qh-fl-override"><input type="checkbox" id="pe-qh-fl-override" checked><span>Auto-dim Kindle frontlight during quiet hours</span></label>
-                  <div class="mdm-form-grid" style="margin-top:8px;">
-                    <div><label for="pe-qh-interval">Quiet Refresh Interval (min)<span class="mdm-help-slot" data-help="Longer refresh interval used overnight on E-Ink displays to save battery and minimize screen flashes." data-help-label="Quiet Refresh Interval"></span></label><input type="number" id="pe-qh-interval" min="15" max="360" value="60"></div>
-                    <div><label for="pe-qh-fl">Quiet Frontlight (0–24)<span class="mdm-help-slot" data-help="Kindle frontlight level applied during Quiet Hours. Level 0 forces a true hardware LED cutoff." data-help-label="Quiet Frontlight"></span></label><input type="number" id="pe-qh-fl" min="0" max="24" value="0"></div>
+                  <div data-pe-only="eink" style="margin-top:10px;">
+                    <label class="mdm-check-row" for="pe-qh-enabled"><input type="checkbox" id="pe-qh-enabled" checked><span>Slow down E-Ink data refreshes overnight</span></label>
+                    <label class="mdm-check-row" for="pe-qh-fl-override"><input type="checkbox" id="pe-qh-fl-override" checked><span>Auto-dim Kindle frontlight during quiet hours</span></label>
                   </div>
-                  <div class="mdm-subhead">Android Tablet Behavior</div>
-                  <div class="mdm-form-grid">
-                    <div><label for="pe-qmode">Tablet Quiet Action<span class="mdm-help-slot" data-help="What Android tablets do during Quiet Hours: Dim lowers screen brightness, Blackout covers the screen in pure black, Screen Off puts the display to sleep." data-help-label="Tablet Quiet Action"></span></label><select id="pe-qmode"><option value="off">Off</option><option value="dim">Dim</option><option value="blackout">Blackout</option><option value="screen_off">Screen Off</option></select></div>
-                    <div><label for="pe-qsched">Tablet Schedule Source<span class="mdm-help-slot" data-help="Follow Global Schedule uses the server's quiet hours; Custom Hours uses the Start/End hours set above in this policy." data-help-label="Tablet Schedule Source"></span></label><select id="pe-qsched"><option value="global">Follow Global Schedule</option><option value="custom">Custom Hours</option></select></div>
-                    <div><label for="pe-qbr">Quiet Brightness (0–255)</label><input type="number" id="pe-qbr" min="0" max="255" value="15"></div>
-                    <div><label for="pe-dbr">Day Brightness (1–255)</label><input type="number" id="pe-dbr" min="1" max="255" value="180"></div>
+                  <div data-pe-only="tablet" style="margin-top:10px;">
+                    <label class="mdm-check-row" for="pe-autobr"><input type="checkbox" id="pe-autobr"><span>Enable Android Auto Brightness during daytime</span></label>
                   </div>
-                  <label class="mdm-check-row" for="pe-autobr" style="margin-top:10px;"><input type="checkbox" id="pe-autobr"><span>Enable Android Auto Brightness during daytime</span></label>
                 </div>
               </fieldset>
 
@@ -843,7 +841,7 @@
                   </div>
                   <label class="mdm-check-row" for="pe-tab-eink-wv" style="margin-top:10px;">
                     <input type="checkbox" id="pe-tab-eink-wv">
-                    <span>E-Ink WebView mode (disable animations &amp; video wallpapers for Android E-Ink tablets)</span>
+                    <span>Reduced-motion WebView mode (disable animations &amp; video wallpapers)<span class="mdm-help-slot" data-help="Turns off CSS transitions, animations, and looping video backgrounds for low-power or high-contrast displays." data-help-label="Reduced-motion WebView"></span></span>
                   </label>
                 </div>
               </fieldset>
@@ -1654,6 +1652,6 @@
 
   <div id="mdm-help-pop" class="mdm-help-pop" popover="manual" role="tooltip"></div>
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=14" defer></script>
+  <script src="../mdm.js?v=15" defer></script>
 </body>
 </html>
