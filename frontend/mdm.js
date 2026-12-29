@@ -902,9 +902,25 @@
         .filter((p) => (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pageId))
         .map((p) => p.id)
     );
-    renderPagePreview(pg, false);
+    resetPagePreview();
     renderPageDetailGrids();
     renderHierarchicalSidebar();
+  }
+
+  function resetPagePreview() {
+    const stage = $("#pg-preview-stage");
+    const frame = $("#pg-preview-frame");
+    const tog = $("#btn-pg-preview-toggle");
+    const ref = $("#btn-pg-preview-refresh");
+    const meta = $("#pg-preview-meta");
+    if (stage) stage.classList.add("hidden");
+    if (ref) ref.classList.add("hidden");
+    if (tog) {
+      tog.textContent = "Show Preview";
+      tog.setAttribute("aria-expanded", "false");
+    }
+    if (meta) meta.textContent = "Hidden by default — click Show Preview to load a live render.";
+    if (frame) frame.removeAttribute("src");
   }
 
   function layoutPagePreview() {
@@ -1277,6 +1293,31 @@
     $("#btn-fleet-reload")?.addEventListener("click", () => runFleetBulkAction("browser.reload"));
     $("#btn-fleet-ota")?.addEventListener("click", () => runFleetBulkAction("system.ota"));
     $("#btn-fleet-refresh")?.addEventListener("click", () => refreshAll());
+    $("#btn-pg-preview-toggle")?.addEventListener("click", () => {
+      const stage = $("#pg-preview-stage");
+      const tog = $("#btn-pg-preview-toggle");
+      const ref = $("#btn-pg-preview-refresh");
+      const frame = $("#pg-preview-frame");
+      if (!stage || !tog) return;
+      const willShow = stage.classList.contains("hidden");
+      if (willShow) {
+        stage.classList.remove("hidden");
+        ref?.classList.remove("hidden");
+        tog.textContent = "Hide Preview";
+        tog.setAttribute("aria-expanded", "true");
+        const pg = allOverviewPages().find((p) => p.id === selectedPageId);
+        if (pg && (!frame?.getAttribute("src") || !frame.src)) {
+          renderPagePreview(pg, false);
+        } else {
+          requestAnimationFrame(layoutPagePreview);
+        }
+      } else {
+        stage.classList.add("hidden");
+        ref?.classList.add("hidden");
+        tog.textContent = "Show Preview";
+        tog.setAttribute("aria-expanded", "false");
+      }
+    });
     $("#btn-pg-preview-refresh")?.addEventListener("click", () => {
       const pg = allOverviewPages().find((p) => p.id === selectedPageId);
       if (pg) renderPagePreview(pg, true);
