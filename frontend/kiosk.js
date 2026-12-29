@@ -14,6 +14,8 @@
   if (NATIVE_SHELL) {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
+    const stageEl = document.getElementById("kiosk-stage");
+    if (stageEl) stageEl.style.background = "transparent";
     if (trackEl) trackEl.style.background = "transparent";
     if (dotsEl) dotsEl.style.display = "none";
     if (offlineEl) offlineEl.style.display = "none";
@@ -98,8 +100,14 @@
       const prevD = circularDelta(idx, prevIdx, n, dragOffsetPx);
       const shouldAnim = animate && Math.abs(d) <= 1 && Math.abs(prevD) <= 1;
       entry.slide.classList.toggle("anim", shouldAnim);
-      const xPx = d * vw + dragOffsetPx;
-      entry.slide.style.transform = `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
+      if (NATIVE_SHELL && n === 1) {
+        entry.slide.style.transform = "none";
+        entry.slide.style.willChange = "auto";
+        entry.slide.style.backfaceVisibility = "visible";
+      } else {
+        const xPx = d * vw + dragOffsetPx;
+        entry.slide.style.transform = `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
+      }
       const visible = Math.abs(d) <= 1 || Math.abs(prevD) <= 1;
       entry.slide.style.visibility = visible ? "visible" : "hidden";
       entry.slide.style.zIndex = idx === activeIndex ? "2" : visible ? "1" : "0";

@@ -1139,7 +1139,7 @@ async def kiosk_render(
                 doc = doc.replace("</head>", f"{transparent_css}</head>", 1)
             else:
                 doc = transparent_css + doc
-        bridge_script = '<script src="../native-bridge.js?v=1" defer></script>\n'
+        bridge_script = '<script src="../native-bridge.js?v=5" defer></script>\n'
         if "</body>" in doc:
             doc = doc.replace("</body>", f"{bridge_script}</body>", 1)
         else:
@@ -1155,6 +1155,14 @@ async def kiosk_native_bridge_js():
     fdir = _resolve_frontend_dir()
     if fdir and (fdir / "kiosk-native-bridge.js").is_file():
         return FileResponse(fdir / "kiosk-native-bridge.js", media_type="application/javascript")
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
+@app.get("/api/kiosk/kiosk-games.js", include_in_schema=False)
+async def kiosk_games_js():
+    fdir = _resolve_frontend_dir()
+    if fdir and (fdir / "kiosk-games.js").is_file():
+        return FileResponse(fdir / "kiosk-games.js", media_type="application/javascript")
     raise HTTPException(status_code=404, detail="Not Found")
 
 

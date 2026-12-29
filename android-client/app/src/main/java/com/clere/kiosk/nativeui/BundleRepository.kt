@@ -28,6 +28,7 @@ data class KioskUiState(
     val isRefreshing: Boolean = false,
     val error: String? = null,
     val lastUpdatedMs: Long = 0L,
+    val reloadNonce: Long = 0L,
 )
 
 class BundleRepository(
@@ -111,6 +112,9 @@ class BundleRepository(
     }
 
     fun requestImmediateRefresh(fresh: Boolean = true) {
+        if (fresh) {
+            _state.value = _state.value.copy(reloadNonce = _state.value.reloadNonce + 1L)
+        }
         scope.launch {
             refreshNow(fresh = fresh)
         }

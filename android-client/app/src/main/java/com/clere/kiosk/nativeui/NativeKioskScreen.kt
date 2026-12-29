@@ -134,7 +134,7 @@ fun NativeKioskScreen(
                 // 100% pixel-identical Studio WYSIWYG + all interactive modals (transparent over ExoPlayer)
                 NativeWebSlide(
                     pageId = page.id,
-                    configVer = bundle.configVer,
+                    configVer = "${bundle.configVer}:${uiState.reloadNonce}",
                     repo = repo,
                     controller = controller,
                     onRunTabletAction = onRunTabletAction,

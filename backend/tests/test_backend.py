@@ -1508,7 +1508,7 @@ def test_tablet_live_widget_updates_and_stocks_refresh(tmp_path, monkeypatch):
         assert r_html.status_code == 200
         assert 'data-page-id="tablet-markets"' in r_html.text
         assert 'data-refresh-seconds="45"' in r_html.text
-        assert "/dashboards/api/kiosk/widgets/" in r_html.text
+        assert "_KIOSK_API + '/widgets/'" in r_html.text
         assert "$501.25" in r_html.text
 
         # Live widget update endpoint returns refreshed stock HTML and skips clock / HA / games
