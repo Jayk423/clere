@@ -58,15 +58,26 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: 
 .dev-dot { width: 9px; height: 9px; border-radius: 999px; background: #94a3b8; display: inline-block; flex-shrink: 0; }
 .dev-dot.online { background: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.2); }
 
-/* Shell + Slim Left Navigation Rail */
-.mdm-shell { display: grid; grid-template-columns: 204px 1fr; min-height: calc(100vh - 57px); }
+/* Shell + Hierarchical Left Navigation Sidebar */
+.mdm-shell { display: grid; grid-template-columns: 244px 1fr; min-height: calc(100vh - 57px); }
 .mdm-rail {
   background: var(--surface); border-right: 1px solid var(--border);
-  padding: 12px 10px; display: flex; flex-direction: column; gap: 4px;
+  padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto;
 }
+.mdm-rail-group { display: flex; flex-direction: column; gap: 2px; }
+.mdm-rail-row { display: flex; align-items: center; gap: 2px; }
+.mdm-rail-chev {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px;
+  border: none; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; flex-shrink: 0;
+}
+.mdm-rail-chev:hover { background: var(--surface-alt); color: var(--text); }
+.mdm-rail-chev svg { transition: transform 0.15s ease; }
+.mdm-rail-chev[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.mdm-rail-chev-spacer { width: 24px; flex-shrink: 0; }
+
 .mdm-rail-btn {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px;
-  border-radius: 9px; border: 1px solid transparent; background: transparent;
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 8px 10px;
+  border-radius: 8px; border: 1px solid transparent; background: transparent;
   color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left;
 }
 .mdm-rail-btn:hover { background: var(--surface-alt); color: var(--text); }
@@ -77,10 +88,27 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: 
 }
 .mdm-rail-btn.active .mdm-rail-count { background: var(--surface); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 
+.mdm-rail-children {
+  display: flex; flex-direction: column; gap: 2px;
+  padding-left: 26px; max-height: 220px; overflow-y: auto;
+}
+.mdm-rail-child {
+  display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 9px;
+  border-radius: 7px; border: 1px solid transparent; background: transparent;
+  color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: pointer; text-align: left;
+  min-width: 0;
+}
+.mdm-rail-child:hover { background: var(--surface-alt); color: var(--text); }
+.mdm-rail-child.active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent); font-weight: 600;
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.mdm-rail-child-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+
 @media (max-width: 780px) {
   .mdm-shell { grid-template-columns: 1fr; }
-  .mdm-rail { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 8px 12px; }
-  .mdm-rail-btn { width: auto; white-space: nowrap; }
+  .mdm-rail { border-right: none; border-bottom: 1px solid var(--border); max-height: 240px; }
 }
 
 .mdm-main { padding: 20px 24px; overflow: auto; }

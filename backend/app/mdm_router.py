@@ -60,6 +60,12 @@ class DevicePagesRequest(BaseModel):
     reload: bool = True
 
 
+class PageAssignRequest(BaseModel):
+    device_ids: List[str] = Field(default_factory=list)
+    policy_ids: List[str] = Field(default_factory=list)
+    reload: bool = True
+
+
 class LibraryDeployRequest(BaseModel):
     device_ids: List[str] = Field(default_factory=list)
 
@@ -474,6 +480,70 @@ def create_mdm_router(
             if "pages" in (p.managed_sections or [])
         ]
         return {"pages": pages, "tablets": tablets, "page_policies": page_policies}
+
+    @router.put("/api/tablet/pages/{page_id}/assign")
+    async def assign_page_to_devices_and_policies(page_id: str, body: PageAssignRequest):
+        config = store.load()
+        page = next((p for p in (config.tablet_pages or []) if p.id == page_id), None)
+        if page is None:
+            raise HTTPException(status_code=404, detail=f"Tablet page '{page_id}' not found.")
+
+        target_devs = set(body.device_ids or [])
+        target_pols = set(body.policy_ids or [])
+        affected_devs: set[str] = set()
+
+        for dev in config.devices:
+            if dev.kind != "tablet":
+                continue
+            cur = list(dev.page_ids or [])
+            has_pg = page_id in cur
+            want_pg = dev.id in target_devs
+            if want_pg and not has_pg:
+                cur.append(page_id)
+                dev.page_ids = cur
+                affected_devs.add(dev.id)
+            elif not want_pg and has_pg:
+                dev.page_ids = [pid for pid in cur if pid != page_id]
+                affected_devs.add(dev.id)
+
+        pol_affected_devs: set[str] = set()
+        for pol in config.mdm_policies:
+            cur = list(pol.page_ids or [])
+            has_pg = page_id in cur
+            want_pg = pol.id in target_pols
+            if want_pg and not has_pg:
+                cur.append(page_id)
+                pol.page_ids = cur
+                if "pages" not in (pol.managed_sections or []):
+                    pol.managed_sections = list(pol.managed_sections or []) + ["pages"]
+                for dev in config.devices:
+                    if dev.kind == "tablet" and pol.id in (dev.android_kiosk.policy_ids or []):
+                        pol_affected_devs.add(dev.id)
+            elif not want_pg and has_pg:
+                pol.page_ids = [pid for pid in cur if pid != page_id]
+                for dev in config.devices:
+                    if dev.kind == "tablet" and pol.id in (dev.android_kiosk.policy_ids or []):
+                        pol_affected_devs.add(dev.id)
+
+        store.save(config)
+        synced = await _fanout_policy_sync(config, pol_affected_devs)
+        all_affected = affected_devs | pol_affected_devs
+        reloaded: Dict[str, bool] = {}
+        if body.reload:
+            for dev_id in all_affected:
+                if tablet_hub.is_connected(dev_id):
+                    try:
+                        await tablet_hub.run_action(dev_id, "browser.reload", {}, timeout=5.0)
+                        reloaded[dev_id] = True
+                    except Exception:
+                        reloaded[dev_id] = False
+        return {
+            "page_id": page_id,
+            "device_ids": sorted(target_devs),
+            "policy_ids": sorted(target_pols),
+            "synced": synced,
+            "reloaded": reloaded,
+        }
 
     @router.put("/api/tablet/{device_id}/pages")
     async def set_tablet_direct_pages(device_id: str, body: DevicePagesRequest):

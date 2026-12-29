@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Clere MDM — Fleet Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=6">
+  <link rel="stylesheet" href="../mdm.css?v=7">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -36,28 +36,60 @@
   </header>
 
   <div class="mdm-shell">
-    <!-- Slim Primary Navigation Rail -->
-    <nav class="mdm-rail" aria-label="MDM Sections">
-      <button type="button" class="mdm-rail-btn active" data-nav="devices" aria-current="page">
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        <span>Devices</span>
-        <span class="mdm-rail-count" id="nav-count-devices">0</span>
-      </button>
-      <button type="button" class="mdm-rail-btn" data-nav="policies">
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span>Policies</span>
-        <span class="mdm-rail-count" id="nav-count-policies">0</span>
-      </button>
-      <button type="button" class="mdm-rail-btn" data-nav="pages">
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
-        <span>Pages</span>
-        <span class="mdm-rail-count" id="nav-count-pages">0</span>
-      </button>
-      <button type="button" class="mdm-rail-btn" data-nav="apps">
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        <span>Apps</span>
-        <span class="mdm-rail-count" id="nav-count-apps">1</span>
-      </button>
+    <!-- Hierarchical Left Navigation Sidebar -->
+    <nav class="mdm-rail" aria-label="MDM Navigation">
+      <div class="mdm-rail-group" data-rail-group="devices">
+        <div class="mdm-rail-row">
+          <button type="button" class="mdm-rail-chev" data-rail-toggle="devices" aria-expanded="true" aria-label="Toggle Devices list">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="mdm-rail-btn active" data-nav="devices" aria-current="page">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            <span>Devices</span>
+            <span class="mdm-rail-count" id="nav-count-devices">0</span>
+          </button>
+        </div>
+        <div class="mdm-rail-children" id="rail-children-devices"></div>
+      </div>
+
+      <div class="mdm-rail-group" data-rail-group="policies">
+        <div class="mdm-rail-row">
+          <button type="button" class="mdm-rail-chev" data-rail-toggle="policies" aria-expanded="true" aria-label="Toggle Policies list">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="mdm-rail-btn" data-nav="policies">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Policies</span>
+            <span class="mdm-rail-count" id="nav-count-policies">0</span>
+          </button>
+        </div>
+        <div class="mdm-rail-children" id="rail-children-policies"></div>
+      </div>
+
+      <div class="mdm-rail-group" data-rail-group="pages">
+        <div class="mdm-rail-row">
+          <button type="button" class="mdm-rail-chev" data-rail-toggle="pages" aria-expanded="true" aria-label="Toggle Pages list">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="mdm-rail-btn" data-nav="pages">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            <span>Pages</span>
+            <span class="mdm-rail-count" id="nav-count-pages">0</span>
+          </button>
+        </div>
+        <div class="mdm-rail-children" id="rail-children-pages"></div>
+      </div>
+
+      <div class="mdm-rail-group">
+        <div class="mdm-rail-row">
+          <span class="mdm-rail-chev-spacer" aria-hidden="true"></span>
+          <button type="button" class="mdm-rail-btn" data-nav="apps">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Apps</span>
+            <span class="mdm-rail-count" id="nav-count-apps">1</span>
+          </button>
+        </div>
+      </div>
     </nav>
 
     <main class="mdm-main" id="mdm-main">
@@ -507,28 +539,89 @@
 
       <!-- ==================== SECTION 3: PAGES ==================== -->
       <section class="mdm-view hidden" data-view="pages">
-        <div class="mdm-view-head">
-          <div>
-            <h2>Pages</h2>
-            <p class="muted">Assign Clere Studio dashboard pages directly to tablets, or inherit them from Policies.</p>
+        <!-- 3A: Pages Overview Table -->
+        <div id="pages-overview-view">
+          <div class="mdm-view-head">
+            <div>
+              <h2>Pages</h2>
+              <p class="muted">Select any Studio page to assign it to tablets and policies.</p>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="../">Edit Page Layouts in Studio</a>
           </div>
-          <a class="btn btn-secondary btn-sm" href="../">Edit Page Layouts in Studio</a>
+
+          <div class="mdm-card" style="padding:0;overflow:hidden;">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="pages-table-caption">
+              <table class="mdm-table">
+                <caption id="pages-table-caption" class="visually-hidden">Clere Studio tablet pages and assignments</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Studio Page</th>
+                    <th scope="col">Widgets</th>
+                    <th scope="col">Assigned Devices</th>
+                    <th scope="col">Assigned Policies</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="pages-overview-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="mdm-card" style="margin-top:14px;">
+            <h3>Effective Pages per Tablet</h3>
+            <p class="muted" style="margin:0 0 10px;font-size:12px;">When no pages are explicitly assigned, a tablet displays all enabled Studio tablet pages.</p>
+            <div id="pages-effective-grid" class="mdm-card-grid"></div>
+          </div>
         </div>
 
-        <div class="mdm-card" style="padding:0;overflow:hidden;">
-          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="pages-matrix-caption">
-            <table class="mdm-table" id="pages-matrix-table">
-              <caption id="pages-matrix-caption" class="visually-hidden">Studio pages assigned to Android tablets</caption>
-              <thead id="pages-matrix-thead"></thead>
-              <tbody id="pages-matrix-tbody"></tbody>
-            </table>
+        <!-- 3B: Single Page Assignment Workspace -->
+        <div id="page-detail-view" class="hidden">
+          <div class="mdm-breadcrumb-row" style="justify-content:space-between;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-back-to-pages">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+              All Pages
+            </button>
+            <div class="mdm-inline">
+              <span class="mdm-pill warn hidden" id="pg-dirty-pill" role="status" aria-live="polite">Unsaved changes</span>
+              <a class="btn btn-secondary btn-sm" href="../">Edit Layout in Studio</a>
+            </div>
           </div>
-        </div>
 
-        <div class="mdm-card" style="margin-top:14px;">
-          <h3>Effective Pages per Tablet</h3>
-          <p class="muted" style="margin:0 0 10px;font-size:12px;">When no pages are explicitly assigned, a tablet displays all enabled Studio tablet pages.</p>
-          <div id="pages-effective-grid" class="mdm-card-grid"></div>
+          <form id="page-assign-form" class="mdm-pane" aria-labelledby="page-detail-title">
+            <div class="mdm-card">
+              <div class="mdm-card-head">
+                <div>
+                  <h2 id="page-detail-title" style="margin:0;font-size:18px;">Page</h2>
+                  <div class="muted" id="page-detail-meta" style="font-size:12px;margin-top:2px;">—</div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" id="btn-pg-save">Save &amp; Sync Assignments</button>
+              </div>
+            </div>
+
+            <div class="mdm-grid-2">
+              <div class="mdm-card">
+                <div class="mdm-card-head" style="margin-bottom:10px;">
+                  <div>
+                    <h3 style="margin:0;">Assigned Devices</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Directly assign this page to specific tablets.</p>
+                  </div>
+                </div>
+                <input type="search" id="pg-dev-search" placeholder="Filter tablets…" aria-label="Filter tablets" autocomplete="off" style="margin-top:0;margin-bottom:10px;">
+                <div id="pg-devices-grid" class="mdm-multi-grid"></div>
+              </div>
+
+              <div class="mdm-card">
+                <div class="mdm-card-head" style="margin-bottom:10px;">
+                  <div>
+                    <h3 style="margin:0;">Assigned Policies</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Include this page in reusable policies (auto-pushes to subscribed tablets).</p>
+                  </div>
+                </div>
+                <input type="search" id="pg-pol-search" placeholder="Filter policies…" aria-label="Filter policies" autocomplete="off" style="margin-top:0;margin-bottom:10px;">
+                <div id="pg-policies-grid" class="mdm-multi-grid"></div>
+              </div>
+            </div>
+          </form>
         </div>
       </section>
 
@@ -719,6 +812,6 @@
   </dialog>
 
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=6" defer></script>
+  <script src="../mdm.js?v=7" defer></script>
 </body>
 </html>

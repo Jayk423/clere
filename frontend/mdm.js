@@ -17,6 +17,7 @@
   let activeNav = "devices";
   let selectedDeviceId = new URLSearchParams(window.location.search).get("device") || "";
   let editingPolicyId = null;
+  let selectedPageId = null;
   let deployTargetAppId = null;
 
   const statusMap = new Map();
@@ -26,6 +27,8 @@
   let fleetApps = [];
   let peSelectedApps = new Set();
   let peSelectedPages = new Set();
+  let pgSelectedDevs = new Set();
+  let pgSelectedPols = new Set();
   let toastTimer = null;
 
   function showToast(msg) {
@@ -69,7 +72,68 @@
     return tabletDevices().find((d) => d.id === selectedDeviceId) || null;
   }
 
-  function switchNav(section) {
+  function renderHierarchicalSidebar() {
+    // 1. Indented Devices
+    const devWrap = $("#rail-children-devices");
+    if (devWrap) {
+      devWrap.innerHTML = tabletDevices().map((d) => {
+        const online = Boolean(statusMap.get(d.id)?.reachable);
+        const active = activeNav === "devices" && selectedDeviceId === d.id;
+        return `
+          <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-dev="${escapeHtml(d.id)}">
+            <span class="dev-dot ${online ? "online" : ""}" aria-hidden="true"></span>
+            <span class="mdm-rail-child-label">${escapeHtml(d.name)}</span>
+          </button>`;
+      }).join("");
+      devWrap.querySelectorAll("[data-rail-dev]").forEach((b) => {
+        b.addEventListener("click", () => {
+          activeNav = "devices";
+          showSectionShell("devices");
+          showDeviceDetail(b.getAttribute("data-rail-dev"));
+        });
+      });
+    }
+
+    // 2. Indented Policies
+    const polWrap = $("#rail-children-policies");
+    if (polWrap) {
+      polWrap.innerHTML = (policiesData.policies || []).map((p) => {
+        const active = activeNav === "policies" && editingPolicyId === p.id;
+        return `
+          <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-pol="${escapeHtml(p.id)}">
+            <span class="mdm-rail-child-label">${escapeHtml(p.name)}</span>
+          </button>`;
+      }).join("");
+      polWrap.querySelectorAll("[data-rail-pol]").forEach((b) => {
+        b.addEventListener("click", () => {
+          activeNav = "policies";
+          showSectionShell("policies");
+          openPolicyEditor(b.getAttribute("data-rail-pol"));
+        });
+      });
+    }
+
+    // 3. Indented Pages
+    const pgWrap = $("#rail-children-pages");
+    if (pgWrap) {
+      pgWrap.innerHTML = (pagesOverview.pages || []).map((pg) => {
+        const active = activeNav === "pages" && selectedPageId === pg.id;
+        return `
+          <button type="button" class="mdm-rail-child ${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} data-rail-page="${escapeHtml(pg.id)}">
+            <span class="mdm-rail-child-label">${escapeHtml(pg.name)}</span>
+          </button>`;
+      }).join("");
+      pgWrap.querySelectorAll("[data-rail-page]").forEach((b) => {
+        b.addEventListener("click", () => {
+          activeNav = "pages";
+          showSectionShell("pages");
+          openPageDetail(b.getAttribute("data-rail-page"));
+        });
+      });
+    }
+  }
+
+  function showSectionShell(section) {
     activeNav = section;
     document.querySelectorAll("[data-nav]").forEach((btn) => {
       const on = btn.getAttribute("data-nav") === section;
@@ -80,16 +144,22 @@
     document.querySelectorAll("[data-view]").forEach((v) => {
       v.classList.toggle("hidden", v.getAttribute("data-view") !== section);
     });
+  }
+
+  function switchNav(section) {
+    showSectionShell(section);
     if (section === "devices") {
-      if (selectedDeviceId && currentDevice()) showDeviceDetail(selectedDeviceId);
-      else showFleetList();
+      showFleetList();
     } else if (section === "policies") {
+      editingPolicyId = null;
       loadPoliciesView();
     } else if (section === "pages") {
+      selectedPageId = null;
       loadPagesView();
     } else if (section === "apps") {
       loadAppsView();
     }
+    renderHierarchicalSidebar();
   }
 
   async function refreshAll() {
@@ -128,13 +198,17 @@
     const apk = libraryData.clere_kiosk || sampleSt.apk || {};
     $("#mdm-apk-badge").textContent = apk.available ? `APK v${apk.version_name}` : "APK: Not built";
 
+    renderHierarchicalSidebar();
+
     if (activeNav === "devices") {
       if (selectedDeviceId && currentDevice()) renderDeviceDetail();
       else renderFleetTable();
     } else if (activeNav === "policies") {
-      renderPoliciesList();
+      if (editingPolicyId) openPolicyEditor(editingPolicyId);
+      else renderPoliciesList();
     } else if (activeNav === "pages") {
-      renderPagesView();
+      if (selectedPageId) openPageDetail(selectedPageId);
+      else renderPagesOverview();
     } else if (activeNav === "apps") {
       renderAppsView();
     }
@@ -150,6 +224,7 @@
     $("#devices-fleet-view").classList.remove("hidden");
     $("#device-detail-view").classList.add("hidden");
     renderFleetTable();
+    renderHierarchicalSidebar();
   }
 
   function showDeviceDetail(devId) {
@@ -160,6 +235,7 @@
     $("#devices-fleet-view").classList.add("hidden");
     $("#device-detail-view").classList.remove("hidden");
     renderDeviceDetail();
+    renderHierarchicalSidebar();
   }
 
   function renderFleetTable() {
@@ -464,6 +540,7 @@
     if ($("#pe-custom-pkg")) $("#pe-custom-pkg").value = "";
     renderPolicyAppsGrid();
     renderPolicyPagesGrid();
+    renderHierarchicalSidebar();
 
     const assignedDevs = new Set(pol ? (policiesData.assignments?.[pol.id] || []) : []);
     $("#pe-devices-list").innerHTML = tabletDevices().map((d) => `
@@ -534,54 +611,49 @@
 
   // ==================== PAGES ====================
   async function loadPagesView() {
+    selectedPageId = null;
     document.title = "Pages · Clere MDM";
+    $("#pages-overview-view").classList.remove("hidden");
+    $("#page-detail-view").classList.add("hidden");
     try { pagesOverview = await apiFetch("/tablet/pages-overview"); } catch {}
-    renderPagesView();
+    renderPagesOverview();
+    renderHierarchicalSidebar();
   }
 
-  function renderPagesView() {
+  function renderPagesOverview() {
     const pages = pagesOverview.pages || [];
     const tablets = pagesOverview.tablets || [];
-    const thead = $("#pages-matrix-thead");
-    const tbody = $("#pages-matrix-tbody");
+    const policies = policiesData.policies || [];
+    const tbody = $("#pages-overview-tbody");
 
-    thead.innerHTML = `<tr><th scope="col">Studio Page</th><th scope="col">Widgets</th>${tablets.map((t) => `<th scope="col">${escapeHtml(t.name)}</th>`).join("")}</tr>`;
     tbody.innerHTML = pages.length
-      ? pages.map((pg) => `
-        <tr>
-          <th scope="row">${escapeHtml(pg.name)} ${pg.enabled ? "" : `<span class="mdm-pill">Disabled</span>`}</th>
-          <td class="muted">${pg.widget_count}</td>
-          ${tablets.map((t) => {
-            const direct = (t.direct_page_ids || []).includes(pg.id);
-            const src = t.page_sources?.[pg.id];
-            const viaPol = src && src !== "direct";
-            return `
-              <td>
-                <div class="mdm-inline">
-                  <input type="checkbox" aria-label="Assign ${escapeHtml(pg.name)} to ${escapeHtml(t.name)}" data-pm-dev="${escapeHtml(t.id)}" data-pm-page="${escapeHtml(pg.id)}" ${direct ? "checked" : ""}>
-                  ${viaPol ? `<span class="mdm-pill accent" title="Inherited from policy ${escapeHtml(src)}">Policy</span>` : ""}
-                </div>
-              </td>`;
-          }).join("")}
-        </tr>`).join("")
-      : `<tr><td colspan="${2 + tablets.length}" class="muted">No tablet pages found in Studio.</td></tr>`;
+      ? pages.map((pg) => {
+          const assignedDevs = tablets.filter((t) => (t.effective_page_ids || []).includes(pg.id));
+          const assignedPols = policies.filter((p) => (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pg.id));
+          const devSummary = assignedDevs.length
+            ? (assignedDevs.length <= 3
+                ? assignedDevs.map((t) => `<span class="mdm-pill">${escapeHtml(t.name)}</span>`).join(" ")
+                : `<span class="mdm-pill">${assignedDevs.length} devices</span>`)
+            : `<span class="muted">Default (all)</span>`;
+          const polSummary = assignedPols.length
+            ? assignedPols.map((p) => `<span class="mdm-pill accent">${escapeHtml(p.name)}</span>`).join(" ")
+            : `<span class="muted">—</span>`;
+          return `
+            <tr>
+              <th scope="row">
+                <button type="button" class="mdm-link-btn" data-open-page="${escapeHtml(pg.id)}">${escapeHtml(pg.name)}</button>
+                ${pg.enabled ? "" : `<span class="mdm-pill" style="margin-left:6px;">Disabled</span>`}
+              </th>
+              <td class="muted">${pg.widget_count}</td>
+              <td>${devSummary}</td>
+              <td>${polSummary}</td>
+              <td><button type="button" class="btn btn-secondary btn-sm" data-open-page="${escapeHtml(pg.id)}">Assign</button></td>
+            </tr>`;
+        }).join("")
+      : `<tr><td colspan="5" class="muted">No tablet pages found in Studio.</td></tr>`;
 
-    tbody.querySelectorAll("[data-pm-dev]").forEach((chk) => {
-      chk.addEventListener("change", async () => {
-        const devId = chk.getAttribute("data-pm-dev");
-        const checkedIds = Array.from(tbody.querySelectorAll(`[data-pm-dev="${devId}"]:checked`))
-          .map((c) => c.getAttribute("data-pm-page"));
-        try {
-          await apiFetch(`/tablet/${encodeURIComponent(devId)}/pages`, {
-            method: "PUT",
-            body: JSON.stringify({ page_ids: checkedIds, reload: true }),
-          });
-          showToast("Page assignment saved & tablet reloaded");
-          await loadPagesView();
-        } catch (err) {
-          showToast(err.message);
-        }
-      });
+    tbody.querySelectorAll("[data-open-page]").forEach((b) => {
+      b.addEventListener("click", () => openPageDetail(b.getAttribute("data-open-page")));
     });
 
     const pageById = new Map(pages.map((p) => [p.id, p]));
@@ -611,6 +683,81 @@
           await apiFetch(`/tablet/${encodeURIComponent(id)}/action`, { method: "POST", body: JSON.stringify({ action: "browser.reload", params: {} }) });
           showToast("Tablet reloaded");
         } catch (err) { showToast(err.message); }
+      });
+    });
+  }
+
+  function openPageDetail(pageId) {
+    selectedPageId = pageId;
+    const pg = (pagesOverview.pages || []).find((p) => p.id === pageId);
+    if (!pg) { loadPagesView(); return; }
+    document.title = `${pg.name} · Pages · Clere MDM`;
+    $("#pages-overview-view").classList.add("hidden");
+    $("#page-detail-view").classList.remove("hidden");
+    $("#page-detail-title").textContent = pg.name;
+    $("#page-detail-meta").textContent = `${pg.widget_count} widgets · ${pg.enabled ? "Enabled" : "Disabled"}`;
+    $("#pg-dirty-pill").classList.add("hidden");
+    if ($("#pg-dev-search")) $("#pg-dev-search").value = "";
+    if ($("#pg-pol-search")) $("#pg-pol-search").value = "";
+
+    pgSelectedDevs = new Set(
+      (pagesOverview.tablets || [])
+        .filter((t) => (t.direct_page_ids || []).includes(pageId))
+        .map((t) => t.id)
+    );
+    pgSelectedPols = new Set(
+      (policiesData.policies || [])
+        .filter((p) => (p.managed_sections || []).includes("pages") && (p.page_ids || []).includes(pageId))
+        .map((p) => p.id)
+    );
+    renderPageDetailGrids();
+    renderHierarchicalSidebar();
+  }
+
+  function renderPageDetailGrids() {
+    const devGrid = $("#pg-devices-grid");
+    const polGrid = $("#pg-policies-grid");
+    const dq = ($("#pg-dev-search")?.value || "").trim().toLowerCase();
+    const pq = ($("#pg-pol-search")?.value || "").trim().toLowerCase();
+
+    const tablets = (pagesOverview.tablets || []).filter((t) => !dq || t.name.toLowerCase().includes(dq));
+    devGrid.innerHTML = tablets.length
+      ? tablets.map((t) => {
+          const src = t.page_sources?.[selectedPageId];
+          const viaPol = src && src !== "direct";
+          return `
+            <label class="mdm-chip-check">
+              <input type="checkbox" data-pg-dev="${escapeHtml(t.id)}" ${pgSelectedDevs.has(t.id) ? "checked" : ""}>
+              <span class="dev-dot ${t.reachable ? "online" : ""}" aria-hidden="true"></span>
+              <span class="mdm-chip-text">${escapeHtml(t.name)}${viaPol ? `<span class="mdm-chip-sub">Via Policy: ${escapeHtml(src)}</span>` : ""}</span>
+            </label>`;
+        }).join("")
+      : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No matching tablets.</div>`;
+
+    devGrid.querySelectorAll("[data-pg-dev]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const id = chk.getAttribute("data-pg-dev");
+        if (chk.checked) pgSelectedDevs.add(id);
+        else pgSelectedDevs.delete(id);
+        $("#pg-dirty-pill").classList.remove("hidden");
+      });
+    });
+
+    const policies = (policiesData.policies || []).filter((p) => !pq || p.name.toLowerCase().includes(pq));
+    polGrid.innerHTML = policies.length
+      ? policies.map((p) => `
+          <label class="mdm-chip-check">
+            <input type="checkbox" data-pg-pol="${escapeHtml(p.id)}" ${pgSelectedPols.has(p.id) ? "checked" : ""}>
+            <span class="mdm-chip-text">${escapeHtml(p.name)}<span class="mdm-chip-sub">${(policiesData.assignments?.[p.id] || []).length} assigned tablets</span></span>
+          </label>`).join("")
+      : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No policies created yet.</div>`;
+
+    polGrid.querySelectorAll("[data-pg-pol]").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const id = chk.getAttribute("data-pg-pol");
+        if (chk.checked) pgSelectedPols.add(id);
+        else pgSelectedPols.delete(id);
+        $("#pg-dirty-pill").classList.remove("hidden");
       });
     });
   }
@@ -832,9 +979,42 @@
   }
 
   function wireUi() {
-    // Primary Left Rail
+    // Primary Left Rail & collapsible section chevrons
     document.querySelectorAll("[data-nav]").forEach((btn) => {
       btn.addEventListener("click", () => switchNav(btn.getAttribute("data-nav")));
+    });
+    document.querySelectorAll("[data-rail-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const grp = btn.getAttribute("data-rail-toggle");
+        const children = document.getElementById(`rail-children-${grp}`);
+        if (!children) return;
+        const hidden = children.classList.toggle("hidden");
+        btn.setAttribute("aria-expanded", String(!hidden));
+      });
+    });
+
+    // Page Detail assignment form
+    $("#btn-back-to-pages")?.addEventListener("click", () => loadPagesView());
+    $("#pg-dev-search")?.addEventListener("input", () => renderPageDetailGrids());
+    $("#pg-pol-search")?.addEventListener("input", () => renderPageDetailGrids());
+    $("#page-assign-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!selectedPageId) return;
+      try {
+        await apiFetch(`/tablet/pages/${encodeURIComponent(selectedPageId)}/assign`, {
+          method: "PUT",
+          body: JSON.stringify({
+            device_ids: Array.from(pgSelectedDevs),
+            policy_ids: Array.from(pgSelectedPols),
+            reload: true,
+          }),
+        });
+        $("#pg-dirty-pill").classList.add("hidden");
+        showToast("Page assignments saved & tablets reloaded");
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message);
+      }
     });
 
     // Fleet bulk actions

@@ -817,10 +817,21 @@ def test_mdm_hybrid_policies_pages_app_library_and_fleet(tmp_path: Path, monkeyp
     assert dep.status_code == 200
     assert dep.json()["results"][tab.id]["ok"] is False
 
-    # Fleet bulk action endpoint works cleanly
+    # Fleet bulk action & fleet app discovery & atomic page assign endpoints work cleanly
     fl = client.post("/api/tablet/fleet/action", json={"action": "screen.on", "device_ids": [tab.id]})
     assert fl.status_code == 200
     assert tab.id in fl.json()["results"]
+
+    fa = client.get("/api/tablet/fleet/apps")
+    assert fa.status_code == 200
+    assert any(a["package"] == "com.spotify.music" for a in fa.json()["apps"])
+
+    pa = client.put(
+        "/api/tablet/pages/tp-home/assign",
+        json={"device_ids": [tab.id], "policy_ids": ["bedtime"], "reload": False},
+    )
+    assert pa.status_code == 200
+    assert pa.json()["policy_ids"] == ["bedtime"]
 
     # Delete library app and policy cleanly
     assert client.delete(f"/api/tablet/library/apps/{app_id}").status_code == 200
