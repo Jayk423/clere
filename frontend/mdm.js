@@ -639,6 +639,25 @@
         <span class="mdm-pill ${src ? "accent" : ""}">${escapeHtml(src ? `Policy: ${src}` : "Device default")}</span>
       </div>`).join("");
 
+    // Direct & policy-inherited pages checklist for this tablet
+    const tabPgGrid = $("#dev-assigned-pages-grid");
+    if (tabPgGrid) {
+      const ovTab = (pagesOverview.tablets || []).find((t) => t.id === dev.id);
+      const directSet = new Set(dev.page_ids || []);
+      const tabPages = pagesOverview.pages || [];
+      tabPgGrid.innerHTML = tabPages.length
+        ? tabPages.map((pg) => {
+            const src = ovTab?.page_sources?.[pg.id];
+            const viaPol = src && src !== "direct";
+            return `
+              <label class="mdm-chip-check">
+                <input type="checkbox" data-dev-pg="${escapeHtml(pg.id)}" ${directSet.has(pg.id) ? "checked" : ""}>
+                <span class="mdm-chip-text">${escapeHtml(pg.name)}${viaPol ? `<span class="mdm-chip-sub">Via Policy: ${escapeHtml(src)}</span>` : ""}</span>
+              </label>`;
+          }).join("")
+        : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No tablet pages found in Studio.</div>`;
+    }
+
     // Recent events
     const evs = Array.isArray(st.recent_events) ? st.recent_events.slice().reverse() : [];
     $("#mdm-events-list").innerHTML = evs.length
@@ -2089,6 +2108,25 @@
         </div>`).join("");
     }
 
+    // Direct & policy-inherited pages checklist for this E-Ink device
+    const einkPgGrid = $("#eink-assigned-pages-grid");
+    if (einkPgGrid) {
+      const ovEink = (pagesOverview.eink_devices || []).find((t) => t.id === dev.id);
+      const directSet = new Set(dev.page_ids || []);
+      const ePages = pagesOverview.eink_pages || [];
+      einkPgGrid.innerHTML = ePages.length
+        ? ePages.map((pg) => {
+            const src = ovEink?.page_sources?.[pg.id];
+            const viaPol = src && src !== "direct";
+            return `
+              <label class="mdm-chip-check">
+                <input type="checkbox" data-eink-pg="${escapeHtml(pg.id)}" ${directSet.has(pg.id) ? "checked" : ""}>
+                <span class="mdm-chip-text">${escapeHtml(pg.name)}${viaPol ? `<span class="mdm-chip-sub">Via Policy: ${escapeHtml(src)}</span>` : ""}</span>
+              </label>`;
+          }).join("")
+        : `<div class="muted" style="font-size:12px;grid-column:1/-1;">No E-Ink pages found in Studio.</div>`;
+    }
+
     // Hardware, Logs & Network
     $("#eink-edit-name").value = dev.name || "";
     $("#eink-edit-slug").value = dev.url_slug || "";
@@ -2159,6 +2197,35 @@
     });
     $("#btn-tab-delete-dev")?.addEventListener("click", deleteSelectedDevice);
     $("#btn-eink-goto-policies")?.addEventListener("click", () => switchNav("policies"));
+    $("#btn-dev-goto-pages")?.addEventListener("click", () => switchNav("pages"));
+    $("#btn-eink-goto-pages")?.addEventListener("click", () => switchNav("pages"));
+    $("#btn-mdm-settings")?.addEventListener("click", () => {
+      const ret = window.location.pathname + window.location.search;
+      window.location.href = `../?settings=1&return=${encodeURIComponent(ret)}`;
+    });
+    $("#btn-dev-save-pages")?.addEventListener("click", async () => {
+      const dev = currentDevice();
+      if (!dev) return;
+      const pageIds = Array.from(document.querySelectorAll("[data-dev-pg]:checked")).map((c) => c.getAttribute("data-dev-pg"));
+      try {
+        await apiFetch(`/tablet/${encodeURIComponent(dev.id)}/pages`, {
+          method: "PUT",
+          body: JSON.stringify({ page_ids: pageIds, reload: true }),
+        });
+        showToast("Tablet page assignments saved & synced");
+        await refreshAll();
+      } catch (err) { showToast(err.message); }
+    });
+    $("#btn-eink-save-pages")?.addEventListener("click", async () => {
+      const dev = currentAnyDevice();
+      if (!dev || dev.kind === "tablet") return;
+      dev.page_ids = Array.from(document.querySelectorAll("[data-eink-pg]:checked")).map((c) => c.getAttribute("data-eink-pg"));
+      try {
+        config = await apiFetch("/config", { method: "PUT", body: JSON.stringify(config) });
+        showToast("E-Ink page assignments saved");
+        await refreshAll();
+      } catch (err) { showToast(err.message); }
+    });
 
     // E-Ink back, refresh, delete, tabs
     $("#btn-eink-back-to-devices")?.addEventListener("click", showFleetList);

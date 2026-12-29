@@ -10762,6 +10762,17 @@
         showToast("Setup saved!");
       });
     }
+    // Support opening Studio Settings directly from /mdm/ and returning on close
+    const urlParams = new URLSearchParams(window.location.search);
+    const returnPath = urlParams.get("return");
+    if (urlParams.get("settings") === "1") {
+      openDeviceModal(urlParams.get("tab") || "ha");
+      if (returnPath && returnPath.startsWith("/")) {
+        $("#device-dialog")?.addEventListener("close", () => {
+          window.location.href = returnPath;
+        }, { once: true });
+      }
+    }
     // Keep Web UI synced with Kindle-side orientation/theme/page changes
     setInterval(() => {
       if (!document.hidden && !saveInFlight) refreshStatus();
