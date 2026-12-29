@@ -143,13 +143,25 @@ class ClereAgentService : Service() {
                 android.Manifest.permission.CAMERA
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
             var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            if (hasCam) {
+            if (hasCam && prefs.motionWakeEnabled) {
                 fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
             }
             if (includeMediaProjection) {
                 fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             }
-            startForeground(NOTIF_ID, notif, fgsType)
+            try {
+                startForeground(NOTIF_ID, notif, fgsType)
+            } catch (sec: SecurityException) {
+                // On Android 12+, starting a CAMERA FGS from a background receiver (e.g. screen-off OTA)
+                // throws SecurityException due to while-in-use rules; fall back to DATA_SYNC so WS connects.
+                Log.w(TAG, "FGS type $fgsType rejected (${sec.message}); falling back to DATA_SYNC")
+                val fallbackType = if (includeMediaProjection) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                }
+                startForeground(NOTIF_ID, notif, fallbackType)
+            }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             if (includeMediaProjection) {
