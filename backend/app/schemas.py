@@ -397,6 +397,7 @@ class AndroidKioskConfig(BaseModel):
     reboot_schedule: Literal["off", "daily", "weekly"] = "off"
     reboot_hour: int = Field(ge=0, le=23, default=4)
     reboot_weekday: int = Field(ge=0, le=6, default=6)
+    policy_ids: List[str] = Field(default_factory=list)
 
     @field_validator("kiosk_pin", mode="before")
     @classmethod
@@ -437,11 +438,84 @@ class DeviceProfile(BaseModel):
         return normalize_url_slug(v)
 
 
+MdmPolicySection = Literal[
+    "quiet_hours",
+    "motion_wake",
+    "guardrails",
+    "scheduled_reboot",
+    "allowed_apps",
+    "pages",
+]
+
+
+class MdmPolicy(BaseModel):
+    """Hybrid MDM policy: can be a Full Blueprint or Focused on specific managed_sections."""
+
+    id: str
+    name: str
+    description: str = ""
+    managed_sections: List[MdmPolicySection] = Field(default_factory=list)
+    # Quiet Hours
+    quiet_mode: TabletQuietMode = "off"
+    quiet_use_custom_hours: bool = False
+    quiet_start_hour: int = Field(ge=0, le=23, default=23)
+    quiet_end_hour: int = Field(ge=0, le=23, default=6)
+    quiet_brightness: int = Field(ge=0, le=255, default=15)
+    day_brightness: int = Field(ge=1, le=255, default=180)
+    auto_brightness: bool = False
+    # Motion Wake
+    motion_wake_enabled: bool = False
+    motion_sensitivity: MotionSensitivity = "medium"
+    motion_wake_in_quiet_hours: bool = False
+    motion_timeout_seconds: int = Field(ge=0, le=3600, default=120)
+    # Guardrails & PIN
+    kiosk_pin: str = "0000"
+    lock_task_enabled: bool = True
+    disallow_volume_keys: bool = False
+    disallow_usb_file_transfer: bool = False
+    disallow_factory_reset: bool = False
+    disallow_mount_physical_media: bool = False
+    orientation_lock: Literal["auto", "landscape", "portrait"] = "auto"
+    # Scheduled Reboot
+    reboot_schedule: Literal["off", "daily", "weekly"] = "off"
+    reboot_hour: int = Field(ge=0, le=23, default=4)
+    reboot_weekday: int = Field(ge=0, le=6, default=6)
+    # Allowed Apps & Pages
+    allowed_packages: List[str] = Field(default_factory=list)
+    page_ids: List[str] = Field(default_factory=list)
+
+    @field_validator("kiosk_pin", mode="before")
+    @classmethod
+    def _validate_policy_pin(cls, v: Any) -> str:
+        s = re.sub(r"\D+", "", str(v or "").strip())
+        if not s:
+            return "0000"
+        if len(s) < 4 or len(s) > 8:
+            raise ValueError("Kiosk PIN must be 4 to 8 digits.")
+        return s
+
+
+class MdmLibraryApp(BaseModel):
+    """Reusable third-party Android APK stored in Clere's MDM App Library."""
+
+    id: str
+    name: str
+    package_name: str = ""
+    version_name: str = ""
+    filename: str
+    size_bytes: int = 0
+    sha256: str = ""
+    uploaded_at: str = ""
+    notes: str = ""
+
+
 class DashboardConfig(BaseModel):
     version: int = 1
     display: DisplayConfig = Field(default_factory=DisplayConfig)
     tablet_display: TabletDisplayConfig = Field(default_factory=TabletDisplayConfig)
     devices: List[DeviceProfile] = Field(default_factory=list)
+    mdm_policies: List[MdmPolicy] = Field(default_factory=list)
+    mdm_app_library: List[MdmLibraryApp] = Field(default_factory=list)
     location: LocationConfig = Field(default_factory=LocationConfig)
     home_assistant: HomeAssistantConfig = Field(default_factory=HomeAssistantConfig)
     philips_hue: PhilipsHueConfig = Field(default_factory=PhilipsHueConfig)

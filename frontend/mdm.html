@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Clere MDM — Tablet Fleet Console</title>
+  <title>Clere MDM — Fleet Console</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../mdm.css?v=4">
+  <link rel="stylesheet" href="../mdm.css?v=5">
 </head>
 <body>
   <header class="mdm-topbar">
@@ -17,343 +17,566 @@
       </svg>
       <div>
         <h1 class="mdm-brand-title">Clere MDM</h1>
-        <div class="mdm-brand-sub" id="mdm-fleet-summary">Loading tablet fleet…</div>
+        <div class="mdm-brand-sub" id="mdm-fleet-summary">Loading fleet…</div>
       </div>
     </div>
 
     <div class="mdm-topbar-actions">
       <span class="mdm-pill" id="mdm-auth-badge" title="Optional STUDIO_PASSWORD Basic Auth status">Studio Auth: LAN Open</span>
       <span class="mdm-pill" id="mdm-apk-badge">APK: —</span>
-      <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-enroll">+ Enroll Tablet</button>
-      <a class="btn btn-secondary btn-sm" href="../">← Back to Studio</a>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-enroll">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Enroll Tablet
+      </button>
+      <a class="btn btn-secondary btn-sm" href="../">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        Studio
+      </a>
     </div>
   </header>
 
-  <div class="mdm-layout">
-    <aside class="mdm-sidebar" aria-label="Tablet Fleet">
-      <div class="mdm-sidebar-head">
-        <h2>Tablets</h2>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh-fleet" aria-label="Refresh tablet fleet">Refresh</button>
-      </div>
-      <div id="mdm-device-list" class="mdm-device-list"></div>
-    </aside>
+  <div class="mdm-shell">
+    <!-- Slim Primary Navigation Rail -->
+    <nav class="mdm-rail" aria-label="MDM Sections">
+      <button type="button" class="mdm-rail-btn active" data-nav="devices" aria-current="page">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <span>Devices</span>
+        <span class="mdm-rail-count" id="nav-count-devices">0</span>
+      </button>
+      <button type="button" class="mdm-rail-btn" data-nav="policies">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Policies</span>
+        <span class="mdm-rail-count" id="nav-count-policies">0</span>
+      </button>
+      <button type="button" class="mdm-rail-btn" data-nav="pages">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+        <span>Pages</span>
+        <span class="mdm-rail-count" id="nav-count-pages">0</span>
+      </button>
+      <button type="button" class="mdm-rail-btn" data-nav="apps">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Apps</span>
+        <span class="mdm-rail-count" id="nav-count-apps">1</span>
+      </button>
+    </nav>
 
     <main class="mdm-main" id="mdm-main">
-      <div id="mdm-empty-state" class="mdm-empty hidden">
-        <h2>No Android Tablets Configured</h2>
-        <p class="muted">Click <strong>+ Enroll Tablet</strong> above to scan a QR code with Clere Kiosk and auto-register a new tablet.</p>
-      </div>
-
-      <div id="mdm-workspace" class="hidden">
-        <div class="mdm-dev-header">
-          <div class="mdm-dev-title-group">
-            <span class="dev-dot" id="mdm-dev-dot" aria-hidden="true"></span>
+      <!-- ==================== SECTION 1: DEVICES ==================== -->
+      <section class="mdm-view" data-view="devices">
+        <!-- 1A: Fleet Overview -->
+        <div id="devices-fleet-view">
+          <div class="mdm-view-head">
             <div>
-              <h2 id="mdm-dev-name">Tablet</h2>
-              <div class="muted mdm-dev-meta" id="mdm-dev-status-text">Checking status…</div>
+              <h2>Devices</h2>
+              <p class="muted">Manage connected Android tablets, push OTA updates, and open live Remote Control.</p>
+            </div>
+            <div class="mdm-btn-row" role="toolbar" aria-label="Fleet bulk actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-wake">Wake All</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-sleep">Sleep All</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-reload">Reload All</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-fleet-ota">Push OTA to All</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-fleet-refresh" aria-label="Refresh tablet fleet">Refresh</button>
             </div>
           </div>
-          <div class="mdm-dev-header-actions">
-            <span class="mdm-pill" id="mdm-sync-pill" role="status" aria-live="polite">Synced</span>
-            <span class="mdm-pill" id="mdm-mode-badge">—</span>
-            <label class="mdm-toggle">
-              <input type="checkbox" id="mdm-enabled">
-              <span>MDM Enabled</span>
-            </label>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-remote" disabled>Remote Control</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh" aria-label="Refresh selected tablet">Refresh</button>
+
+          <div class="mdm-card" style="padding:0;overflow:hidden;">
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="devices-table-caption">
+              <table class="mdm-table">
+                <caption id="devices-table-caption" class="visually-hidden">Managed Android tablets</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Device</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Battery</th>
+                    <th scope="col">App / Mode</th>
+                    <th scope="col">Assigned Policies</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="fleet-devices-tbody"></tbody>
+              </table>
+            </div>
+            <div id="fleet-empty-state" class="mdm-empty hidden">
+              <h3>No Android tablets enrolled yet</h3>
+              <p class="muted">Click <strong>Enroll Tablet</strong> in the top bar to scan a QR code with Clere Kiosk.</p>
+            </div>
           </div>
         </div>
 
-        <div class="mdm-tabs" role="tablist" aria-label="Device management sections">
-          <button type="button" class="mdm-tab active" id="tab-overview" role="tab" aria-selected="true" aria-controls="pane-overview" tabindex="0" data-mdm-tab="overview">Overview &amp; Controls</button>
-          <button type="button" class="mdm-tab" id="tab-apps" role="tab" aria-selected="false" aria-controls="pane-apps" tabindex="-1" data-mdm-tab="apps">Apps &amp; Provisioning</button>
-          <button type="button" class="mdm-tab" id="tab-policies" role="tab" aria-selected="false" aria-controls="pane-policies" tabindex="-1" data-mdm-tab="policies">Policies &amp; Guardrails</button>
-          <button type="button" class="mdm-tab" id="tab-diagnostics" role="tab" aria-selected="false" aria-controls="pane-diagnostics" tabindex="-1" data-mdm-tab="diagnostics">Diagnostics &amp; Logs</button>
-        </div>
-
-        <!-- TAB 1: Overview & Controls -->
-        <section class="mdm-pane" id="pane-overview" data-mdm-pane="overview" role="tabpanel" aria-labelledby="tab-overview">
-          <div class="mdm-card">
-            <div class="mdm-telemetry-grid">
-              <div class="mdm-tel-item"><span>Battery</span><strong id="tel-batt">—</strong></div>
-              <div class="mdm-tel-item"><span>Wi-Fi</span><strong id="tel-wifi">—</strong></div>
-              <div class="mdm-tel-item"><span>Screen / Brightness</span><strong id="tel-screen">—</strong></div>
-              <div class="mdm-tel-item"><span>Media Volume</span><strong id="tel-vol">—</strong></div>
-              <div class="mdm-tel-item"><span>RAM / Storage</span><strong id="tel-mem">—</strong></div>
-              <div class="mdm-tel-item"><span>Device / App</span><strong id="tel-model">—</strong></div>
-            </div>
-            <div id="mdm-caps-row" class="mdm-caps-row"></div>
+        <!-- 1B: Single Device Detail -->
+        <div id="device-detail-view" class="hidden">
+          <div class="mdm-breadcrumb-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-back-to-devices">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+              All Devices
+            </button>
           </div>
 
-          <div class="mdm-grid-2">
-            <div class="mdm-card">
-              <h3>Display &amp; Brightness</h3>
-              <div class="mdm-slider-head">
-                <label for="mdm-br-slider">Screen Brightness</label>
-                <div class="mdm-inline">
-                  <label class="mdm-check-inline"><input type="checkbox" id="mdm-auto-br"><span>Auto</span></label>
-                  <span class="muted" id="mdm-br-val">71% (180/255)</span>
-                </div>
-              </div>
-              <div class="mdm-slider-row">
-                <input type="range" id="mdm-br-slider" min="0" max="255" value="180">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-br" aria-label="Apply screen brightness">Apply</button>
-              </div>
-              <div class="mdm-btn-row" style="margin-top:12px;">
-                <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="screen.on">Wake</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="screen.off">Sleep</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="blackout_on">Blackout On</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="blackout_off">Blackout Off</button>
-              </div>
-            </div>
-
-            <div class="mdm-card">
-              <h3>Audio &amp; Media</h3>
-              <div class="mdm-slider-head">
-                <label for="mdm-vol-slider">Media Volume</label>
-                <div class="mdm-inline">
-                  <label class="mdm-check-inline"><input type="checkbox" id="mdm-mute"><span>Mute</span></label>
-                  <span class="muted" id="mdm-vol-val">50%</span>
-                </div>
-              </div>
-              <div class="mdm-slider-row">
-                <input type="range" id="mdm-vol-slider" min="0" max="100" value="50">
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-vol" aria-label="Apply media volume">Apply</button>
-              </div>
-              <div class="mdm-btn-row" style="margin-top:12px;">
-                <button type="button" class="btn btn-secondary btn-sm" data-media-act="previous"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>Prev</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-media-act="play_pause"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="4 5 12 12 4 19 4 5"/><line x1="16" y1="5" x2="16" y2="19"/><line x1="20" y1="5" x2="20" y2="19"/></svg>Play / Pause</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-media-act="next"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>Next</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="mdm-card">
-            <h3>Dashboard &amp; Device Actions</h3>
-            <div class="mdm-btn-row">
-              <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="browser.reload">Reload Dashboard</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="app.foreground">Bring Kiosk to Front</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-shot">Capture Screenshot</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="system.reboot" data-mdm-cap="reboot" title="Requires Device Owner MDM">Reboot Tablet</button>
-              <button type="button" class="btn btn-primary btn-sm" data-mdm-act="system.ota" data-mdm-cap="ota_install" title="Requires Device Owner MDM">Push OTA APK</button>
-              <span class="muted" id="mdm-do-hint" style="font-size:12px;"></span>
-            </div>
-            <div id="mdm-shot-wrap" class="mdm-shot-wrap hidden">
-              <img id="mdm-shot-img" alt="Tablet live screenshot">
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 2: Apps & Provisioning -->
-        <section class="mdm-pane hidden" id="pane-apps" data-mdm-pane="apps" role="tabpanel" aria-labelledby="tab-apps">
-          <div class="mdm-card">
-            <div class="mdm-card-head">
+          <div class="mdm-dev-header">
+            <div class="mdm-dev-title-group">
+              <span class="dev-dot" id="mdm-dev-dot" aria-hidden="true"></span>
               <div>
-                <h3>Allowed Lock-Task Apps</h3>
-                <p class="muted" style="margin:2px 0 0;font-size:12px;">Checked apps can launch inside Lock Task Mode and appear in Clere's Launcher widget.</p>
-              </div>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh-apps">Refresh Apps</button>
-            </div>
-            <input type="search" id="mdm-apps-search" placeholder="Filter installed apps…" autocomplete="off" style="margin:10px 0;">
-            <div id="mdm-apps-list" class="mdm-apps-list"></div>
-
-            <div class="mdm-upload-bar">
-              <input type="file" id="mdm-app-apk-file" accept=".apk" class="visually-hidden">
-              <label for="mdm-app-apk-file" class="btn btn-secondary btn-sm">Choose 3rd-Party .apk</label>
-              <span id="mdm-app-apk-name" class="muted" style="font-size:12px;flex:1;">Silently install any Android app (Device Owner MDM)</span>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-install-app-apk" disabled>Install on Tablet</button>
-            </div>
-          </div>
-
-          <div class="mdm-card">
-            <div class="mdm-card-head">
-              <h3>Pairing, Zero-Touch MDM &amp; Server APK</h3>
-              <div class="mdm-btn-row">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-gen-qr" aria-expanded="false">Show Pairing QR</button>
-                <a class="btn btn-secondary btn-sm" href="../api/tablet/apk" download="clere-kiosk.apk">Download APK</a>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-rotate-tok">Rotate Token</button>
+                <h2 id="mdm-dev-name">Tablet</h2>
+                <div class="muted mdm-dev-meta" id="mdm-dev-status-text">Checking status…</div>
               </div>
             </div>
-            <p class="muted" id="mdm-apk-meta" style="margin:6px 0 10px;font-size:12px;">Checking server APK…</p>
-
-            <div id="mdm-qr-panel" class="mdm-qr-panel hidden">
-              <div class="mdm-btn-row" style="margin-bottom:10px;">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-qr-pair">1. Sideloaded Pairing</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-qr-zt">2. Zero-Touch MDM</button>
-              </div>
-              <div id="mdm-qr-pair-card" class="mdm-qr-card">
-                <div class="mdm-qr-box" id="mdm-pair-svg"></div>
-                <p class="muted" style="font-size:12px;margin:8px 0 0;">Open Clere Kiosk on the tablet and tap <strong>Scan Pairing QR</strong>.</p>
-              </div>
-              <div id="mdm-qr-zt-card" class="mdm-qr-card hidden">
-                <div class="mdm-form-grid" style="margin-bottom:10px;text-align:left;">
-                  <label>Wi-Fi SSID (optional, never saved)<input type="text" id="mdm-zt-ssid" autocomplete="off"></label>
-                  <label>Wi-Fi Password (optional, never saved)<input type="password" id="mdm-zt-pass" autocomplete="off"></label>
-                </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-zt-regen" style="margin-bottom:10px;">Update Zero-Touch QR with Wi-Fi</button>
-                <div class="mdm-qr-box" id="mdm-zt-svg"></div>
-                <p class="muted" id="mdm-zt-note" style="font-size:12px;margin:8px 0 0;"></p>
-              </div>
-            </div>
-
-            <div class="mdm-adb-box">
-              <div class="mdm-adb-head">
-                <span class="muted" style="font-size:11.5px;font-weight:600;">USB Upgrade to Device Owner MDM</span>
-                <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-do" aria-label="Copy Device Owner ADB command">Copy</button>
-              </div>
-              <code id="mdm-adb-do">adb shell dpm set-device-owner com.clere.kiosk/.ClereDeviceAdminReceiver</code>
-            </div>
-
-            <div class="mdm-upload-bar">
-              <input type="file" id="mdm-server-apk-file" accept=".apk" class="visually-hidden">
-              <label for="mdm-server-apk-file" class="btn btn-secondary btn-sm">Upload Server .apk</label>
-              <span id="mdm-server-apk-name" class="muted" style="font-size:12px;flex:1;">No file selected</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-upload-apk" disabled>Upload</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- TAB 3: Policies & Guardrails -->
-        <section class="mdm-pane hidden" id="pane-policies" data-mdm-pane="policies" role="tabpanel" aria-labelledby="tab-policies">
-          <div class="mdm-grid-2">
-            <div class="mdm-card">
-              <h3>Hardware Guardrails (Device Owner)</h3>
-              <p class="muted" style="margin:0 0 10px;font-size:12px;">All opt-in (off by default). ADB debugging is never blocked, and restrictions auto-clear on Unenroll.</p>
-              <label class="mdm-check-row"><input type="checkbox" id="pol-lock-task"><span>Pin Kiosk in Lock Task Mode</span></label>
-              <label class="mdm-check-row"><input type="checkbox" id="pol-disallow-vol"><span>Lock hardware volume keys</span></label>
-              <label class="mdm-check-row"><input type="checkbox" id="pol-disallow-usb"><span>Block USB file transfer (MTP) — keeps ADB open</span></label>
-              <label class="mdm-check-row"><input type="checkbox" id="pol-disallow-reset"><span>Block local factory reset in Settings</span></label>
-              <label class="mdm-check-row"><input type="checkbox" id="pol-disallow-media"><span>Block external SD / USB storage</span></label>
-
-              <div class="mdm-form-grid" style="margin-top:12px;">
-                <label>Orientation Lock
-                  <select id="pol-orient-lock">
-                    <option value="auto">Auto (Sensor)</option>
-                    <option value="landscape">Lock Landscape</option>
-                    <option value="portrait">Lock Portrait</option>
-                  </select>
-                </label>
-                <label>Admin Unlock PIN (4–8 digits)
-                  <div class="mdm-inline">
-                    <input type="password" id="pol-pin" maxlength="8" inputmode="numeric" autocomplete="off" style="flex:1;">
-                    <button type="button" class="btn btn-secondary btn-sm" id="btn-pol-pin-vis">Show</button>
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <div class="mdm-card">
-              <h3>Scheduled Maintenance Reboot</h3>
-              <p class="muted" style="margin:0 0 10px;font-size:12px;">Automatically reboot the tablet (Device Owner) on a schedule to keep long-running wall kiosks fresh.</p>
-              <div class="mdm-form-grid">
-                <label>Schedule
-                  <select id="pol-reboot-sched">
-                    <option value="off">Off</option>
-                    <option value="daily">Daily</option>
-                    <option value="weekly">Weekly</option>
-                  </select>
-                </label>
-                <label>Hour (0–23)
-                  <input type="number" id="pol-reboot-hour" min="0" max="23" value="4">
-                </label>
-              </div>
-              <label id="pol-reboot-day-wrap" style="margin-top:10px;display:block;">Day of Week (Weekly)
-                <select id="pol-reboot-day">
-                  <option value="0">Monday</option>
-                  <option value="1">Tuesday</option>
-                  <option value="2">Wednesday</option>
-                  <option value="3">Thursday</option>
-                  <option value="4">Friday</option>
-                  <option value="5">Saturday</option>
-                  <option value="6" selected>Sunday</option>
-                </select>
+            <div class="mdm-dev-header-actions">
+              <span class="mdm-pill" id="mdm-mode-badge">—</span>
+              <label class="mdm-toggle">
+                <input type="checkbox" id="mdm-enabled">
+                <span>MDM Enabled</span>
               </label>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-remote" disabled>Remote Control</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-refresh" aria-label="Refresh selected tablet">Refresh</button>
+            </div>
+          </div>
 
-              <div class="mdm-danger-zone">
+          <div class="mdm-tabs" role="tablist" aria-label="Device detail sections">
+            <button type="button" class="mdm-tab active" id="dtab-overview" role="tab" aria-selected="true" aria-controls="dpane-overview" tabindex="0" data-dev-tab="overview">Overview &amp; Controls</button>
+            <button type="button" class="mdm-tab" id="dtab-policies" role="tab" aria-selected="false" aria-controls="dpane-policies" tabindex="-1" data-dev-tab="policies">Assigned Policies</button>
+            <button type="button" class="mdm-tab" id="dtab-provisioning" role="tab" aria-selected="false" aria-controls="dpane-provisioning" tabindex="-1" data-dev-tab="provisioning">Provisioning &amp; QR</button>
+            <button type="button" class="mdm-tab" id="dtab-diagnostics" role="tab" aria-selected="false" aria-controls="dpane-diagnostics" tabindex="-1" data-dev-tab="diagnostics">Diagnostics &amp; Logs</button>
+          </div>
+
+          <!-- Device Tab 1: Overview & Controls -->
+          <section class="mdm-pane" id="dpane-overview" data-dev-pane="overview" role="tabpanel" aria-labelledby="dtab-overview">
+            <div class="mdm-card">
+              <div class="mdm-telemetry-grid">
+                <div class="mdm-tel-item"><span>Battery</span><strong id="tel-batt">—</strong></div>
+                <div class="mdm-tel-item"><span>Wi-Fi</span><strong id="tel-wifi">—</strong></div>
+                <div class="mdm-tel-item"><span>Screen / Brightness</span><strong id="tel-screen">—</strong></div>
+                <div class="mdm-tel-item"><span>Media Volume</span><strong id="tel-vol">—</strong></div>
+                <div class="mdm-tel-item"><span>RAM / Storage</span><strong id="tel-mem">—</strong></div>
+                <div class="mdm-tel-item"><span>Device / App</span><strong id="tel-model">—</strong></div>
+              </div>
+              <div id="mdm-caps-row" class="mdm-caps-row"></div>
+            </div>
+
+            <div class="mdm-grid-2">
+              <div class="mdm-card">
+                <h3>Display &amp; Brightness</h3>
+                <div class="mdm-slider-head">
+                  <label for="mdm-br-slider">Screen Brightness</label>
+                  <div class="mdm-inline">
+                    <label class="mdm-check-inline"><input type="checkbox" id="mdm-auto-br"><span>Auto</span></label>
+                    <span class="muted" id="mdm-br-val">71% (180/255)</span>
+                  </div>
+                </div>
+                <div class="mdm-slider-row">
+                  <input type="range" id="mdm-br-slider" min="0" max="255" value="180">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-br" aria-label="Apply screen brightness">Apply</button>
+                </div>
+                <div class="mdm-btn-row" style="margin-top:12px;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="screen.on">Wake</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="screen.off">Sleep</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="blackout_on">Blackout On</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="blackout_off">Blackout Off</button>
+                </div>
+              </div>
+
+              <div class="mdm-card">
+                <h3>Audio &amp; Media</h3>
+                <div class="mdm-slider-head">
+                  <label for="mdm-vol-slider">Media Volume</label>
+                  <div class="mdm-inline">
+                    <label class="mdm-check-inline"><input type="checkbox" id="mdm-mute"><span>Mute</span></label>
+                    <span class="muted" id="mdm-vol-val">50%</span>
+                  </div>
+                </div>
+                <div class="mdm-slider-row">
+                  <input type="range" id="mdm-vol-slider" min="0" max="100" value="50">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-set-vol" aria-label="Apply media volume">Apply</button>
+                </div>
+                <div class="mdm-btn-row" style="margin-top:12px;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-media-act="previous"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>Prev</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-media-act="play_pause"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="4 5 12 12 4 19 4 5"/><line x1="16" y1="5" x2="16" y2="19"/><line x1="20" y1="5" x2="20" y2="19"/></svg>Play / Pause</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-media-act="next"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>Next</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="mdm-card">
+              <h3>Dashboard &amp; Device Actions</h3>
+              <div class="mdm-btn-row">
+                <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="browser.reload">Reload Dashboard</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="app.foreground">Bring Kiosk to Front</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-shot">Capture Screenshot</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-mdm-act="system.reboot" data-mdm-cap="reboot">Reboot Tablet</button>
+                <button type="button" class="btn btn-primary btn-sm" data-mdm-act="system.ota" data-mdm-cap="ota_install">Push OTA APK</button>
+                <span class="muted" id="mdm-do-hint" style="font-size:12px;"></span>
+              </div>
+              <div id="mdm-shot-wrap" class="mdm-shot-wrap hidden">
+                <img id="mdm-shot-img" alt="Tablet live screenshot">
+              </div>
+            </div>
+          </section>
+
+          <!-- Device Tab 2: Assigned Policies & Effective Settings -->
+          <section class="mdm-pane hidden" id="dpane-policies" data-dev-pane="policies" role="tabpanel" aria-labelledby="dtab-policies">
+            <div class="mdm-grid-2">
+              <div class="mdm-card">
+                <div class="mdm-card-head">
+                  <div>
+                    <h3>Assigned Policies</h3>
+                    <p class="muted" style="margin:2px 0 0;font-size:12px;">Policies compose cleanly — unmanaged sections fall back to device defaults.</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-dev-goto-policies">Manage Policies</button>
+                </div>
+                <div id="dev-assigned-policies" class="mdm-checklist" style="margin-top:12px;"></div>
+              </div>
+
+              <div class="mdm-card">
+                <h3>Effective Configuration Preview</h3>
+                <p class="muted" style="margin:0 0 10px;font-size:12px;">Shows which policy currently governs each section on this tablet.</p>
+                <div id="dev-effective-preview" class="mdm-effective-list"></div>
+              </div>
+            </div>
+
+            <div class="mdm-card">
+              <div class="mdm-danger-zone" style="margin-top:0;">
                 <div>
                   <strong>Emergency Factory Wipe</strong>
-                  <p class="muted" style="margin:2px 0 0;font-size:11.5px;">Permanently erases all tablet data (Device Owner only).</p>
+                  <p class="muted" style="margin:2px 0 0;font-size:11.5px;">Permanently erases all data on this tablet (Device Owner only).</p>
                 </div>
                 <button type="button" class="btn btn-danger btn-sm" id="btn-mdm-wipe" data-mdm-cap="wipe">Factory Wipe…</button>
               </div>
             </div>
+          </section>
+
+          <!-- Device Tab 3: Provisioning & QR -->
+          <section class="mdm-pane hidden" id="dpane-provisioning" data-dev-pane="provisioning" role="tabpanel" aria-labelledby="dtab-provisioning">
+            <div class="mdm-card">
+              <div class="mdm-card-head">
+                <h3>Pairing &amp; Zero-Touch Provisioning</h3>
+                <div class="mdm-btn-row">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-gen-qr" aria-expanded="false">Show Pairing QR</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-rotate-tok">Rotate Token</button>
+                </div>
+              </div>
+              <div id="mdm-qr-panel" class="mdm-qr-panel hidden">
+                <div class="mdm-btn-row" style="justify-content:center;margin-bottom:10px;">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-qr-pair">1. Sideloaded Pairing</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-qr-zt">2. Zero-Touch MDM</button>
+                </div>
+                <div id="mdm-qr-pair-card" class="mdm-qr-card">
+                  <div class="mdm-qr-box" id="mdm-pair-svg"></div>
+                  <p class="muted" style="font-size:12px;margin:8px 0 0;">Open Clere Kiosk on the tablet and tap <strong>Scan Pairing QR</strong>.</p>
+                </div>
+                <div id="mdm-qr-zt-card" class="mdm-qr-card hidden">
+                  <div class="mdm-form-grid" style="margin-bottom:10px;text-align:left;">
+                    <div><label for="mdm-zt-ssid">Wi-Fi SSID (optional, never saved)</label><input type="text" id="mdm-zt-ssid" autocomplete="off"></div>
+                    <div><label for="mdm-zt-pass">Wi-Fi Password (optional, never saved)</label><input type="password" id="mdm-zt-pass" autocomplete="off"></div>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-zt-regen" style="margin-bottom:10px;">Update Zero-Touch QR with Wi-Fi</button>
+                  <div class="mdm-qr-box" id="mdm-zt-svg"></div>
+                  <p class="muted" id="mdm-zt-note" style="font-size:12px;margin:8px 0 0;"></p>
+                </div>
+              </div>
+
+              <div class="mdm-adb-box">
+                <div class="mdm-adb-head">
+                  <span class="muted" style="font-size:11.5px;font-weight:600;">USB Upgrade to Device Owner MDM</span>
+                  <button type="button" class="btn btn-secondary btn-sm" data-copy-id="mdm-adb-do" aria-label="Copy Device Owner ADB command">Copy</button>
+                </div>
+                <code id="mdm-adb-do">adb shell dpm set-device-owner com.clere.kiosk/.ClereDeviceAdminReceiver</code>
+              </div>
+            </div>
+          </section>
+
+          <!-- Device Tab 4: Diagnostics & Logs -->
+          <section class="mdm-pane hidden" id="dpane-diagnostics" data-dev-pane="diagnostics" role="tabpanel" aria-labelledby="dtab-diagnostics">
+            <div class="mdm-card">
+              <div class="mdm-card-head">
+                <div>
+                  <h3>Live Android Logcat</h3>
+                  <p class="muted" style="margin:2px 0 0;font-size:12px;">Fetches recent Clere Kiosk process logs directly over WebSocket — no ADB required.</p>
+                </div>
+                <div class="mdm-btn-row">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-load-logs">Load Logs</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-copy-logs" aria-label="Copy logcat output">Copy</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-clear-logs" aria-label="Clear logcat output">Clear</button>
+                </div>
+              </div>
+              <pre id="mdm-logs-pre" class="mdm-logs-pre">Click "Load Logs" to fetch recent logs from the tablet.</pre>
+            </div>
+
+            <div class="mdm-card">
+              <h3>Recent Device Events</h3>
+              <div id="mdm-events-list" class="mdm-events-list"></div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ==================== SECTION 2: POLICIES ==================== -->
+      <section class="mdm-view hidden" data-view="policies">
+        <!-- 2A: Policies List -->
+        <div id="policies-list-view">
+          <div class="mdm-view-head">
+            <div>
+              <h2>Policies</h2>
+              <p class="muted">Build reusable Full Blueprints or Focused Policies (Quiet Hours, Guardrails, Apps, Pages) and assign them to tablets.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-new-policy">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              New Policy
+            </button>
+          </div>
+          <div id="policies-grid" class="mdm-card-grid"></div>
+          <div id="policies-empty" class="mdm-empty hidden">
+            <h3>No policies created yet</h3>
+            <p class="muted">Create your first policy to manage Quiet Hours, Guardrails, Allowed Apps, or Pages across one or more tablets.</p>
+          </div>
+        </div>
+
+        <!-- 2B: Policy Editor -->
+        <div id="policy-editor-view" class="hidden">
+          <div class="mdm-breadcrumb-row" style="justify-content:space-between;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-back-to-policies">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+              All Policies
+            </button>
+            <div class="mdm-inline">
+              <span class="mdm-pill warn hidden" id="pol-dirty-pill" role="status" aria-live="polite">Unsaved changes</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-pol-full-blueprint">Enable All Sections (Full Blueprint)</button>
+              <button type="button" class="btn btn-danger btn-sm hidden" id="btn-pol-delete">Delete Policy</button>
+            </div>
           </div>
 
-          <div class="mdm-grid-2">
+          <form id="policy-editor-form" class="mdm-pane" aria-labelledby="policy-editor-heading">
             <div class="mdm-card">
-              <h3>Quiet Hours Automation</h3>
+              <h2 id="policy-editor-heading" style="margin:0 0 12px;font-size:17px;">New Policy</h2>
               <div class="mdm-form-grid">
-                <label>Quiet Action
-                  <select id="pol-qmode">
-                    <option value="off">Off</option>
-                    <option value="dim">Dim</option>
-                    <option value="blackout">Blackout</option>
-                    <option value="screen_off">Screen Off</option>
-                  </select>
-                </label>
-                <label>Schedule Source
-                  <select id="pol-qsched">
-                    <option value="global">Follow Global Schedule</option>
-                    <option value="custom">Custom for This Tablet</option>
-                  </select>
-                </label>
-              </div>
-              <div class="mdm-form-grid" id="pol-qcustom-grid" style="margin-top:10px;">
-                <label>Start Hour (0–23)<input type="number" id="pol-qstart" min="0" max="23" value="23"></label>
-                <label>End Hour (0–23)<input type="number" id="pol-qend" min="0" max="23" value="6"></label>
-              </div>
-              <div class="mdm-form-grid" style="margin-top:10px;">
-                <label>Quiet Brightness (0–255)<input type="number" id="pol-qbr" min="0" max="255" value="15"></label>
-                <label>Day Brightness (1–255)<input type="number" id="pol-dbr" min="1" max="255" value="180"></label>
+                <div>
+                  <label for="pe-name">Policy Name <span class="muted">(required)</span></label>
+                  <input type="text" id="pe-name" name="name" required placeholder="e.g. Wall Kiosk Blueprint or Bedtime Quiet Hours">
+                </div>
+                <div>
+                  <label for="pe-desc">Description</label>
+                  <input type="text" id="pe-desc" name="description" placeholder="Optional note about where this policy is used">
+                </div>
               </div>
             </div>
 
             <div class="mdm-card">
-              <h3>Motion Wake (Front Camera)</h3>
-              <label class="mdm-check-row"><input type="checkbox" id="pol-motion-en"><span>Wake screen when front camera detects motion</span></label>
-              <div class="mdm-form-grid" style="margin-top:10px;">
-                <label>Sensitivity
-                  <select id="pol-motion-sens">
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                </label>
-                <label>Auto-Sleep Timeout (sec)<input type="number" id="pol-motion-timeout" min="0" max="3600" value="120"></label>
+              <h3>Assigned Tablets</h3>
+              <p class="muted" style="margin:0 0 10px;font-size:12px;">Changes automatically sync to all checked online tablets when you save.</p>
+              <div id="pe-devices-list" class="mdm-checklist-row"></div>
+            </div>
+
+            <!-- 6 Collapsible Section Toggle Cards -->
+            <div class="mdm-section-cards">
+              <!-- Section 1: Quiet Hours -->
+              <fieldset class="mdm-sec-card" data-sec-card="quiet_hours">
+                <legend class="visually-hidden">Quiet Hours section</legend>
+                <div class="mdm-sec-head">
+                  <label class="mdm-sec-toggle" for="pe-sec-quiet">
+                    <input type="checkbox" id="pe-sec-quiet" data-sec-toggle="quiet_hours">
+                    <strong>Quiet Hours &amp; Brightness</strong>
+                  </label>
+                  <span class="mdm-pill" data-sec-badge="quiet_hours">Not managed</span>
+                </div>
+                <div class="mdm-sec-body hidden" data-sec-body="quiet_hours">
+                  <div class="mdm-form-grid">
+                    <div><label for="pe-qmode">Quiet Action</label><select id="pe-qmode"><option value="off">Off</option><option value="dim">Dim</option><option value="blackout">Blackout</option><option value="screen_off">Screen Off</option></select></div>
+                    <div><label for="pe-qsched">Schedule Source</label><select id="pe-qsched"><option value="global">Follow Global Schedule</option><option value="custom">Custom Hours</option></select></div>
+                    <div><label for="pe-qstart">Start Hour (0–23)</label><input type="number" id="pe-qstart" min="0" max="23" value="23"></div>
+                    <div><label for="pe-qend">End Hour (0–23)</label><input type="number" id="pe-qend" min="0" max="23" value="6"></div>
+                    <div><label for="pe-qbr">Quiet Brightness (0–255)</label><input type="number" id="pe-qbr" min="0" max="255" value="15"></div>
+                    <div><label for="pe-dbr">Day Brightness (1–255)</label><input type="number" id="pe-dbr" min="1" max="255" value="180"></div>
+                  </div>
+                  <label class="mdm-check-row" for="pe-autobr" style="margin-top:10px;"><input type="checkbox" id="pe-autobr"><span>Enable Android Auto Brightness during daytime</span></label>
+                </div>
+              </fieldset>
+
+              <!-- Section 2: Motion Wake -->
+              <fieldset class="mdm-sec-card" data-sec-card="motion_wake">
+                <legend class="visually-hidden">Motion Wake section</legend>
+                <div class="mdm-sec-head">
+                  <label class="mdm-sec-toggle" for="pe-sec-motion">
+                    <input type="checkbox" id="pe-sec-motion" data-sec-toggle="motion_wake">
+                    <strong>Motion Wake (Front Camera)</strong>
+                  </label>
+                  <span class="mdm-pill" data-sec-badge="motion_wake">Not managed</span>
+                </div>
+                <div class="mdm-sec-body hidden" data-sec-body="motion_wake">
+                  <label class="mdm-check-row" for="pe-motion-en"><input type="checkbox" id="pe-motion-en"><span>Wake screen automatically when front camera detects motion</span></label>
+                  <div class="mdm-form-grid" style="margin-top:8px;">
+                    <div><label for="pe-motion-sens">Sensitivity</label><select id="pe-motion-sens"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
+                    <div><label for="pe-motion-timeout">Auto-Sleep Timeout (sec)</label><input type="number" id="pe-motion-timeout" min="0" max="3600" value="120"></div>
+                  </div>
+                  <label class="mdm-check-row" for="pe-motion-quiet" style="margin-top:10px;"><input type="checkbox" id="pe-motion-quiet"><span>Allow motion wake during Quiet Hours</span></label>
+                </div>
+              </fieldset>
+
+              <!-- Section 3: Hardware Guardrails & PIN -->
+              <fieldset class="mdm-sec-card" data-sec-card="guardrails">
+                <legend class="visually-hidden">Hardware Guardrails and Admin PIN section</legend>
+                <div class="mdm-sec-head">
+                  <label class="mdm-sec-toggle" for="pe-sec-guard">
+                    <input type="checkbox" id="pe-sec-guard" data-sec-toggle="guardrails">
+                    <strong>Hardware Guardrails, Lock Task &amp; Admin PIN</strong>
+                  </label>
+                  <span class="mdm-pill" data-sec-badge="guardrails">Not managed</span>
+                </div>
+                <div class="mdm-sec-body hidden" data-sec-body="guardrails">
+                  <label class="mdm-check-row" for="pe-lock-task"><input type="checkbox" id="pe-lock-task" checked><span>Pin Clere Kiosk in Lock Task Mode</span></label>
+                  <label class="mdm-check-row" for="pe-dis-vol"><input type="checkbox" id="pe-dis-vol"><span>Lock hardware volume keys</span></label>
+                  <label class="mdm-check-row" for="pe-dis-usb"><input type="checkbox" id="pe-dis-usb"><span>Block USB file transfer (MTP) — keeps ADB debugging open</span></label>
+                  <label class="mdm-check-row" for="pe-dis-reset"><input type="checkbox" id="pe-dis-reset"><span>Block local factory reset in Settings</span></label>
+                  <label class="mdm-check-row" for="pe-dis-media"><input type="checkbox" id="pe-dis-media"><span>Block external SD / USB storage</span></label>
+                  <div class="mdm-form-grid" style="margin-top:10px;">
+                    <div><label for="pe-orient">Orientation Lock</label><select id="pe-orient"><option value="auto">Auto (Sensor)</option><option value="landscape">Lock Landscape</option><option value="portrait">Lock Portrait</option></select></div>
+                    <div>
+                      <label for="pe-pin">Admin Unlock PIN (4–8 digits)</label>
+                      <input type="text" id="pe-pin" maxlength="8" inputmode="numeric" value="0000" autocomplete="off">
+                    </div>
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- Section 4: Scheduled Reboot -->
+              <fieldset class="mdm-sec-card" data-sec-card="scheduled_reboot">
+                <legend class="visually-hidden">Scheduled Maintenance Reboot section</legend>
+                <div class="mdm-sec-head">
+                  <label class="mdm-sec-toggle" for="pe-sec-reboot">
+                    <input type="checkbox" id="pe-sec-reboot" data-sec-toggle="scheduled_reboot">
+                    <strong>Scheduled Maintenance Reboot</strong>
+                  </label>
+                  <span class="mdm-pill" data-sec-badge="scheduled_reboot">Not managed</span>
+                </div>
+                <div class="mdm-sec-body hidden" data-sec-body="scheduled_reboot">
+                  <div class="mdm-form-grid">
+                    <div><label for="pe-reboot-sched">Schedule</label><select id="pe-reboot-sched"><option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></div>
+                    <div><label for="pe-reboot-hour">Hour (0–23)</label><input type="number" id="pe-reboot-hour" min="0" max="23" value="4"></div>
+                    <div><label for="pe-reboot-day">Day of Week (Weekly)</label><select id="pe-reboot-day"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6" selected>Sunday</option></select></div>
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- Section 5: Allowed Apps -->
+              <fieldset class="mdm-sec-card" data-sec-card="allowed_apps">
+                <legend class="visually-hidden">Allowed Lock-Task Apps section</legend>
+                <div class="mdm-sec-head">
+                  <label class="mdm-sec-toggle" for="pe-sec-apps">
+                    <input type="checkbox" id="pe-sec-apps" data-sec-toggle="allowed_apps">
+                    <strong>Allowed Lock-Task Apps</strong>
+                  </label>
+                  <span class="mdm-pill" data-sec-badge="allowed_apps">Not managed</span>
+                </div>
+                <div class="mdm-sec-body hidden" data-sec-body="allowed_apps">
+                  <label for="pe-apps-input">Allowed Android package names (one per line)</label>
+                  <textarea id="pe-apps-input" rows="4" placeholder="com.spotify.music&#10;com.google.android.apps.youtube.music"></textarea>
+                </div>
+              </fieldset>
+
+              <!-- Section 6: Pages -->
+              <fieldset class="mdm-sec-card" data-sec-card="pages">
+                <legend class="visually-hidden">Assigned Kiosk Pages section</legend>
+                <div class="mdm-sec-head">
+                  <label class="mdm-sec-toggle" for="pe-sec-pages">
+                    <input type="checkbox" id="pe-sec-pages" data-sec-toggle="pages">
+                    <strong>Assigned Kiosk Pages</strong>
+                  </label>
+                  <span class="mdm-pill" data-sec-badge="pages">Not managed</span>
+                </div>
+                <div class="mdm-sec-body hidden" data-sec-body="pages">
+                  <p class="muted" style="margin:0 0 8px;font-size:12px;">Selected Studio pages will automatically be pushed to every tablet assigned this policy.</p>
+                  <div id="pe-pages-list" class="mdm-checklist-row"></div>
+                </div>
+              </fieldset>
+            </div>
+
+            <div class="mdm-form-footer">
+              <button type="button" class="btn btn-secondary" id="btn-pol-cancel">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="btn-pol-save">Save &amp; Sync to Tablets</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== SECTION 3: PAGES ==================== -->
+      <section class="mdm-view hidden" data-view="pages">
+        <div class="mdm-view-head">
+          <div>
+            <h2>Pages</h2>
+            <p class="muted">Assign Clere Studio dashboard pages directly to tablets, or inherit them from Policies.</p>
+          </div>
+          <a class="btn btn-secondary btn-sm" href="../">Edit Page Layouts in Studio</a>
+        </div>
+
+        <div class="mdm-card" style="padding:0;overflow:hidden;">
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="pages-matrix-caption">
+            <table class="mdm-table" id="pages-matrix-table">
+              <caption id="pages-matrix-caption" class="visually-hidden">Studio pages assigned to Android tablets</caption>
+              <thead id="pages-matrix-thead"></thead>
+              <tbody id="pages-matrix-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="mdm-card" style="margin-top:14px;">
+          <h3>Effective Pages per Tablet</h3>
+          <p class="muted" style="margin:0 0 10px;font-size:12px;">When no pages are explicitly assigned, a tablet displays all enabled Studio tablet pages.</p>
+          <div id="pages-effective-grid" class="mdm-card-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SECTION 4: APPS ==================== -->
+      <section class="mdm-view hidden" data-view="apps">
+        <div class="mdm-view-head">
+          <div>
+            <h2>Apps</h2>
+            <p class="muted">Deploy Clere Kiosk updates and manage your reusable Android APK library.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-add-lib-app">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add APK to Library
+          </button>
+        </div>
+
+        <!-- Built-in Clere Kiosk APK Card -->
+        <div class="mdm-card">
+          <div class="mdm-card-head">
+            <div>
+              <div class="mdm-inline">
+                <h3 style="margin:0;">Clere Kiosk Agent</h3>
+                <span class="mdm-pill ok">Built-in</span>
               </div>
-              <label class="mdm-check-row" style="margin-top:10px;"><input type="checkbox" id="pol-motion-quiet"><span>Allow wake during Quiet Hours</span></label>
+              <p class="muted" id="apps-clere-meta" style="margin:4px 0 0;font-size:12px;">Checking server APK…</p>
+            </div>
+            <div class="mdm-btn-row">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-deploy-clere-kiosk">Deploy OTA…</button>
+              <a class="btn btn-secondary btn-sm" href="../api/tablet/apk" download="clere-kiosk.apk">Download APK</a>
             </div>
           </div>
-        </section>
+          <div class="mdm-upload-bar">
+            <input type="file" id="apps-clere-apk-file" accept=".apk" class="visually-hidden">
+            <label for="apps-clere-apk-file" class="btn btn-secondary btn-sm">Replace Server .apk</label>
+            <span id="apps-clere-apk-name" class="muted" style="font-size:12px;flex:1;">Upload a newly built clere-kiosk.apk</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-clere-apk" disabled>Upload</button>
+          </div>
+        </div>
 
-        <!-- TAB 4: Diagnostics & Logs -->
-        <section class="mdm-pane hidden" id="pane-diagnostics" data-mdm-pane="diagnostics" role="tabpanel" aria-labelledby="tab-diagnostics">
-          <div class="mdm-card">
-            <div class="mdm-card-head">
-              <div>
-                <h3>Live Android Logcat</h3>
-                <p class="muted" style="margin:2px 0 0;font-size:12px;">Fetches recent Clere Kiosk process logs directly over WebSocket — no ADB required.</p>
-              </div>
-              <div class="mdm-btn-row">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-mdm-load-logs">Load Logs</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-copy-logs" aria-label="Copy logcat output">Copy</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-mdm-clear-logs" aria-label="Clear logcat output">Clear</button>
-              </div>
+        <!-- Deployable 3rd-Party App Library -->
+        <div class="mdm-card" style="margin-top:14px;">
+          <div class="mdm-card-head" style="margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0;">Deployable App Library</h3>
+              <p class="muted" style="margin:2px 0 0;font-size:12px;">Upload an APK once and silently install it onto any Device Owner tablet.</p>
             </div>
-            <pre id="mdm-logs-pre" class="mdm-logs-pre">Click "Load Logs" to fetch recent logs from the tablet.</pre>
           </div>
-
-          <div class="mdm-card">
-            <h3>Recent Device Events</h3>
-            <div id="mdm-events-list" class="mdm-events-list"></div>
+          <div id="apps-library-grid" class="mdm-card-grid"></div>
+          <div id="apps-library-empty" class="mdm-empty hidden" style="margin:12px auto;">
+            <h3>Library is empty</h3>
+            <p class="muted">Click <strong>Add APK to Library</strong> to store reusable Android apps for silent deployment.</p>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </main>
   </div>
 
-  <!-- Upgraded Live Remote Control Modal -->
+  <!-- Live Remote Control Modal -->
   <dialog id="mdm-remote-dialog" closedby="closerequest" aria-labelledby="mdm-remote-title">
     <div class="dialog-header">
       <div class="mdm-inline">
@@ -377,7 +600,7 @@
       <div class="mdm-remote-setup hidden" id="mdm-remote-setup-box">
         <div class="mdm-inline" style="justify-content:space-between;flex-wrap:wrap;">
           <span class="mdm-pill" id="mdm-remote-a11y-badge">Accessibility: Checking…</span>
-          <span class="muted" style="font-size:12px;">Tip: When connected with Accessibility enabled, you can type directly on your keyboard.</span>
+          <span class="muted" style="font-size:12px;">Click the screen and type directly on your keyboard when Accessibility is enabled.</span>
         </div>
         <div class="mdm-adb-box" style="margin-top:8px;">
           <div class="mdm-adb-head">
@@ -439,7 +662,53 @@
     </div>
   </dialog>
 
+  <!-- Upload APK to Library Dialog -->
+  <dialog id="mdm-add-app-dialog" closedby="closerequest" aria-labelledby="mdm-add-app-title" style="max-width:480px;width:92vw;">
+    <div class="dialog-header">
+      <h1 id="mdm-add-app-title">Add APK to Library</h1>
+      <button type="button" class="btn-icon" id="btn-add-app-close" aria-label="Close" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <form id="mdm-add-app-form" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+      <div>
+        <label for="lib-app-file">Android APK File <span class="muted">(required)</span></label>
+        <input type="file" id="lib-app-file" accept=".apk" required>
+      </div>
+      <div>
+        <label for="lib-app-name">Display Name</label>
+        <input type="text" id="lib-app-name" placeholder="e.g. Spotify or Home Assistant Companion">
+      </div>
+      <div class="mdm-form-grid">
+        <div><label for="lib-app-pkg">Package ID (optional)</label><input type="text" id="lib-app-pkg" placeholder="com.spotify.music"></div>
+        <div><label for="lib-app-ver">Version (optional)</label><input type="text" id="lib-app-ver" placeholder="1.0.0"></div>
+      </div>
+      <div>
+        <label for="lib-app-notes">Notes (optional)</label>
+        <input type="text" id="lib-app-notes" placeholder="e.g. Kitchen wall music player">
+      </div>
+      <div class="mdm-form-footer" style="padding-top:4px;border:none;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-add-app-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="btn-add-app-submit">Upload to Library</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Deploy App to Devices Dialog -->
+  <dialog id="mdm-deploy-dialog" closedby="any" aria-labelledby="mdm-deploy-title" style="max-width:460px;width:92vw;">
+    <div class="dialog-header">
+      <h1 id="mdm-deploy-title">Deploy App to Tablets</h1>
+      <button type="button" class="btn-icon" id="btn-deploy-close" aria-label="Close" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <form id="mdm-deploy-form" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+      <p class="muted" id="mdm-deploy-desc" style="margin:0;font-size:12.5px;">Select the online Device Owner tablets to install this APK on.</p>
+      <div id="mdm-deploy-devices" class="mdm-checklist"></div>
+      <div class="mdm-form-footer" style="padding-top:4px;border:none;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-deploy-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="btn-deploy-confirm">Deploy Now</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="mdm-toast" class="mdm-toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="../mdm.js?v=4" defer></script>
+  <script src="../mdm.js?v=5" defer></script>
 </body>
 </html>

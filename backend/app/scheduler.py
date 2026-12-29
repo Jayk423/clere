@@ -45,7 +45,7 @@ from .kindle_control import (
     wifi_signal_to_bars,
 )
 from .push_hub import PushHub
-from .tablet_hub import tablet_hub
+from .tablet_hub import resolve_effective_android_kiosk, tablet_hub
 from .renderer import (
     get_page_thumb_data_uri,
     get_page_thumb_path,
@@ -80,7 +80,7 @@ def is_in_quiet_hours(config: DashboardConfig, now_local: datetime) -> bool:
 
 
 def is_tablet_in_quiet_hours(config: DashboardConfig, device: DeviceProfile, now_local: datetime) -> bool:
-    ak = device.android_kiosk
+    ak, _ = resolve_effective_android_kiosk(device, config)
     if ak.quiet_use_custom_hours:
         return _hour_in_window(now_local.hour, ak.quiet_start_hour, ak.quiet_end_hour)
     return is_in_quiet_hours(config, now_local)
@@ -2211,7 +2211,8 @@ class RenderScheduler:
         for dev in config.devices:
             if dev.kind != "tablet" or not dev.enabled or not dev.android_kiosk.enabled:
                 continue
-            qmode = dev.android_kiosk.quiet_mode
+            ak, _ = resolve_effective_android_kiosk(dev, config)
+            qmode = ak.quiet_mode
             if qmode == "off":
                 self._tablet_quiet_state.pop(dev.id, None)
                 continue
@@ -2265,7 +2266,7 @@ class RenderScheduler:
         for dev in config.devices:
             if dev.kind != "tablet" or not dev.enabled or not dev.android_kiosk.enabled:
                 continue
-            ak = dev.android_kiosk
+            ak, _ = resolve_effective_android_kiosk(dev, config)
             if ak.reboot_schedule == "off":
                 continue
             if now_local.hour != int(ak.reboot_hour):

@@ -19,7 +19,7 @@ from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional, Protoc
 import segno
 
 from .kindle_control import wifi_signal_to_bars
-from .schemas import DashboardConfig, DeviceProfile
+from .schemas import AndroidKioskConfig, DashboardConfig, DeviceProfile, MdmPolicy
 
 logger = logging.getLogger("clere.tablet_hub")
 
@@ -141,9 +141,87 @@ def normalize_command(raw_cmd: str, params: Optional[Dict[str, Any]] = None) -> 
     return canonical, out_params
 
 
+def resolve_effective_android_kiosk(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[AndroidKioskConfig, Dict[str, str]]:
+    """Merge assigned Hybrid MDM policies over device.android_kiosk, returning (effective, section_sources)."""
+    base = device.android_kiosk.model_copy(deep=True)
+    sources: Dict[str, str] = {}
+    policies_by_id: Dict[str, MdmPolicy] = {p.id: p for p in (config.mdm_policies or [])}
+    for pid in base.policy_ids:
+        pol = policies_by_id.get(pid)
+        if pol is None:
+            continue
+        sections = set(pol.managed_sections or [])
+        if "quiet_hours" in sections:
+            base.quiet_mode = pol.quiet_mode
+            base.quiet_use_custom_hours = pol.quiet_use_custom_hours
+            base.quiet_start_hour = pol.quiet_start_hour
+            base.quiet_end_hour = pol.quiet_end_hour
+            base.quiet_brightness = pol.quiet_brightness
+            base.day_brightness = pol.day_brightness
+            base.auto_brightness = pol.auto_brightness
+            sources["quiet_hours"] = pol.name
+        if "motion_wake" in sections:
+            base.motion_wake_enabled = pol.motion_wake_enabled
+            base.motion_sensitivity = pol.motion_sensitivity
+            base.motion_wake_in_quiet_hours = pol.motion_wake_in_quiet_hours
+            base.motion_timeout_seconds = pol.motion_timeout_seconds
+            sources["motion_wake"] = pol.name
+        if "guardrails" in sections:
+            base.kiosk_pin = pol.kiosk_pin
+            base.lock_task_enabled = pol.lock_task_enabled
+            base.disallow_volume_keys = pol.disallow_volume_keys
+            base.disallow_usb_file_transfer = pol.disallow_usb_file_transfer
+            base.disallow_factory_reset = pol.disallow_factory_reset
+            base.disallow_mount_physical_media = pol.disallow_mount_physical_media
+            base.orientation_lock = pol.orientation_lock
+            sources["guardrails"] = pol.name
+        if "scheduled_reboot" in sections:
+            base.reboot_schedule = pol.reboot_schedule
+            base.reboot_hour = pol.reboot_hour
+            base.reboot_weekday = pol.reboot_weekday
+            sources["scheduled_reboot"] = pol.name
+        if "allowed_apps" in sections:
+            base.allowed_packages = list(pol.allowed_packages)
+            sources["allowed_apps"] = pol.name
+    return base, sources
+
+
+def resolve_effective_page_ids(
+    device: DeviceProfile,
+    config: DashboardConfig,
+) -> tuple[List[str], Dict[str, str]]:
+    """Resolve effective ordered tablet page_ids from direct device assignments + assigned policies."""
+    valid_ids = {p.id for p in (config.tablet_pages or [])}
+    page_sources: Dict[str, str] = {}
+    ordered: List[str] = []
+
+    def _add(pid: str, src: str) -> None:
+        if pid not in valid_ids:
+            return
+        if pid not in page_sources:
+            ordered.append(pid)
+            page_sources[pid] = src
+
+    for pid in device.page_ids or []:
+        _add(pid, "direct")
+
+    policies_by_id: Dict[str, MdmPolicy] = {p.id: p for p in (config.mdm_policies or [])}
+    for pol_id in device.android_kiosk.policy_ids or []:
+        pol = policies_by_id.get(pol_id)
+        if pol is None or "pages" not in (pol.managed_sections or []):
+            continue
+        for pid in pol.page_ids or []:
+            _add(pid, pol.name)
+
+    return ordered, page_sources
+
+
 def build_tablet_policy(device: DeviceProfile, config: DashboardConfig) -> Dict[str, Any]:
     """Build declarative, idempotent MDM policy document pushed to the tablet."""
-    ak = device.android_kiosk
+    ak, _ = resolve_effective_android_kiosk(device, config)
     idle_sec = (
         device.idle_return_seconds
         if device.idle_return_seconds is not None

@@ -724,3 +724,105 @@ def test_scheduler_tablet_scheduled_reboots(tmp_path: Path, monkeypatch):
         assert calls == [(tab.id, "system.reboot")]
 
     asyncio.run(_run())
+
+
+def test_mdm_hybrid_policies_pages_app_library_and_fleet(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("DASHBOARDS_DISABLE_SCHEDULER", "1")
+    monkeypatch.setenv("DASHBOARDS_MEDIA_DIR", str(tmp_path / "media"))
+    monkeypatch.delenv("STUDIO_PASSWORD", raising=False)
+    main_store.path = tmp_path / "config.json"
+
+    cfg = ensure_default_devices(build_default_config())
+    tab = next(d for d in cfg.devices if d.kind == "tablet")
+    tab.android_kiosk.enabled = True
+    # Ensure 2 tablet pages exist
+    cfg.tablet_pages = [
+        PageConfig(id="tp-home", name="Home", widgets=[]),
+        PageConfig(id="tp-kitchen", name="Kitchen", widgets=[]),
+    ]
+    main_store.save(cfg)
+
+    client = TestClient(app)
+
+    # 1. Create two focused policies: Quiet Hours + Guardrails/Pages
+    p1 = client.post(
+        "/api/tablet/policies",
+        json={
+            "id": "bedtime",
+            "name": "Bedtime Quiet",
+            "managed_sections": ["quiet_hours"],
+            "quiet_mode": "blackout",
+            "quiet_brightness": 10,
+        },
+    )
+    assert p1.status_code == 200
+    p2 = client.post(
+        "/api/tablet/policies",
+        json={
+            "id": "wall-guard",
+            "name": "Wall Guardrails",
+            "managed_sections": ["guardrails", "pages"],
+            "disallow_volume_keys": True,
+            "orientation_lock": "landscape",
+            "page_ids": ["tp-kitchen"],
+        },
+    )
+    assert p2.status_code == 200
+
+    # Assign both policies to the tablet
+    assert client.post("/api/tablet/policies/bedtime/assign", json={"device_ids": [tab.id]}).status_code == 200
+    assert client.post("/api/tablet/policies/wall-guard/assign", json={"device_ids": [tab.id]}).status_code == 200
+
+    # Effective status reflects merged sections & sources
+    st = client.get(f"/api/tablet/{tab.id}/status").json()
+    assert st["section_sources"]["quiet_hours"] == "Bedtime Quiet"
+    assert st["section_sources"]["guardrails"] == "Wall Guardrails"
+    assert st["effective_policy"]["quiet_mode"] == "blackout"
+    assert st["effective_policy"]["orientation_lock"] == "landscape"
+    assert st["effective_page_ids"] == ["tp-kitchen"]
+    assert st["page_sources"]["tp-kitchen"] == "Wall Guardrails"
+
+    # /api/kiosk/pages honors policy-assigned pages
+    kp = client.get(f"/api/kiosk/pages?device={tab.id}").json()
+    assert [p["id"] for p in kp["pages"]] == ["tp-kitchen"]
+
+    # Direct page assignment merges with policy pages
+    dp = client.put(f"/api/tablet/{tab.id}/pages", json={"page_ids": ["tp-home"], "reload": False})
+    assert dp.status_code == 200
+    assert dp.json()["effective_page_ids"] == ["tp-home", "tp-kitchen"]
+
+    ov = client.get("/api/tablet/pages-overview").json()
+    assert len(ov["pages"]) == 2
+    assert ov["tablets"][0]["effective_page_ids"] == ["tp-home", "tp-kitchen"]
+
+    # 2. App Library v1: upload, list, download, deploy, delete
+    fake_apk = b"PK\x03\x04" + b"\x00" * 2048
+    up = client.post(
+        "/api/tablet/library/apps",
+        files={"file": ("spotify.apk", fake_apk, "application/vnd.android.package-archive")},
+        data={"name": "Spotify", "package_name": "com.spotify.music", "version_name": "8.9"},
+    )
+    assert up.status_code == 200
+    app_id = up.json()["app"]["id"]
+    assert app_id == "spotify"
+
+    lib = client.get("/api/tablet/library/apps").json()
+    assert any(a["id"] == "spotify" for a in lib["apps"])
+
+    dl = client.get(f"/api/tablet/library/apps/{app_id}/apk")
+    assert dl.status_code == 200 and dl.content == fake_apk
+
+    # Deploy to offline tablet reports clean per-device offline error
+    dep = client.post(f"/api/tablet/library/apps/{app_id}/deploy", json={"device_ids": [tab.id]})
+    assert dep.status_code == 200
+    assert dep.json()["results"][tab.id]["ok"] is False
+
+    # Fleet bulk action endpoint works cleanly
+    fl = client.post("/api/tablet/fleet/action", json={"action": "screen.on", "device_ids": [tab.id]})
+    assert fl.status_code == 200
+    assert tab.id in fl.json()["results"]
+
+    # Delete library app and policy cleanly
+    assert client.delete(f"/api/tablet/library/apps/{app_id}").status_code == 200
+    assert client.delete("/api/tablet/policies/bedtime").status_code == 200
+    assert client.delete("/api/tablet/policies/wall-guard").status_code == 200

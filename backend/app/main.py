@@ -92,6 +92,7 @@ from .tablet_hub import (
     build_tablet_policy,
     build_zero_touch_qr_payload,
     get_server_cert_sha256,
+    resolve_effective_page_ids,
     enrollment_tokens,
     generate_agent_token,
     get_apk_info,
@@ -266,7 +267,12 @@ async def optional_studio_auth(request: Request, call_next):
         "/meta.json",
     )
     if path.startswith(open_prefixes) or (
-        (path == "/api/tablet/apk" or path.startswith("/api/tablet/app-apk/")) and request.method == "GET"
+        (
+            path == "/api/tablet/apk"
+            or path.startswith("/api/tablet/app-apk/")
+            or (path.startswith("/api/tablet/library/apps/") and path.endswith("/apk"))
+        )
+        and request.method == "GET"
     ) or (
         path == "/api/tablet/enroll" and request.method == "POST"
     ) or (
@@ -998,8 +1004,10 @@ async def kiosk_pages(device: Optional[str] = Query(None)):
     hr = datetime.now(tz).hour
     dev = next((d for d in config.devices if d.id == device), None) if device else None
     all_enabled = [p for p in config.tablet_pages if p.enabled] or config.tablet_pages
-    if dev is not None and dev.page_ids:
-        enabled = [p for p in all_enabled if p.id in dev.page_ids] or all_enabled
+    eff_page_ids = resolve_effective_page_ids(dev, config)[0] if dev is not None else []
+    if dev is not None and eff_page_ids:
+        by_id = {p.id: p for p in all_enabled}
+        enabled = [by_id[pid] for pid in eff_page_ids if pid in by_id] or all_enabled
     else:
         enabled = all_enabled
     active_id = enabled[0].id if enabled else None

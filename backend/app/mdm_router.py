@@ -6,14 +6,15 @@ import logging
 import os
 import re
 import secrets
-from typing import Any, Callable, Dict
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from .config_store import ConfigStore
-from .schemas import AndroidKioskConfig, DashboardConfig, DeviceProfile
+from .schemas import AndroidKioskConfig, DashboardConfig, DeviceProfile, MdmLibraryApp, MdmPolicy
 from .tablet_hub import (
     ADB_ACCESSIBILITY_CMD,
     ADB_PROJECT_MEDIA_CMD,
@@ -29,6 +30,8 @@ from .tablet_hub import (
     get_server_cert_sha256,
     render_qr_svg,
     resolve_apk_path,
+    resolve_effective_android_kiosk,
+    resolve_effective_page_ids,
     slugify_device_id,
     tablet_hub,
     verify_agent_token,
@@ -40,6 +43,25 @@ logger = logging.getLogger("clere.mdm_router")
 class TabletActionRequest(BaseModel):
     action: str
     params: Dict[str, Any] = Field(default_factory=dict)
+
+
+class FleetActionRequest(BaseModel):
+    action: str
+    device_ids: List[str] = Field(default_factory=list)
+    params: Dict[str, Any] = Field(default_factory=dict)
+
+
+class PolicyAssignRequest(BaseModel):
+    device_ids: List[str] = Field(default_factory=list)
+
+
+class DevicePagesRequest(BaseModel):
+    page_ids: List[str] = Field(default_factory=list)
+    reload: bool = True
+
+
+class LibraryDeployRequest(BaseModel):
+    device_ids: List[str] = Field(default_factory=list)
 
 
 class TabletEnrollRequest(BaseModel):
@@ -310,13 +332,344 @@ def create_mdm_router(
                 except Exception:
                     pass
 
+    # --- Policies CRUD & Assignment ---
+
+    async def _fanout_policy_sync(config: DashboardConfig, device_ids: set[str]) -> Dict[str, bool]:
+        synced: Dict[str, bool] = {}
+        for dev in config.devices:
+            if dev.id not in device_ids or dev.kind != "tablet" or not tablet_hub.is_connected(dev.id):
+                continue
+            try:
+                await tablet_hub.sync_policy(dev.id, build_tablet_policy(dev, config))
+                synced[dev.id] = True
+            except Exception as exc:
+                logger.warning("Policy fan-out failed for %s: %s", dev.id, exc)
+                synced[dev.id] = False
+        return synced
+
+    @router.get("/api/tablet/policies")
+    async def list_mdm_policies():
+        config = store.load()
+        assignments: Dict[str, List[str]] = {p.id: [] for p in config.mdm_policies}
+        for dev in config.devices:
+            if dev.kind != "tablet":
+                continue
+            for pid in dev.android_kiosk.policy_ids or []:
+                if pid in assignments:
+                    assignments[pid].append(dev.id)
+        return {
+            "policies": [p.model_dump(mode="json") for p in config.mdm_policies],
+            "assignments": assignments,
+        }
+
+    @router.post("/api/tablet/policies")
+    async def create_mdm_policy(policy: MdmPolicy):
+        config = store.load()
+        existing = {p.id for p in config.mdm_policies}
+        clean_id = slugify_device_id(policy.id or policy.name or "policy", existing)
+        pol = policy.model_copy(update={"id": clean_id})
+        config.mdm_policies.append(pol)
+        store.save(config)
+        return {"policy": pol.model_dump(mode="json")}
+
+    @router.put("/api/tablet/policies/{policy_id}")
+    async def update_mdm_policy(policy_id: str, policy: MdmPolicy):
+        config = store.load()
+        idx = next((i for i, p in enumerate(config.mdm_policies) if p.id == policy_id), None)
+        if idx is None:
+            raise HTTPException(status_code=404, detail=f"Policy '{policy_id}' not found.")
+        updated = policy.model_copy(update={"id": policy_id})
+        config.mdm_policies[idx] = updated
+        store.save(config)
+        affected = {d.id for d in config.devices if d.kind == "tablet" and policy_id in (d.android_kiosk.policy_ids or [])}
+        synced = await _fanout_policy_sync(config, affected)
+        if "pages" in (updated.managed_sections or []):
+            for dev_id in affected:
+                if tablet_hub.is_connected(dev_id):
+                    try:
+                        await tablet_hub.run_action(dev_id, "browser.reload", {}, timeout=5.0)
+                    except Exception:
+                        pass
+        return {"policy": updated.model_dump(mode="json"), "synced": synced}
+
+    @router.delete("/api/tablet/policies/{policy_id}")
+    async def delete_mdm_policy(policy_id: str):
+        config = store.load()
+        before = len(config.mdm_policies)
+        config.mdm_policies = [p for p in config.mdm_policies if p.id != policy_id]
+        if len(config.mdm_policies) == before:
+            raise HTTPException(status_code=404, detail=f"Policy '{policy_id}' not found.")
+        affected = set()
+        for dev in config.devices:
+            if dev.kind == "tablet" and policy_id in (dev.android_kiosk.policy_ids or []):
+                dev.android_kiosk.policy_ids = [pid for pid in dev.android_kiosk.policy_ids if pid != policy_id]
+                affected.add(dev.id)
+        store.save(config)
+        synced = await _fanout_policy_sync(config, affected)
+        return {"deleted": policy_id, "synced": synced}
+
+    @router.post("/api/tablet/policies/{policy_id}/assign")
+    async def assign_mdm_policy(policy_id: str, body: PolicyAssignRequest):
+        config = store.load()
+        pol = next((p for p in config.mdm_policies if p.id == policy_id), None)
+        if pol is None:
+            raise HTTPException(status_code=404, detail=f"Policy '{policy_id}' not found.")
+        target_ids = set(body.device_ids or [])
+        affected = set()
+        for dev in config.devices:
+            if dev.kind != "tablet":
+                continue
+            cur = list(dev.android_kiosk.policy_ids or [])
+            has_it = policy_id in cur
+            want_it = dev.id in target_ids
+            if want_it and not has_it:
+                cur.append(policy_id)
+                dev.android_kiosk.policy_ids = cur
+                affected.add(dev.id)
+            elif not want_it and has_it:
+                dev.android_kiosk.policy_ids = [pid for pid in cur if pid != policy_id]
+                affected.add(dev.id)
+        store.save(config)
+        synced = await _fanout_policy_sync(config, affected)
+        if "pages" in (pol.managed_sections or []):
+            for dev_id in affected:
+                if tablet_hub.is_connected(dev_id):
+                    try:
+                        await tablet_hub.run_action(dev_id, "browser.reload", {}, timeout=5.0)
+                    except Exception:
+                        pass
+        return {"policy_id": policy_id, "device_ids": sorted(target_ids), "synced": synced}
+
+    # --- Pages Overview & Assignment ---
+
+    @router.get("/api/tablet/pages-overview")
+    async def tablet_pages_overview():
+        config = store.load()
+        pages = [
+            {
+                "id": p.id,
+                "name": p.name,
+                "enabled": bool(p.enabled),
+                "theme": p.theme,
+                "widget_count": len(p.widgets or []),
+            }
+            for p in (config.tablet_pages or [])
+        ]
+        tablets = []
+        for dev in config.devices:
+            if dev.kind != "tablet":
+                continue
+            eff_ids, page_sources = resolve_effective_page_ids(dev, config)
+            tablets.append({
+                "id": dev.id,
+                "name": dev.name,
+                "reachable": tablet_hub.is_connected(dev.id),
+                "direct_page_ids": list(dev.page_ids or []),
+                "effective_page_ids": eff_ids,
+                "page_sources": page_sources,
+            })
+        page_policies = [
+            {"id": p.id, "name": p.name, "page_ids": list(p.page_ids or [])}
+            for p in config.mdm_policies
+            if "pages" in (p.managed_sections or [])
+        ]
+        return {"pages": pages, "tablets": tablets, "page_policies": page_policies}
+
+    @router.put("/api/tablet/{device_id}/pages")
+    async def set_tablet_direct_pages(device_id: str, body: DevicePagesRequest):
+        config = store.load()
+        dev = _find_tablet_device(config, device_id)
+        valid_ids = {p.id for p in (config.tablet_pages or [])}
+        dev.page_ids = [pid for pid in body.page_ids if pid in valid_ids]
+        store.save(config)
+        reloaded = False
+        if body.reload and tablet_hub.is_connected(dev.id):
+            try:
+                await tablet_hub.run_action(dev.id, "browser.reload", {}, timeout=5.0)
+                reloaded = True
+            except Exception:
+                pass
+        eff_ids, page_sources = resolve_effective_page_ids(dev, config)
+        return {
+            "device_id": dev.id,
+            "direct_page_ids": dev.page_ids,
+            "effective_page_ids": eff_ids,
+            "page_sources": page_sources,
+            "reloaded": reloaded,
+        }
+
+    # --- App Library v1 & Fleet Deploy ---
+
+    @router.get("/api/tablet/library/apps")
+    async def list_mdm_app_library():
+        config = store.load()
+        return {
+            "clere_kiosk": get_apk_info(),
+            "apps": [a.model_dump(mode="json") for a in config.mdm_app_library],
+        }
+
+    @router.post("/api/tablet/library/apps")
+    async def upload_mdm_library_app(
+        file: UploadFile = File(...),
+        name: str = Form(default=""),
+        package_name: str = Form(default=""),
+        version_name: str = Form(default=""),
+        notes: str = Form(default=""),
+    ):
+        data = await file.read()
+        if len(data) < 1024 or not data[:2] == b"PK":
+            raise HTTPException(status_code=400, detail="Uploaded file is not a valid Android APK archive.")
+        if len(data) > 250 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="APK exceeds 250 MB limit.")
+
+        config = store.load()
+        existing_ids = {a.id for a in config.mdm_app_library}
+        raw_name = name.strip() or (file.filename or "Android App").rsplit(".", 1)[0]
+        app_id = slugify_device_id(raw_name, existing_ids)
+        lib_dir = get_apk_storage_dir() / "library"
+        lib_dir.mkdir(parents=True, exist_ok=True)
+        (lib_dir / f"{app_id}.apk").write_bytes(data)
+
+        entry = MdmLibraryApp(
+            id=app_id,
+            name=raw_name[:64],
+            package_name=package_name.strip(),
+            version_name=version_name.strip(),
+            filename=file.filename or f"{app_id}.apk",
+            size_bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            uploaded_at=datetime.now(timezone.utc).isoformat(),
+            notes=notes.strip()[:240],
+        )
+        config.mdm_app_library.append(entry)
+        store.save(config)
+        return {"app": entry.model_dump(mode="json")}
+
+    @router.get("/api/tablet/library/apps/{app_id}/apk")
+    async def download_mdm_library_apk(app_id: str):
+        clean_id = (app_id or "").strip()
+        if not re.match(r"^[a-zA-Z0-9_-]{1,64}$", clean_id):
+            raise HTTPException(status_code=400, detail="Invalid app ID.")
+        apk_path = get_apk_storage_dir() / "library" / f"{clean_id}.apk"
+        if not apk_path.is_file():
+            raise HTTPException(status_code=404, detail="Library APK not found.")
+        return FileResponse(
+            apk_path,
+            media_type="application/vnd.android.package-archive",
+            filename=f"{clean_id}.apk",
+        )
+
+    @router.delete("/api/tablet/library/apps/{app_id}")
+    async def delete_mdm_library_app(app_id: str):
+        config = store.load()
+        before = len(config.mdm_app_library)
+        config.mdm_app_library = [a for a in config.mdm_app_library if a.id != app_id]
+        if len(config.mdm_app_library) == before:
+            raise HTTPException(status_code=404, detail=f"Library app '{app_id}' not found.")
+        store.save(config)
+        apk_path = get_apk_storage_dir() / "library" / f"{app_id}.apk"
+        apk_path.unlink(missing_ok=True)
+        return {"deleted": app_id}
+
+    @router.post("/api/tablet/library/apps/{app_id}/deploy")
+    async def deploy_mdm_library_app(app_id: str, body: LibraryDeployRequest):
+        config = store.load()
+        targets = [
+            d for d in config.devices
+            if d.kind == "tablet" and (not body.device_ids or d.id in body.device_ids)
+        ]
+        if not targets:
+            raise HTTPException(status_code=400, detail="No target tablet devices selected.")
+
+        if app_id == "clere-kiosk":
+            apk_info = get_apk_info()
+            if not apk_info.get("available"):
+                raise HTTPException(status_code=400, detail="No clere-kiosk.apk available on server.")
+            cmd = "system.ota"
+            params = {
+                "apk_path": "/api/tablet/apk",
+                "apk_sha256": apk_info["apk_sha256"],
+                "version_code": apk_info["version_code"],
+            }
+        else:
+            app_entry = next((a for a in config.mdm_app_library if a.id == app_id), None)
+            if app_entry is None:
+                raise HTTPException(status_code=404, detail=f"Library app '{app_id}' not found.")
+            cmd = "app.install"
+            params = {
+                "apk_path": f"/api/tablet/library/apps/{app_entry.id}/apk",
+                "apk_sha256": app_entry.sha256,
+                "filename": app_entry.filename,
+            }
+
+        results: Dict[str, Dict[str, Any]] = {}
+        for dev in targets:
+            if not tablet_hub.is_connected(dev.id):
+                results[dev.id] = {"ok": False, "error": "Tablet is offline"}
+                continue
+            try:
+                await tablet_hub.run_action(dev.id, cmd, params, timeout=60.0)
+                results[dev.id] = {"ok": True}
+            except Exception as exc:
+                results[dev.id] = {"ok": False, "error": str(exc)}
+        return {"app_id": app_id, "results": results}
+
+    # --- Fleet Bulk Actions ---
+
+    @router.post("/api/tablet/fleet/action")
+    async def fleet_bulk_action(body: FleetActionRequest):
+        allowed = {"screen.on", "screen.off", "browser.reload", "system.reboot", "system.ota"}
+        act = (body.action or "").strip().lower()
+        if act not in allowed:
+            raise HTTPException(status_code=400, detail=f"Unsupported fleet action: '{act}'.")
+        config = store.load()
+        targets = [
+            d for d in config.devices
+            if d.kind == "tablet" and (not body.device_ids or d.id in body.device_ids)
+        ]
+        params = dict(body.params or {})
+        if act == "system.ota":
+            apk_info = get_apk_info()
+            if not apk_info.get("available"):
+                raise HTTPException(status_code=400, detail="No clere-kiosk.apk available on server.")
+            params["apk_path"] = "/api/tablet/apk"
+            params["apk_sha256"] = apk_info["apk_sha256"]
+            params["version_code"] = apk_info["version_code"]
+
+        results: Dict[str, Dict[str, Any]] = {}
+        for dev in targets:
+            if not tablet_hub.is_connected(dev.id):
+                results[dev.id] = {"ok": False, "error": "Tablet is offline"}
+                continue
+            try:
+                await tablet_hub.run_action(dev.id, act, params, timeout=15.0)
+                results[dev.id] = {"ok": True}
+            except Exception as exc:
+                results[dev.id] = {"ok": False, "error": str(exc)}
+        return {"action": act, "results": results}
+
+
     @router.get("/api/tablet/{device_id}/status")
     async def tablet_status(device_id: str):
         config = store.load()
         dev = _find_tablet_device(config, device_id)
         st = tablet_hub.get_status(dev.id)
+        eff_ak, sec_sources = resolve_effective_android_kiosk(dev, config)
+        eff_pages, page_sources = resolve_effective_page_ids(dev, config)
         st["enabled"] = bool(dev.android_kiosk.enabled)
         st["has_token"] = bool(dev.android_kiosk.agent_token.strip())
+        st["policy_ids"] = list(dev.android_kiosk.policy_ids or [])
+        st["section_sources"] = sec_sources
+        st["effective_page_ids"] = eff_pages
+        st["page_sources"] = page_sources
+        st["effective_policy"] = {
+            "quiet_mode": eff_ak.quiet_mode,
+            "motion_wake_enabled": eff_ak.motion_wake_enabled,
+            "lock_task_enabled": eff_ak.lock_task_enabled,
+            "orientation_lock": eff_ak.orientation_lock,
+            "reboot_schedule": eff_ak.reboot_schedule,
+            "allowed_packages_count": len(eff_ak.allowed_packages),
+        }
         st["apk"] = get_apk_info()
         st["studio_auth_enabled"] = bool(os.environ.get("STUDIO_PASSWORD", "").strip())
         st["tls_pin_configured"] = bool(get_server_cert_sha256())
