@@ -1,7 +1,11 @@
 package com.clere.kiosk.nativeui.widgets
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.net.http.SslError
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
@@ -33,15 +37,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bed
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Weekend
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
@@ -80,6 +91,7 @@ import com.clere.kiosk.nativeui.BundleRepository
 import com.clere.kiosk.nativeui.ClerePalette
 import com.clere.kiosk.nativeui.NativeWidget
 import com.clere.kiosk.nativeui.decodeDataUriBitmap
+import com.clere.kiosk.nativeui.parseHexColorOrNull
 import org.json.JSONArray
 import java.net.URLEncoder
 import kotlin.math.ceil
@@ -760,7 +772,24 @@ fun LauncherWidgetContent(
                         val pkg = it.optString("package", it.optString("package_name", "")).trim()
                         val tAction = it.optString("tablet_action", it.optString("action", "")).trim()
                         val targetUrl = it.optString("url", "").trim()
-                        val tint = iconTints[idx % iconTints.size]
+                        val iconName = it.optString("icon", if (targetType == "android_app") "app_icon" else "home").trim().lowercase()
+                        val iconDataUri = it.optString("icon_data_uri", "").trim()
+                        val accentRaw = it.optString("accent", "").trim().lowercase()
+                        val tint = resolveLauncherAccent(accentRaw) ?: iconTints[idx % iconTints.size]
+
+                        val context = LocalContext.current
+                        val wantsAppIcon = (targetType == "android_app" || pkg.isNotBlank()) &&
+                            (iconName.isBlank() || iconName == "app_icon")
+                        val appBitmap = remember(pkg, iconDataUri, wantsAppIcon) {
+                            when {
+                                wantsAppIcon && pkg.isNotBlank() -> {
+                                    loadInstalledAppIconBitmap(context, pkg)
+                                        ?: if (iconDataUri.isNotBlank()) decodeDataUriBitmap(iconDataUri) else null
+                                }
+                                iconDataUri.isNotBlank() && iconName == "app_icon" -> decodeDataUriBitmap(iconDataUri)
+                                else -> null
+                            }
+                        }
 
                         Row(
                             modifier = Modifier
@@ -783,19 +812,30 @@ fun LauncherWidgetContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(tint.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Apps,
-                                    contentDescription = null,
-                                    tint = tint,
-                                    modifier = Modifier.size(20.dp),
+                            if (appBitmap != null) {
+                                Image(
+                                    bitmap = appBitmap.asImageBitmap(),
+                                    contentDescription = label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp)),
                                 )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(tint.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = resolveLauncherIcon(iconName),
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                }
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -827,6 +867,58 @@ fun LauncherWidgetContent(
                 }
             }
         }
+    }
+}
+
+private fun loadInstalledAppIconBitmap(context: android.content.Context, pkg: String): Bitmap? {
+    return try {
+        val drawable: Drawable = context.packageManager.getApplicationIcon(pkg)
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            drawable.bitmap
+        } else {
+            val size = 96
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            bmp
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun resolveLauncherIcon(name: String): ImageVector = when (name.trim().lowercase()) {
+    "home", "ha", "clere" -> Icons.Rounded.Home
+    "sofa" -> Icons.Rounded.Weekend
+    "bed" -> Icons.Rounded.Bed
+    "light" -> Icons.Rounded.Lightbulb
+    "thermostat" -> Icons.Rounded.Thermostat
+    "checklist" -> Icons.Rounded.Checklist
+    "tv" -> Icons.Rounded.Tv
+    "music" -> Icons.Rounded.MusicNote
+    "lock" -> Icons.Rounded.Lock
+    "camera" -> Icons.Rounded.Videocam
+    "wrench" -> Icons.Rounded.Build
+    "link" -> Icons.Rounded.Link
+    else -> Icons.Rounded.Apps
+}
+
+private fun resolveLauncherAccent(raw: String): Color? {
+    val s = raw.trim().lowercase()
+    if (s.isBlank()) return null
+    return when (s) {
+        "sky", "cyan" -> Color(0xFF38BDF8)
+        "blue" -> Color(0xFF60A5FA)
+        "indigo" -> Color(0xFF818CF8)
+        "violet", "purple" -> Color(0xFFA78BFA)
+        "emerald", "green" -> Color(0xFF34D399)
+        "teal" -> Color(0xFF2DD4BF)
+        "amber", "yellow" -> Color(0xFFF59E0B)
+        "orange" -> Color(0xFFFB923C)
+        "rose", "pink", "red" -> Color(0xFFF472B6)
+        "slate", "gray", "neutral" -> Color(0xFF94A3B8)
+        else -> parseHexColorOrNull(s)
     }
 }
 
