@@ -7,7 +7,7 @@
   <title>Clere Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./style.css?v=78">
-  <link rel="stylesheet" href="./mdm.css?v=28">
+  <link rel="stylesheet" href="./mdm.css?v=29">
 </head>
 <body>
   <header class="topbar">
@@ -1610,9 +1610,11 @@
                       <div class="mdm-field"><label for="def-qmode">Quiet Action</label><select id="def-qmode"><option value="off">Off</option><option value="dim">Dim</option><option value="blackout">Blackout</option><option value="screen_off">Screen Off</option></select></div>
                       <div class="mdm-field"><label for="def-qbr">Quiet Brightness (0–255)</label><input type="number" id="def-qbr" min="0" max="255"></div>
                       <div class="mdm-field"><label for="def-dbr">Day Brightness (1–255)</label><input type="number" id="def-dbr" min="1" max="255"></div>
+                      <div class="mdm-field"><label for="def-auto-screen-off-sec">Idle Screen-Off Timeout (sec)</label><input type="number" id="def-auto-screen-off-sec" min="15" max="7200"></div>
                     </div>
                     <div class="mdm-tri-list" style="margin-top:12px;">
                       <div class="mdm-tri-row"><span class="mdm-tri-label">Enable Android Auto Brightness during daytime</span><div class="mdm-tri" role="radiogroup" aria-label="Enable Android Auto Brightness" data-bi-id="def-autobr"></div></div>
+                      <div class="mdm-tri-row"><span class="mdm-tri-label">Auto turn off screen after idle timeout</span><div class="mdm-tri" role="radiogroup" aria-label="Auto turn off screen after idle timeout" data-bi-id="def-auto-screen-off"></div></div>
                     </div>
                   </div>
                 </section>
@@ -2032,6 +2034,7 @@
                       <div class="mdm-field" data-pe-only="all"><label for="pe-qend">Quiet End Hour (0–23)</label><input type="number" id="pe-qend" min="0" max="23" placeholder="Not configured"></div>
                       <div class="mdm-field" data-pe-only="tablet"><label for="pe-qbr">Quiet Brightness (0–255)</label><input type="number" id="pe-qbr" min="0" max="255" placeholder="Not configured"></div>
                       <div class="mdm-field" data-pe-only="tablet"><label for="pe-dbr">Day Brightness (1–255)</label><input type="number" id="pe-dbr" min="1" max="255" placeholder="Not configured"></div>
+                      <div class="mdm-field" data-pe-only="tablet"><label for="pe-auto-screen-off-sec">Idle Screen-Off Timeout (sec)<span class="mdm-help-slot" data-help="Seconds of touch inactivity before the tablet automatically turns off its display when Auto Screen Off is enabled (15–7200s)." data-help-label="Idle Screen-Off Timeout"></span></label><input type="number" id="pe-auto-screen-off-sec" min="15" max="7200" placeholder="Not configured"></div>
                       <div class="mdm-field" data-pe-only="eink"><label for="pe-qh-interval">Quiet Refresh Interval (min)<span class="mdm-help-slot" data-help="Longer refresh interval used overnight on E-Ink displays to save battery." data-help-label="Quiet Refresh Interval"></span></label><input type="number" id="pe-qh-interval" min="15" max="360" placeholder="Not configured"></div>
                       <div class="mdm-field" data-pe-only="eink"><label for="pe-qh-fl">Quiet Frontlight (0–24)<span class="mdm-help-slot" data-help="Kindle frontlight level applied during Quiet Hours. Level 0 forces a true hardware LED cutoff." data-help-label="Quiet Frontlight"></span></label><input type="number" id="pe-qh-fl" min="0" max="24" placeholder="Not configured"></div>
                     </div>
@@ -2049,6 +2052,10 @@
                       <div class="mdm-tri-row" data-tri-row="pe-autobr">
                         <span class="mdm-tri-label">Enable Android Auto Brightness during daytime</span>
                         <div class="mdm-tri" role="radiogroup" aria-label="Enable Android Auto Brightness during daytime" data-tri-id="pe-autobr"></div>
+                      </div>
+                      <div class="mdm-tri-row" data-tri-row="pe-auto-screen-off">
+                        <span class="mdm-tri-label">Auto turn off screen after idle timeout<span class="mdm-help-slot" data-help="Automatically puts the tablet display to sleep after the configured Idle Screen-Off Timeout of no touch activity." data-help-label="Auto Screen Off"></span></span>
+                        <div class="mdm-tri" role="radiogroup" aria-label="Auto turn off screen after idle timeout" data-tri-id="pe-auto-screen-off"></div>
                       </div>
                     </div>
                   </div>
@@ -2438,15 +2445,15 @@
                 <!-- Category 11: Assigned Pages -->
                 <section class="mdm-pane mdm-ws-panel hidden" id="ppane-pages" data-pe-panel="pages" role="tabpanel" aria-labelledby="ptab-pages">
                   <div class="mdm-card">
-                    <div class="mdm-card-head" style="margin-bottom:10px;">
+                    <div class="mdm-card-head" style="margin-bottom:10px;gap:10px;flex-wrap:wrap;">
                       <div>
                         <h3 style="margin:0;">Assigned Studio Pages</h3>
                         <p class="muted" style="margin:2px 0 0;font-size:12px;">Additive across policies — selected pages are pushed to every device assigned this policy.</p>
                       </div>
-                      <button type="button" class="btn btn-secondary btn-sm" data-pe-clear-cat="pages">Clear Selection</button>
-                    </div>
-                    <div class="mdm-inline" style="width:100%;margin-bottom:10px;justify-content:flex-end;">
-                      <input type="search" id="pe-pages-search" placeholder="Filter pages…" aria-label="Filter pages" autocomplete="off" style="width:220px;margin-top:0;">
+                      <div class="mdm-inline" style="gap:8px;">
+                        <input type="search" id="pe-pages-search" placeholder="Filter pages…" aria-label="Filter pages" autocomplete="off" style="width:190px;margin-top:0;">
+                        <button type="button" class="btn btn-secondary btn-sm" data-pe-clear-cat="pages">Clear Selection</button>
+                      </div>
                     </div>
                     <div id="pe-pages-list" class="mdm-multi-grid"></div>
                   </div>
@@ -3107,6 +3114,6 @@
   </div><!-- /#view-devices -->
 
   <script src="./app.js?v=184" defer></script>
-  <script src="./mdm.js?v=28" defer></script>
+  <script src="./mdm.js?v=29" defer></script>
 </body>
 </html>

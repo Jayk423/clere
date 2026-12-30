@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.util.Base64
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -66,6 +67,12 @@ class KioskActivity : AppCompatActivity() {
     private lateinit var blackoutView: View
     private lateinit var setupContainer: LinearLayout
     private lateinit var remoteIndicatorPill: TextView
+    private val idleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val idleScreenOffRunnable = Runnable {
+        if (prefs.autoScreenOffEnabled && !prefs.blackoutActive && isForeground) {
+            controller.screenOff()
+        }
+    }
 
     private var loadedUrl: String = ""
     private var cornerTapCount = 0
@@ -198,6 +205,7 @@ class KioskActivity : AppCompatActivity() {
         currentInstance = this
         applyImmersiveFullscreen()
         applyOrientationLock()
+        syncIdleScreenOff()
         ClereAgentService.notifyKioskResumed()
         if (prefs.isPaired()) {
             ClereAgentService.start(this)
@@ -205,13 +213,32 @@ class KioskActivity : AppCompatActivity() {
         }
     }
 
+    fun syncIdleScreenOff() {
+        runOnUiThread {
+            idleHandler.removeCallbacks(idleScreenOffRunnable)
+            if (prefs.autoScreenOffEnabled && !prefs.blackoutActive) {
+                val delayMs = prefs.autoScreenOffSeconds.coerceIn(15, 7200) * 1000L
+                idleHandler.postDelayed(idleScreenOffRunnable, delayMs)
+            }
+        }
+    }
+
+    private fun resetIdleScreenOffTimer() {
+        if (!prefs.autoScreenOffEnabled || prefs.blackoutActive) return
+        idleHandler.removeCallbacks(idleScreenOffRunnable)
+        val delayMs = prefs.autoScreenOffSeconds.coerceIn(15, 7200) * 1000L
+        idleHandler.postDelayed(idleScreenOffRunnable, delayMs)
+    }
+
     override fun onPause() {
         isForeground = false
+        idleHandler.removeCallbacks(idleScreenOffRunnable)
         super.onPause()
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
         if (ev?.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            resetIdleScreenOffTimer()
             ClereAgentService.instance?.onUserInteraction()
         }
         return super.dispatchTouchEvent(ev)

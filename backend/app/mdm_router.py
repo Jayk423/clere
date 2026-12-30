@@ -389,6 +389,8 @@ def create_mdm_router(
                 "quiet_brightness": ak.quiet_brightness,
                 "day_brightness": ak.day_brightness,
                 "auto_brightness": ak.auto_brightness,
+                "auto_screen_off_enabled": ak.auto_screen_off_enabled,
+                "auto_screen_off_seconds": ak.auto_screen_off_seconds,
                 "tablet_orientation": td.orientation,
                 "tablet_theme": td.theme,
                 "tablet_idle_return_seconds": td.idle_return_seconds,
@@ -487,6 +489,7 @@ def create_mdm_router(
             for k in (
                 "quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour",
                 "quiet_brightness", "day_brightness", "auto_brightness",
+                "auto_screen_off_enabled", "auto_screen_off_seconds",
                 "motion_wake_enabled", "motion_sensitivity", "motion_wake_in_quiet_hours",
                 "motion_timeout_seconds", "kiosk_pin", "lock_task_enabled",
                 "disallow_volume_keys", "disallow_usb_file_transfer", "disallow_factory_reset",

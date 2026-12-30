@@ -423,6 +423,7 @@ class ClereAgentService : Service() {
                         prefs.applyPolicy(policy)
                         controller.reconcileDeviceOwnerPolicies(KioskActivity.currentInstance)
                         syncMotionDetector()
+                        KioskActivity.currentInstance?.syncIdleScreenOff()
                         KioskActivity.currentInstance?.loadConfiguredUrlIfChanged()
                     }
                 }
@@ -435,6 +436,7 @@ class ClereAgentService : Service() {
                         val res = commands.dispatch(cmd, params)
                         if (cmd == "policy.sync") {
                             syncMotionDetector()
+                            KioskActivity.currentInstance?.syncIdleScreenOff()
                             BundleRepository.activeInstance?.requestImmediateRefresh(fresh = true)
                         }
                         reply.put("ok", true)
