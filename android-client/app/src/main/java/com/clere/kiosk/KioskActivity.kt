@@ -42,12 +42,8 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
-import com.clere.kiosk.nativeui.BundleRepository
-import com.clere.kiosk.nativeui.NativeKioskScreen
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import okhttp3.MediaType.Companion.toMediaType
@@ -61,9 +57,8 @@ import java.util.concurrent.TimeUnit
 class KioskActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private lateinit var controller: DeviceController
-    private lateinit var bundleRepo: BundleRepository
     private lateinit var rootLayout: FrameLayout
-    private lateinit var composeView: ComposeView
+    private lateinit var webView: WebView
     private lateinit var blackoutView: View
     private lateinit var setupContainer: LinearLayout
     private lateinit var remoteIndicatorPill: TextView
@@ -108,19 +103,55 @@ class KioskActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#090d16"))
         }
 
-        bundleRepo = BundleRepository(this, prefs)
-        composeView = ComposeView(this).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                NativeKioskScreen(
-                    repo = bundleRepo,
-                    controller = controller,
-                    onRunTabletAction = { action -> runTabletAction(action) },
-                )
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#090d16"))
+            setInitialScale(100)
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = false
+            settings.textZoom = 100
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
             }
+            syncWebViewDarkMode(settings)
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onReceivedSslError(
+                    view: WebView?,
+                    handler: SslErrorHandler?,
+                    error: SslError?
+                ) {
+                    if (LocalTlsHelper.matchesPinnedWebViewCert(prefs, error)) {
+                        handler?.proceed()
+                    } else {
+                        handler?.cancel()
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        view?.postDelayed({
+                            if (prefs.isPaired()) view.reload()
+                        }, 8000L)
+                    }
+                }
+            }
+            addJavascriptInterface(ClereJsBridge(), "clereAndroid")
         }
         rootLayout.addView(
-            composeView,
+            webView,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -264,10 +295,29 @@ class KioskActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (::webView.isInitialized) {
+            syncWebViewDarkMode(webView.settings, newConfig)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun syncWebViewDarkMode(settings: WebSettings, cfg: Configuration = resources.configuration) {
+        val isNight = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
+            WebSettingsCompat.setForceDarkStrategy(
+                settings,
+                WebSettingsCompat.DARK_STRATEGY_WEB_THEME_DARKENING_ONLY
+            )
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(
+                settings,
+                if (isNight) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+            )
+        }
     }
 
     override fun onDestroy() {
-        if (::bundleRepo.isInitialized) bundleRepo.stopPolling()
         if (currentInstance === this) currentInstance = null
         super.onDestroy()
     }
@@ -417,38 +467,21 @@ class KioskActivity : AppCompatActivity() {
     private fun showSetup() {
         runOnUiThread {
             setupContainer.visibility = View.VISIBLE
-            composeView.visibility = View.GONE
-            if (::bundleRepo.isInitialized) bundleRepo.stopPolling()
+            webView.visibility = View.GONE
         }
     }
 
     private fun showDashboard(forceReconnect: Boolean = false) {
         runOnUiThread {
             setupContainer.visibility = View.GONE
-            composeView.visibility = View.VISIBLE
-            loadedUrl = prefs.effectiveKioskUrl()
-            val dm = resources.displayMetrics
-            bundleRepo.startPolling(vw = dm.widthPixels, vh = dm.heightPixels)
+            webView.visibility = View.VISIBLE
+            val target = prefs.effectiveKioskUrl()
+            if (target.isNotBlank()) {
+                loadedUrl = target
+                webView.loadUrl(target)
+            }
             ClereAgentService.start(this, reconnect = forceReconnect)
             controller.reconcileDeviceOwnerPolicies(this)
-        }
-    }
-
-    private fun runTabletAction(action: String): Boolean {
-        return when (action.trim().lowercase()) {
-            "screen_off", "screen.off" -> {
-                controller.screenOff()
-                true
-            }
-            "blackout", "blackout_on", "display.blackout" -> {
-                setBlackout(true)
-                true
-            }
-            "reload", "browser.reload" -> {
-                reloadDashboard()
-                true
-            }
-            else -> false
         }
     }
 
@@ -464,23 +497,42 @@ class KioskActivity : AppCompatActivity() {
 
     fun loadConfiguredUrlIfChanged() {
         runOnUiThread {
-            loadedUrl = prefs.effectiveKioskUrl()
-            if (::bundleRepo.isInitialized) {
-                bundleRepo.requestImmediateRefresh(fresh = true)
+            val target = prefs.effectiveKioskUrl()
+            if (target.isNotBlank() && target != loadedUrl) {
+                loadedUrl = target
+                webView.loadUrl(target)
             }
         }
     }
 
     fun reloadDashboard() {
         runOnUiThread {
-            loadedUrl = prefs.effectiveKioskUrl()
-            if (::bundleRepo.isInitialized) {
-                bundleRepo.requestImmediateRefresh(fresh = true)
+            val target = prefs.effectiveKioskUrl()
+            if (target.isNotBlank()) {
+                loadedUrl = target
+                webView.loadUrl(target)
+            } else {
+                webView.reload()
             }
         }
     }
 
-    fun goBackIfPossible(): Boolean = false
+    fun goBackIfPossible(): Boolean {
+        val latch = CountDownLatch(1)
+        var wentBack = false
+        runOnUiThread {
+            try {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    webView.goBack()
+                    wentBack = true
+                }
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await(1, TimeUnit.SECONDS)
+        return wentBack
+    }
 
     fun currentWebUrl(): String = loadedUrl
 
@@ -540,8 +592,8 @@ class KioskActivity : AppCompatActivity() {
         var encoded = ""
         runOnUiThread {
             try {
-                val w = rootLayout.width.coerceAtLeast(1)
-                val h = rootLayout.height.coerceAtLeast(1)
+                val w = webView.width.coerceAtLeast(1)
+                val h = webView.height.coerceAtLeast(1)
                 val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bmp)
                 rootLayout.draw(canvas)

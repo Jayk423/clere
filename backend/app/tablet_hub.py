@@ -1286,34 +1286,6 @@ class AndroidAgentHub:
     async def sync_policy(self, device_id: str, policy: Dict[str, Any]) -> Dict[str, Any]:
         return await self.run_action(device_id, "policy.sync", policy, timeout=8.0)
 
-    async def broadcast_push_event(
-        self,
-        event_type: str,
-        payload: Optional[Dict[str, Any]] = None,
-        *,
-        device_id: Optional[str] = None,
-    ) -> int:
-        """Fire-and-forget push notification over connected native tablet WebSockets."""
-        frame = {
-            "type": "push",
-            "event": event_type,
-            "payload": payload or {},
-            "ts": datetime.now(timezone.utc).isoformat(),
-        }
-        targets = (
-            [self._sessions[device_id]]
-            if device_id and device_id in self._sessions
-            else list(self._sessions.values())
-        )
-        sent = 0
-        for sess in targets:
-            try:
-                await sess.websocket.send_json(frame)
-                sent += 1
-            except Exception:
-                continue
-        return sent
-
 
 # --- Short-Lived Auto-Enrollment Token Store ---
 
