@@ -947,13 +947,14 @@ fun InAppWebOverlay(
     val prefs = remember(context) { Prefs(context) }
     val resolvedUrl = remember(spec.url) { repo.resolveServerUrl(spec.url) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var canGoBack by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF090D16))
     ) {
-        // Compact native overlay header bar
+        // Compact native overlay header bar (controls kept on left, clear of the top-right 5-tap Admin PIN corner)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -961,12 +962,18 @@ fun InAppWebOverlay(
                 .background(Color(0xFF111827))
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF2563EB))
+                    .clickable { onClose() }
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
+                Text("✕ Close", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            if (canGoBack) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -979,24 +986,16 @@ fun InAppWebOverlay(
                 ) {
                     Text("← Back", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(
-                    text = spec.title.ifBlank { resolvedUrl },
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF2563EB))
-                    .clickable { onClose() }
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Text("✕ Close", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+            Text(
+                text = spec.title.ifBlank { resolvedUrl },
+                color = Color(0xFFF8FAFC),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
 
         AndroidView(
@@ -1016,6 +1015,7 @@ fun InAppWebOverlay(
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
+                            canGoBack = view?.canGoBack() == true
                             if (spec.autoOpenGame.isNotBlank()) {
                                 val g = spec.autoOpenGame.replace("'", "")
                                 view?.evaluateJavascript(
@@ -1023,6 +1023,11 @@ fun InAppWebOverlay(
                                     null,
                                 )
                             }
+                        }
+
+                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                            super.doUpdateVisitedHistory(view, url, isReload)
+                            canGoBack = view?.canGoBack() == true
                         }
                     }
                     addJavascriptInterface(
