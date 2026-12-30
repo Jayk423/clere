@@ -23,14 +23,28 @@ Design dashboards once in a visual WYSIWYG studio and drive **multiple E-Ink rea
 ## Screenshots
 
 ### Visual Dashboard Studio
-Drag-and-drop freeform canvas with live device preview, smart snapping, touch-zone overlay, and instant multi-device switching.
+Drag-and-drop freeform canvas with live device preview, smart snapping, multi-device page sharing, and an instant top-bar **Studio ↔ Device Management** switch.
 
 ![Clere Visual Dashboard Studio](docs/screenshots/studio-dark.png)
 
 ### Tablet & Wall Kiosk Mode
-Full-color interactive wall display with looping ambient video wallpapers, frosted Molten Silica cards, live weather forecasts, solar & air quality telemetry, market sparklines, and tactile smart-home quick controls.
+Full-color interactive wall display with looping ambient video wallpapers, frosted Molten Silica cards, live weather & hourly charts, solar & air quality telemetry, and tactile smart-home quick controls.
 
 ![Clere Tablet Kiosk Mode with Moving Wallpaper](docs/screenshots/kiosk-moving-wallpaper.gif)
+
+![Clere Tablet Kiosk Home Hub](docs/screenshots/kiosk-tablet.png)
+
+### Native Android Kiosk App (Jetpack Compose)
+Pure Jetpack Compose rendering with optical Liquid Glass refraction, live Philips Hue room sliders & scenes, a Kindle-style Visual Page Picker, and real local Android app icons in the launcher.
+
+| Philips Hue Controls | Visual Page Picker | Local Android App Launcher |
+| :---: | :---: | :---: |
+| ![Native Android Philips Hue Lights](docs/screenshots/android-hue-lights.png) | ![Native Android Visual Page Picker](docs/screenshots/android-page-picker.png) | ![Native Android Local App Launcher](docs/screenshots/android-local-apps.png) |
+
+### Built-In Device Management (Android Device Owner MDM)
+Unified fleet console for tablets and E-Ink displays with composable sparse policies (Allowed Apps, Quiet Hours, Idle Screen-Off, Page Assignments), silent OTA APK updates, and live remote control.
+
+![Clere Device Management Console](docs/screenshots/device-management.png)
 
 ### Retro OS Themes — Antique OS & Orchard OS
 Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinct classic OS era — from **98 Solid**, **Aero Glass**, and **Win 10 Acrylic** under **Antique OS** to **Platinum**, **Aqua Glass**, and **Vibrancy Dark** under **Orchard OS** (including matching Taskbar / Menu Bar status bars and interactive detail & arcade modals).
