@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import com.clere.kiosk.nativeui.BundleRepository
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -445,6 +446,12 @@ class ClereAgentService : Service() {
                         reply.put("error", exc.message ?: exc.javaClass.simpleName)
                     }
                     ws.send(reply.toString())
+                }
+                "push" -> {
+                    val ev = msg.optString("event", "")
+                    if (ev.isNotBlank()) {
+                        BundleRepository.activeInstance?.onPushEvent(ev)
+                    }
                 }
                 "ping" -> {
                     ws.send(JSONObject().put("type", "pong").toString())
