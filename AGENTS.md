@@ -133,3 +133,24 @@ DASHBOARDS_MEDIA_DIR=/tmp/clere-dev/media \
 - **Never commit secrets or local runtime state**: `.gitignore` excludes `*.env` (except `*.env.example`), `config.json`, `media/`, SSH keys (`*.key`, `*.pem`, `id_ed25519*`), and `kindle-client/bin/`. Double-check `git status` before committing.
 - **Raspberry Pi / Linux deploys**: Managed via `./scripts/deploy.sh` using `/opt/clere`, `/srv/web-apps/clere`, `/var/www/clere`, `/etc/clere`, `/var/lib/clere`, `caddy/clere.caddyfile`, and `systemd/clere.service`. Use the workspace skill `.agents/skills/deploy-and-ship/SKILL.md` for end-to-end verification, apps-server deploys (`https://apps.home.lan/dashboards/`), and GitHub PR/merge shipping.
 - **Docker / Home Assistant Add-on**: Pushing to `main` or tagging `v*.*.*` triggers `.github/workflows/docker-publish.yml`, which publishes multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/jayk423/clere`.
+
+---
+
+## 6. AI Transparency & GitHub Attribution (MANDATORY)
+
+For transparency, every GitHub artifact created or updated by an AI coding agent **MUST** explicitly attach the **AI model and vendor/platform** used:
+
+- **GitHub Issues & Issue/PR Comments:** End the body with a concise attribution footer, e.g.:
+  ```markdown
+  ---
+  *Created with <Model Name> (<Vendor / Platform>, e.g., Google Antigravity).*
+  ```
+- **Pull Requests & Release Notes:** Include an **AI Attribution** line in the PR description (and squash-merge commit body), e.g.:
+  ```markdown
+  *Assisted by <Model Name> (<Vendor / Platform>, e.g., Google Antigravity).*
+  ```
+- **Git Commits:** Append a trailer to the commit message body when committing AI-authored changes, e.g.:
+  ```text
+  AI-Assisted-By: <Model Name> (<Vendor / Platform>)
+  ```
+- Always state the actual model and vendor accurately—never omit or fabricate attribution.
