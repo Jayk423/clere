@@ -1166,6 +1166,42 @@ async def kiosk_games_js():
     raise HTTPException(status_code=404, detail="Not Found")
 
 
+@app.get("/api/kiosk/game/{game_id}", include_in_schema=False)
+async def kiosk_standalone_game(game_id: str, vw: int = Query(default=1333, ge=320, le=3840), vh: int = Query(default=740, ge=320, le=2160)):
+    from .schemas import PageConfig, WidgetConfig
+    safe_gid = "".join(ch for ch in (game_id or "wordle").lower() if ch.isalnum() or ch == "_") or "wordle"
+    cfg = store.load()
+    game_page = PageConfig(
+        id=f"game-{safe_gid}",
+        name=safe_gid.replace("_", " ").title(),
+        theme="ambient_dark",
+        widgets=[
+            WidgetConfig(
+                id=f"w-game-{safe_gid}",
+                type="kiosk_games",
+                title="",
+                x=0,
+                y=0,
+                w=12,
+                h=16,
+                backdrop="transparent",
+                transparent_bg=True,
+                show_border=False,
+                settings={"mode": "single", "game": safe_gid, "ai_enabled": True, "hide_header": True},
+            )
+        ],
+    )
+    doc = await build_dashboard_html(
+        cfg,
+        game_page,
+        mode="tablet",
+        viewport_width=vw,
+        viewport_height=vh,
+        dpr=1.0,
+    )
+    return HTMLResponse(content=doc, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/kiosk/widgets/{page_id}")
 async def kiosk_widget_updates(
     page_id: str,

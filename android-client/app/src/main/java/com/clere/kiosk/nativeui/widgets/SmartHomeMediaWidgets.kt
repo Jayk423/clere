@@ -116,13 +116,14 @@ data class WebOverlaySpec(
     val autoOpenGame: String = "",
 )
 
-/** Tactile pill brightness slider matching Studio's Molten Silica slider bar with icon thumb. */
+/** Tactile pill brightness slider matching Studio's slider bar across all dark & light themes. */
 @Composable
 private fun ClerePillSlider(
     valuePct: Float,
     isOn: Boolean,
     accentColor: Color,
     isFan: Boolean,
+    palette: ClerePalette,
     onValueChange: (Float) -> Unit,
     onCommit: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -130,13 +131,14 @@ private fun ClerePillSlider(
     val latestOnChange by rememberUpdatedState(onValueChange)
     val latestOnCommit by rememberUpdatedState(onCommit)
     val frac = (if (isOn) valuePct else 0f).coerceIn(0f, 100f) / 100f
+    val pctTextColor = if (palette.isDark || palette.themeId == "antique_os") Color(0xE6FFFFFF) else Color(0xCC0F172A)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(40.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(Color(0x990A0E17))
-            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(999.dp))
+            .background(palette.sliderTrackBg)
+            .border(1.dp, palette.innerTileBorder, RoundedCornerShape(999.dp))
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val pct = ((offset.x / size.width.toFloat()) * 100f).coerceIn(1f, 100f)
@@ -160,42 +162,71 @@ private fun ClerePillSlider(
                 )
             }
     ) {
-        if (isOn && frac > 0.01f) {
+        val thumbSize = 32.dp
+        val inset = 4.dp
+        val minFillWidth = thumbSize + inset * 2
+        val fillWidth = (minFillWidth + (maxWidth - minFillWidth).coerceAtLeast(0.dp) * frac).coerceAtMost(maxWidth)
+
+        if (isOn && frac > 0.005f) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(frac.coerceAtLeast(0.14f))
+                    .width(fillWidth)
                     .clip(RoundedCornerShape(999.dp))
                     .background(
                         Brush.horizontalGradient(
-                            listOf(accentColor.copy(alpha = 0.55f), accentColor.copy(alpha = 0.92f))
+                            listOf(accentColor.copy(alpha = 0.55f), accentColor.copy(alpha = 0.94f))
                         )
+                    ),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = inset)
+                        .size(thumbSize)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF8FAFC)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isFan) Icons.Rounded.Air else Icons.Rounded.WbSunny,
+                        contentDescription = null,
+                        tint = Color(0xFF0F172A),
+                        modifier = Modifier.size(18.dp),
                     )
-            )
-        }
-        // Circular icon thumb
-        val thumbSize = 32.dp
-        val maxOffset = (maxWidth - thumbSize - 8.dp).coerceAtLeast(0.dp)
-        Box(
-            modifier = Modifier
-                .padding(start = 4.dp + maxOffset * frac)
-                .align(Alignment.CenterStart)
-                .size(thumbSize)
-                .clip(CircleShape)
-                .background(Color(0xFFF8FAFC)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (isFan) Icons.Rounded.Air else Icons.Rounded.WbSunny,
-                contentDescription = null,
-                tint = Color(0xFF0F172A),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        if (!isOn) {
+                }
+            }
+            if (frac < 0.78f) {
+                Text(
+                    text = "${valuePct.toInt()}%",
+                    color = pctTextColor,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 14.dp),
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .padding(start = inset)
+                    .align(Alignment.CenterStart)
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF8FAFC)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isFan) Icons.Rounded.Air else Icons.Rounded.WbSunny,
+                    contentDescription = null,
+                    tint = Color(0xFF0F172A),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Text(
                 text = "0%",
-                color = Color(0xCCFFFFFF),
+                color = pctTextColor,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
@@ -220,21 +251,22 @@ private fun ClereControlTile(
     glowColor: Color,
     palette: ClerePalette,
     onToggle: (Boolean) -> Unit,
+    onCardClick: (() -> Unit)? = null,
     onSliderChange: (Float) -> Unit,
     onSliderCommit: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tileShape = RoundedCornerShape(18.dp)
-    val bgBrush = if (isOn) {
-        Brush.verticalGradient(
-            listOf(glowColor.copy(alpha = 0.28f), Color(0xCC0D121F))
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color(0xCC121724), Color(0xD90A0E18))
-        )
+    val isAntiqueActive = palette.themeId == "antique_os" && isOn
+    val tileTextPrimary = if (isAntiqueActive) Color.White else palette.textPrimary
+    val tileTextSecondary = if (isAntiqueActive) Color(0xFFDCE6FF) else palette.textSecondary
+    val bgBrush = when {
+        isAntiqueActive -> Brush.horizontalGradient(listOf(Color(0xFF0F1E8C), Color(0xFF1A2DB5)))
+        isOn && palette.isDark -> Brush.verticalGradient(listOf(glowColor.copy(alpha = 0.28f), palette.innerTileBg))
+        isOn && !palette.isDark -> Brush.horizontalGradient(listOf(glowColor.copy(alpha = 0.24f), palette.innerTileBg))
+        else -> Brush.verticalGradient(listOf(palette.innerTileBg, palette.innerTileBg))
     }
-    val borderColor = if (isOn) glowColor.copy(alpha = 0.72f) else Color(0x28FFFFFF)
+    val borderColor = if (isOn) glowColor.copy(alpha = 0.72f) else palette.innerTileBorder
 
     Column(
         modifier = modifier
@@ -242,7 +274,9 @@ private fun ClereControlTile(
             .clip(tileShape)
             .background(bgBrush)
             .border(if (isOn) 1.5.dp else 1.dp, borderColor, tileShape)
-            .clickable(enabled = toggleable) { onToggle(!isOn) }
+            .clickable(enabled = toggleable || onCardClick != null) {
+                if (onCardClick != null) onCardClick() else onToggle(!isOn)
+            }
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -256,14 +290,14 @@ private fun ClereControlTile(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(if (isOn) glowColor.copy(alpha = 0.22f) else Color(0x1EFFFFFF))
-                    .border(1.dp, if (isOn) glowColor.copy(alpha = 0.65f) else Color(0x26FFFFFF), RoundedCornerShape(11.dp)),
+                    .background(if (isOn) glowColor.copy(alpha = 0.22f) else palette.sliderTrackBg)
+                    .border(1.dp, if (isOn) glowColor.copy(alpha = 0.65f) else palette.innerTileBorder, RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isOn) glowColor else Color(0xDDF8FAFC),
+                    tint = if (isOn) (if (isAntiqueActive) Color.White else glowColor) else tileTextPrimary.copy(alpha = 0.8f),
                     modifier = Modifier.size(21.dp),
                 )
             }
@@ -273,7 +307,7 @@ private fun ClereControlTile(
             ) {
                 Text(
                     text = statusText,
-                    color = if (isOn) glowColor else Color(0xCCCBD5E1),
+                    color = if (isOn) (if (isAntiqueActive) Color(0xFFFBBF24) else glowColor) else tileTextSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -287,8 +321,8 @@ private fun ClereControlTile(
                             checkedTrackColor = glowColor,
                             checkedBorderColor = Color.Transparent,
                             uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Color(0x38FFFFFF),
-                            uncheckedBorderColor = Color(0x44FFFFFF),
+                            uncheckedTrackColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0x330F172A),
+                            uncheckedBorderColor = palette.innerTileBorder,
                         ),
                     )
                 }
@@ -299,7 +333,7 @@ private fun ClereControlTile(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = label,
-                color = Color(0xFFF8FAFC),
+                color = tileTextPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
@@ -308,7 +342,7 @@ private fun ClereControlTile(
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle.uppercase(),
-                    color = Color(0x99CBD5E1),
+                    color = tileTextSecondary,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.8.sp,
@@ -324,6 +358,7 @@ private fun ClereControlTile(
                 isOn = isOn,
                 accentColor = glowColor,
                 isFan = isFan,
+                palette = palette,
                 onValueChange = onSliderChange,
                 onCommit = onSliderCommit,
             )
@@ -333,13 +368,13 @@ private fun ClereControlTile(
                     .fillMaxWidth()
                     .height(38.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isOn) glowColor.copy(alpha = 0.25f) else Color(0x88141A28))
-                    .border(1.dp, if (isOn) glowColor.copy(alpha = 0.55f) else Color(0x28FFFFFF), RoundedCornerShape(999.dp)),
+                    .background(if (isOn) glowColor.copy(alpha = 0.25f) else palette.sliderTrackBg)
+                    .border(1.dp, if (isOn) glowColor.copy(alpha = 0.55f) else palette.innerTileBorder, RoundedCornerShape(999.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = if (isOn) "● Tap to turn off" else "● Tap to turn on",
-                    color = if (isOn) Color.White else Color(0xCCCBD5E1),
+                    color = if (isOn) tileTextPrimary else tileTextSecondary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -352,7 +387,7 @@ private fun ClereControlTile(
 fun HomeAssistantWidgetContent(
     widget: NativeWidget,
     palette: ClerePalette,
-    repo: BundleRepository,
+    repo: BundleRepository? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val entities = widget.data.optJSONArray("entities") ?: widget.data.optJSONArray("items")
@@ -417,14 +452,14 @@ fun HomeAssistantWidgetContent(
                                 onToggle = { next ->
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     optimisticOn = next
-                                    repo.toggleHaEntity(entityId)
+                                    repo?.toggleHaEntity(entityId)
                                 },
                                 onSliderChange = { v ->
                                     sliderVal = v
                                     if (!optimisticOn) optimisticOn = true
                                 },
                                 onSliderCommit = { pct ->
-                                    repo.controlHaEntity(entityId, if (isFan) "percentage" else "brightness", pct)
+                                    repo?.controlHaEntity(entityId, if (isFan) "percentage" else "brightness", pct)
                                 },
                             )
                         }
@@ -439,10 +474,11 @@ fun HomeAssistantWidgetContent(
 fun PhilipsHueWidgetContent(
     widget: NativeWidget,
     palette: ClerePalette,
-    repo: BundleRepository,
+    repo: BundleRepository? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val items = widget.data.optJSONArray("items")
+    var detailRoom by remember { mutableStateOf<Triple<String, String, Pair<Boolean, Int>>?>(null) }
     if (items == null || items.length() == 0) {
         Column(modifier = Modifier.fillMaxSize()) {
             WidgetHeader(widget.title.ifBlank { "Philips Hue" }, widget, palette)
@@ -453,7 +489,7 @@ fun PhilipsHueWidgetContent(
     val count = minOf(items.length(), 12)
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val cols = when {
-            count >= 7 && maxWidth >= 780.dp -> 4
+            (count == 4 || count >= 7) && maxWidth >= 780.dp -> 4
             count >= 3 && maxWidth >= 560.dp -> 3
             count >= 2 && maxWidth >= 340.dp -> 2
             else -> 1
@@ -503,14 +539,17 @@ fun PhilipsHueWidgetContent(
                                 onToggle = { next ->
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     optimisticOn = next
-                                    repo.toggleHueItem(itemId)
+                                    repo?.toggleHueItem(itemId)
                                 },
+                                onCardClick = if (itemId.isNotBlank() && kind != "scene") {
+                                    { detailRoom = Triple(itemId, label, Pair(optimisticOn, sliderVal.toInt())) }
+                                } else null,
                                 onSliderChange = { v ->
                                     sliderVal = v
                                     if (!optimisticOn) optimisticOn = true
                                 },
                                 onSliderCommit = { pct ->
-                                    repo.controlHueItem(itemId, "brightness", pct)
+                                    repo?.controlHueItem(itemId, "brightness", pct)
                                 },
                             )
                         }
@@ -518,6 +557,18 @@ fun PhilipsHueWidgetContent(
                 }
             }
         }
+    }
+
+    val openRoom = detailRoom
+    if (openRoom != null) {
+        HueRoomDetailModal(
+            itemId = openRoom.first,
+            initialLabel = openRoom.second,
+            initialOn = openRoom.third.first,
+            initialBrightness = openRoom.third.second,
+            repo = repo,
+            onDismiss = { detailRoom = null },
+        )
     }
 }
 
@@ -576,7 +627,12 @@ fun PhotoWidgetContent(widget: NativeWidget, palette: ClerePalette) {
 }
 
 @Composable
-fun HaCameraWidgetContent(widget: NativeWidget, palette: ClerePalette) {
+fun HaCameraWidgetContent(
+    widget: NativeWidget,
+    palette: ClerePalette,
+    pageId: String = "",
+    repo: BundleRepository? = null,
+) {
     val dataUri = widget.data.optString("data_uri", "")
     val entityId = widget.data.optString("entity_id", widget.settings.optString("entity_id", ""))
     val fallbackName = entityId.substringAfter(".").replace("_", " ")
@@ -584,8 +640,13 @@ fun HaCameraWidgetContent(widget: NativeWidget, palette: ClerePalette) {
     val label = widget.title.ifBlank { widget.settings.optString("label", "") }.ifBlank { fallbackName }.ifBlank { "Camera" }
     val updated = widget.data.optString("captured_at", widget.data.optString("updated_at", ""))
     val bmp = remember(dataUri) { if (dataUri.isNotBlank()) decodeDataUriBitmap(dataUri) else null }
+    var showModal by remember { mutableStateOf(false) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable { showModal = true }
+    ) {
         if (bmp != null) {
             Image(
                 bitmap = bmp.asImageBitmap(),
@@ -612,6 +673,17 @@ fun HaCameraWidgetContent(widget: NativeWidget, palette: ClerePalette) {
             Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF34D399)))
             Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
+        // Subtle top-right expand badge indicating tap-to-enlarge
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0x99090D16))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text("⤢", color = Color(0xFFE2E8F0), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
         // Bottom-right timestamp pill
         if (updated.isNotBlank()) {
             Box(
@@ -626,14 +698,27 @@ fun HaCameraWidgetContent(widget: NativeWidget, palette: ClerePalette) {
             }
         }
     }
+
+    if (showModal) {
+        CameraDetailModal(
+            title = label,
+            initialDataUri = dataUri,
+            initialCapturedAt = updated,
+            initialError = widget.data.optString("error", ""),
+            pageId = pageId,
+            widgetId = widget.id,
+            repo = repo,
+            onDismiss = { showModal = false },
+        )
+    }
 }
 
 @Composable
 fun LauncherWidgetContent(
     widget: NativeWidget,
     palette: ClerePalette,
-    controller: DeviceController,
-    onRunTabletAction: (String) -> Unit,
+    controller: DeviceController? = null,
+    onRunTabletAction: (String) -> Unit = {},
     onOpenWebOverlay: (WebOverlaySpec) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
@@ -682,15 +767,15 @@ fun LauncherWidgetContent(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xAA0C111E))
-                                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                                .background(palette.innerTileBg)
+                                .border(1.dp, palette.innerTileBorder, RoundedCornerShape(14.dp))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     when {
-                                        targetType == "android_app" && pkg.isNotBlank() -> controller.launchApp(pkg)
+                                        targetType == "android_app" && pkg.isNotBlank() -> controller?.launchApp(pkg)
                                         targetType == "tablet_action" && tAction.isNotBlank() -> onRunTabletAction(tAction)
                                         targetUrl.isNotBlank() && targetUrl != "#" -> onOpenWebOverlay(WebOverlaySpec(title = label, url = targetUrl))
-                                        pkg.isNotBlank() -> controller.launchApp(pkg)
+                                        pkg.isNotBlank() -> controller?.launchApp(pkg)
                                         tAction.isNotBlank() -> onRunTabletAction(tAction)
                                     }
                                 }
@@ -795,8 +880,8 @@ fun WebWidgetSlot(
                             view?.evaluateJavascript(
                                 """
                                 (function(){
-                                  if (window.__clereNativeBridge) return;
-                                  window.__clereNativeBridge = true;
+                                  if (window.__clereNativeBridgeLoaded) return;
+                                  window.__clereNativeBridgeLoaded = true;
                                   window.addEventListener('message', function(ev) {
                                     var d = ev && ev.data;
                                     if (!d || typeof d !== 'object') return;
@@ -820,12 +905,13 @@ fun WebWidgetSlot(
                                 return true
                             }
                             @JavascriptInterface fun openGame(gameId: String) {
+                                val gUrl = repo.resolveServerUrl("/api/kiosk/game/${URLEncoder.encode(gameId, "UTF-8")}")
                                 post {
                                     latestOpenOverlay(
                                         WebOverlaySpec(
                                             title = gameId.replace("_", " ").replaceFirstChar { it.uppercase() },
-                                            url = kioskUrl,
-                                            autoOpenGame = gameId,
+                                            url = gUrl,
+                                            autoOpenGame = "",
                                         )
                                     )
                                 }

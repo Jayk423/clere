@@ -3069,9 +3069,9 @@
         <span class="lbl-help">Kiosk Theme${helpTipHtml("Choose Molten Silica or Mid-Century Modern (Warm Parchment Light / Walnut Dark) for this page.", "Kiosk Theme")}</span>
         <select id="pm-theme">
           <option value="" ${!curTheme ? "selected" : ""}>Default (${escapeAttr((config.tablet_display && config.tablet_display.theme) || "ambient_dark")})</option>
-          <option value="ambient_dark" ${curTheme === "ambient_dark" ? "selected" : ""}>Ambient Dark (Molten Silica)</option>
-          <option value="glass_light" ${curTheme === "glass_light" ? "selected" : ""}>Molten Silica Light</option>
-          <option value="ambient_auto" ${curTheme === "ambient_auto" ? "selected" : ""}>Ambient Auto (Day/Night)</option>
+          <option value="ambient_auto" ${curTheme === "ambient_auto" ? "selected" : ""}>Molten Silica (Auto)</option>
+          <option value="glass_light" ${curTheme === "glass_light" ? "selected" : ""}>Molten Silica (Light)</option>
+          <option value="ambient_dark" ${curTheme === "ambient_dark" ? "selected" : ""}>Molten Silica (Dark)</option>
           <option value="mcm_light" ${curTheme === "mcm_light" ? "selected" : ""}>Mid-Century Light (Parchment)</option>
           <option value="mcm_dark" ${curTheme === "mcm_dark" ? "selected" : ""}>Mid-Century Dark (Walnut)</option>
           <option value="mcm_auto" ${curTheme === "mcm_auto" ? "selected" : ""}>Mid-Century Auto (System)</option>
@@ -7315,9 +7315,9 @@
     const w = eff.w;
     const h = eff.h;
     const themeLabels = {
-      ambient_dark: "Ambient Dark",
-      glass_light: "Molten Silica Light",
-      ambient_auto: "Ambient Auto",
+      ambient_dark: "Molten Silica (Dark)",
+      glass_light: "Molten Silica (Light)",
+      ambient_auto: "Molten Silica (Auto)",
       mcm_light: "Mid-Century Light",
       mcm_dark: "Mid-Century Dark",
       mcm_auto: "Mid-Century Auto",

@@ -57,7 +57,7 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 - **Touch Gestures & Hot Corners**: Swipe page turns, widget scrolling, Quick Settings & Page Picker overlays (with idle auto-dismiss), soft standby, Battery Save stages, and `cyttsp` capacitive ghost-touch filtering.
 
 ### Tablet & Wall Kiosk Mode
-- **Modern, Mid-Century Modern & Retro OS Themes** (Light, Dark, or Auto system-synced) with **Molten Silica** frosted cards, per-card accent tints, and WCAG auto-contrast.
+- **Modern, Mid-Century Modern & Retro OS Themes** — including **Molten Silica (Auto / Light / Dark)** Liquid Glass with optical backdrop refraction, **Mid-Century Modern**, **Antique OS** (Aero Glass, Win 98 Solid, Win 10 Acrylic, Gadget), and **Orchard OS** (Aqua Glass, OS 9 Platinum pinstripes, Dark Vibrancy, Widget) — plus per-card accent tints and WCAG auto-contrast.
 - **Seamless Looping Video Wallpapers** with automatic `ffmpeg` crossfade optimization on upload.
 - **Zero-Refresh Tactile Smart Home Controls**: Physical pill toggle switches, direct-pointer brightness/fan-speed/cover sliders with wordless processing feedback, color & warmth swatches, and live WebSocket / SSE state sync.
 - **Drag-and-Drop Quick Launcher**: Launch URLs, tablet actions, or discovered native Android apps complete with real app icons synced from the tablet.
@@ -65,7 +65,8 @@ Every Surface setting (`Solid`, `Glass`, `Soft Veil`, `Clear`) maps to a distinc
 
 ### Clere Android Kiosk APK & Device Management *(Self-Hosted)*
 - **Unified Studio ↔ Device Management Console (`/devices/`)**: Switch instantaneously between **Studio** and **Device Management** from the top header switch without reloading — preserving unsaved Studio edits and jumping straight from any managed page into Studio.
-- **Native Android Kiosk App (`android-client/`)**: Hardware-accelerated full-screen WebView kiosk with persistent outbound WebSocket telemetry and RPC (`backend/app/tablet_hub.py`) — no cloud dependency or third-party kiosk license required.
+- **Native Jetpack Compose Android Kiosk App (`android-client/`)**: Pure Jetpack Compose widget renderer (`WidgetRouter` + `/api/kiosk/v2/bundle`) with 60/120fps `HorizontalPager`, hardware-decoded offline-cached **Media3 ExoPlayer** (`TextureView`) video wallpapers, optical **Molten Silica Liquid Glass** refraction, native interactive detail modals (Solar Arc, Weather, Events + QR, Stocks AI Brief, News AI TL;DR + QR, Hue Rooms & Scenes), `InAppWebOverlay` for URLs/games, and persistent outbound WebSocket telemetry & RPC (`backend/app/tablet_hub.py`).
+- **Dual-Target Widget Parity**: All widgets are maintained in parity across both Studio/Browser (`html_builder.py`) and Native Android Compose (`android-client/.../nativeui/`), verified locally with Roborazzi JVM Compose screenshot tests (`./gradlew :app:recordRoborazziDebug`).
 - **One-Scan QR Auto-Enrollment & Zero-Touch MDM**: Click **Add Device** in **Device Management** to scan a QR code and auto-create/pair a new tablet in one step, or provision Device Owner MDM via Zero-Touch QR / ADB.
 - **Sparse Tri-State Policies & Fleet Controls**: Layer reusable Global, Tablet, and E-Ink policies (Location, Quiet Hours, Display, Motion Wake, Guardrails & PIN, Scheduled Reboot, Allowed Apps, and Page Assignments) with priority ordering, effective-configuration previews, bulk Wake/Sleep/Reload/OTA actions, and live remote screen/touch control.
 - **Live Telemetry & Hardware Controls**: Real-time battery/temperature, Wi-Fi signal, RAM/storage, live screenshots, Wake/Sleep/Blackout, native **Auto Brightness** + manual brightness slider, and front-camera **Motion Wake** (camera activates only while the screen is asleep).

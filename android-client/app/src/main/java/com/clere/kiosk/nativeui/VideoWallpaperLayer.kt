@@ -48,11 +48,8 @@ fun PageBackgroundLayer(
     repo: BundleRepository,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(palette.bgTop, palette.bgBottom)))
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        ClereThemeBackdrop(palette = palette)
         if (bg.kind == "video" && bg.videoId.isNotBlank() && bg.videoPath.isNotBlank()) {
             ExoVideoWallpaper(
                 videoId = bg.videoId,

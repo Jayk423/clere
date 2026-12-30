@@ -54,15 +54,16 @@ def _sanitize_widget_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
 def _extract_widget_style(w: WidgetConfig) -> Dict[str, Any]:
     """Normalize visual styling metadata from WidgetConfig + widget.settings."""
     s = w.settings or {}
+    eff_backdrop = "transparent" if w.transparent_bg else (w.backdrop or s.get("card_style") or "glass")
     return {
-        "card_style": s.get("card_style") or "glass",
-        "accent_color": str(s.get("accent_color") or ""),
-        "text_color": str(s.get("text_color") or ""),
-        "card_tint": str(s.get("card_tint") or "neutral"),
-        "tint_opacity": float(s.get("tint_opacity") or 0.42),
-        "font_scale": float(s.get("font_scale") or 1.0),
+        "card_style": str(eff_backdrop),
+        "accent_color": str(w.accent_color or s.get("accent_color") or ""),
+        "text_color": str(w.text_color or s.get("text_color") or ""),
+        "card_tint": str(w.card_tint or s.get("card_tint") or "neutral"),
+        "tint_opacity": float(w.tint_opacity if w.tint_opacity is not None else (s.get("tint_opacity") or 0.42)),
+        "font_scale": float(w.font_scale if w.font_scale is not None else (s.get("font_scale") or 1.0)),
         "hide_header": bool(s.get("hide_header", False)),
-        "borderless": bool(s.get("borderless", False)),
+        "borderless": bool((not w.show_border) or s.get("borderless", False)),
     }
 
 

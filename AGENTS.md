@@ -101,8 +101,16 @@ DASHBOARDS_MEDIA_DIR=/tmp/clere-dev/media \
 - **Unified Studio ↔ Device Management SPA**: Studio (`#view-studio`) and Device Management (`#view-devices`) live inside `frontend/index.html` and switch instantaneously via `window.ClereShell.switchView(...)` + `history.pushState` (`/` ↔ `/devices/`). Both `app.js` and `mdm.js` compute an immutable `ROOT_BASE` at boot from `document.baseURI` (with `<base href="../">` injected by `main.py` on `/devices/`) so API calls and links stay safe under reverse-proxy subpath mounts and Home Assistant Ingress.
 - **Scoped Device Management CSS & Checkboxes**: Keep all Device Management rules in `frontend/mdm.css` scoped under `#view-devices` / `#topbar-devices-controls`. Because `frontend/style.css` globally styles `input[type="checkbox"]` as `34×20px` pill toggles, selection checkboxes inside `#view-devices` (such as `.mdm-col-check` and `.mdm-chip-check`) must explicitly reset `appearance: auto; -webkit-appearance: checkbox;` and `::after { content: none; display: none; }` so they do not render as squished pill switches.
 
-### Dual Display Rendering (`html_builder.py`)
-- Every widget must degrade cleanly between **full-color interactive Tablet Kiosk** mode and **high-contrast monochrome E-Ink** mode (`is_tablet` / device mode flags).
+### Dual Display Rendering (`html_builder.py`) & Native Android Compose Parity (MANDATORY)
+- Clere renders dashboards across **three targets**:
+  1. **E-Ink Displays** (`backend/app/html_builder.py` monochrome/grayscale via Chromium → `push_hub.py`).
+  2. **Browser Tablet Kiosk & Studio Preview** (`backend/app/html_builder.py` + `frontend/kiosk.js`).
+  3. **Native Android Kiosk APK** (`android-client/app/src/main/java/com/clere/kiosk/nativeui/` — Pure Jetpack Compose `WidgetRouter` + `/api/kiosk/v2/bundle` via `backend/app/native_bundle.py`, with Media3 ExoPlayer `TextureView` video wallpapers and `InAppWebOverlay` for URLs/games).
+- **MANDATORY Dual-Target Widget Rule:** Whenever you **add a new widget** or **modify an existing widget** (layout, scaling, settings, data keys, interactive detail modals, or theme/style variations), you **MUST** update **both**:
+  - **Web / Studio / E-Ink:** `backend/app/html_builder.py` + `frontend/kiosk.js` (and `frontend/app.js` inspector if settings changed).
+  - **Native Android Compose App:** `backend/app/native_bundle.py` (typed JSON payload & `_extract_widget_style`) + `android-client/.../nativeui/widgets/` (`TimeWeatherWidgets.kt`, `ProductivityWidgets.kt`, `SmartHomeMediaWidgets.kt`, `NativeDetailModals.kt`, `WidgetRouter.kt`) + `ClereTheme.kt` (if theme/surface tokens changed).
+- **Theme & Surface Parity:** Every widget must use `ClerePalette` tokens (never hardcoded dark backgrounds/text) so all 6 themes (**Molten Silica Dark/Light/Auto**, **MCM Light/Dark/Auto**, **Antique OS** 4 Windows eras, and **Orchard OS** 4 macOS eras) and all per-widget `backdrop` / `card_tint` / `text_color` / `show_border` variations replicate identically.
+- **Fast Local Visual Parity Loop (Before Installing APK):** Use the Roborazzi JVM Compose screenshot tests (`WidgetParityScreenshotTest.kt`, `ThemeParityScreenshotTest.kt`) via `:app:recordRoborazziDebug` and compare generated Compose PNGs side-by-side against local Studio Chrome reference PNGs before running `adb install -r` on a tablet.
 - Avoid CSS animations, translucent blurs, or faint gray-on-gray text in E-Ink mode — E-Ink relies on crisp borders, solid contrast, and minimal dirty-rect churn.
 
 ### Data Fetchers (`backend/app/fetchers/`)

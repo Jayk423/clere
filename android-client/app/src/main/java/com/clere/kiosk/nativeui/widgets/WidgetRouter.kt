@@ -19,6 +19,7 @@ import com.clere.kiosk.nativeui.KioskBundle
 import com.clere.kiosk.nativeui.NativePage
 import com.clere.kiosk.nativeui.NativeWidget
 import com.clere.kiosk.nativeui.parseHexColorOrNull
+import com.clere.kiosk.nativeui.resolveWidgetPalette
 
 @Composable
 fun RenderNativeWidget(
@@ -54,42 +55,47 @@ fun RenderNativeWidget(
             contentPadding = 0.dp,
             modifier = Modifier.fillMaxSize(),
         ) {
-            HaCameraWidgetContent(widget, palette)
+            HaCameraWidgetContent(widget, palette, page.id, repo)
         }
         return
     }
 
+    val cardTitle = widget.title.ifBlank {
+        widget.type.replace("_", " ").split(" ").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+    }
+    val wPalette = resolveWidgetPalette(palette, widget.style)
     ClereCard(
         style = widget.style,
         palette = palette,
         contentPadding = if (widget.type in listOf("home_assistant", "philips_hue")) 10.dp else 14.dp,
+        title = cardTitle,
         modifier = Modifier.fillMaxSize(),
     ) {
         when (widget.type) {
-            "clock" -> ClockWidgetContent(widget, bundle.timezone, palette)
-            "date" -> DateWidgetContent(widget, bundle.timezone, palette)
-            "weather" -> WeatherWidgetContent(widget, palette)
-            "hourly_weather" -> HourlyWeatherWidgetContent(widget, palette)
-            "sun_moon_aqi" -> SunMoonAqiWidgetContent(widget, palette)
-            "world_clock" -> WorldClockWidgetContent(widget, palette)
-            "calendar" -> CalendarWidgetContent(widget, palette)
-            "mini_calendar" -> MiniCalendarWidgetContent(widget, palette)
-            "todos" -> TodosWidgetContent(widget, page.id, palette, repo)
-            "habits" -> HabitsWidgetContent(widget, page.id, palette, repo)
-            "countdown" -> CountdownWidgetContent(widget, palette)
-            "workday" -> WorkdayWidgetContent(widget, palette)
-            "quote" -> QuoteWidgetContent(widget, page.id, palette, repo)
-            "feeds" -> FeedsWidgetContent(widget, palette)
-            "stocks" -> StocksWidgetContent(widget, palette)
-            "uptime" -> UptimeWidgetContent(widget, palette)
-            "local_events" -> LocalEventsWidgetContent(widget, palette)
-            "on_this_day" -> OnThisDayWidgetContent(widget, palette)
-            "photo" -> PhotoWidgetContent(widget, palette)
-            "home_assistant" -> HomeAssistantWidgetContent(widget, palette, repo)
-            "philips_hue" -> PhilipsHueWidgetContent(widget, palette, repo)
-            "kiosk_launcher" -> LauncherWidgetContent(widget, palette, controller, onRunTabletAction, onOpenWebOverlay)
+            "clock" -> ClockWidgetContent(widget, bundle.timezone, wPalette)
+            "date" -> DateWidgetContent(widget, bundle.timezone, wPalette)
+            "weather" -> WeatherWidgetContent(widget, wPalette, page.id, repo)
+            "hourly_weather" -> HourlyWeatherWidgetContent(widget, wPalette, page.id, repo)
+            "sun_moon_aqi" -> SunMoonAqiWidgetContent(widget, wPalette, page.id, repo)
+            "world_clock" -> WorldClockWidgetContent(widget, wPalette)
+            "calendar" -> CalendarWidgetContent(widget, wPalette)
+            "mini_calendar" -> MiniCalendarWidgetContent(widget, wPalette)
+            "todos" -> TodosWidgetContent(widget, page.id, wPalette, repo)
+            "habits" -> HabitsWidgetContent(widget, page.id, wPalette, repo)
+            "countdown" -> CountdownWidgetContent(widget, wPalette)
+            "workday" -> WorkdayWidgetContent(widget, wPalette)
+            "quote" -> QuoteWidgetContent(widget, page.id, wPalette, repo)
+            "feeds" -> FeedsWidgetContent(widget, wPalette, repo, onOpenWebOverlay)
+            "stocks" -> StocksWidgetContent(widget, wPalette, page.id, repo)
+            "uptime" -> UptimeWidgetContent(widget, wPalette)
+            "local_events" -> LocalEventsWidgetContent(widget, wPalette, page.id, repo)
+            "on_this_day" -> OnThisDayWidgetContent(widget, wPalette)
+            "photo" -> PhotoWidgetContent(widget, wPalette)
+            "home_assistant" -> HomeAssistantWidgetContent(widget, wPalette, repo)
+            "philips_hue" -> PhilipsHueWidgetContent(widget, wPalette, repo)
+            "kiosk_launcher" -> LauncherWidgetContent(widget, wPalette, controller, onRunTabletAction, onOpenWebOverlay)
             "ai_briefing", "ai_prompt", "text", "note", "sports" ->
-                GenericInfoWidgetContent(widget, palette)
+                GenericInfoWidgetContent(widget, wPalette)
             else -> WebWidgetSlot(
                 pageId = page.id,
                 widget = widget,
@@ -110,8 +116,9 @@ fun WidgetHeader(
     widget: NativeWidget,
     palette: ClerePalette,
 ) {
+    if (palette.chromeStyle != com.clere.kiosk.nativeui.CardChromeStyle.STANDARD) return
     if (widget.style.hideHeader || title.isBlank()) return
-    val txtColor = parseHexColorOrNull(widget.style.textColor) ?: palette.textSecondary
+    val txtColor = parseHexColorOrNull(widget.style.textColor) ?: palette.headerText
     Column {
         Text(
             text = title.uppercase(),

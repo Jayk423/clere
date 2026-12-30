@@ -234,6 +234,65 @@ class BundleRepository(
         postJson("/api/kiosk/interact", body)
     }
 
+    suspend fun fetchInteract(pageId: String, widgetId: String, itemIndex: Int = 0, fresh: Boolean = false): JSONObject? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val url = resolveServerUrl("/api/kiosk/interact")
+            if (url.isBlank()) return@withContext null
+            try {
+                val payload = JSONObject()
+                    .put("page_id", pageId)
+                    .put("widget_id", widgetId)
+                    .put("item_index", itemIndex)
+                    .put("fresh", fresh)
+                val req = Request.Builder()
+                    .url(url)
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                getClient().newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful || raw.isBlank()) null else JSONObject(raw)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "fetchInteract failed: ${e.message}")
+                null
+            }
+        }
+
+    suspend fun fetchAiTldr(payload: JSONObject): JSONObject? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val url = resolveServerUrl("/api/kiosk/ai-tldr")
+            if (url.isBlank()) return@withContext null
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                getClient().newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful || raw.isBlank()) null else JSONObject(raw)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "fetchAiTldr failed: ${e.message}")
+                null
+            }
+        }
+
+    suspend fun fetchHueDetail(itemId: String): JSONObject? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val url = resolveServerUrl("/api/kiosk/hue/detail?item_id=${URLEncoder.encode(itemId, "UTF-8")}")
+            if (url.isBlank()) return@withContext null
+            try {
+                val req = Request.Builder().url(url).get().build()
+                getClient().newCall(req).execute().use { resp ->
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful || raw.isBlank()) null else JSONObject(raw)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "fetchHueDetail failed: ${e.message}")
+                null
+            }
+        }
+
     private fun postJson(path: String, payload: JSONObject) {
         scope.launch {
             val url = resolveServerUrl(path)
@@ -253,6 +312,19 @@ class BundleRepository(
             } catch (e: Exception) {
                 Log.w(TAG, "POST $path failed: ${e.message}")
             }
+        }
+    }
+
+    fun downloadBytes(url: String): ByteArray? {
+        if (url.isBlank()) return null
+        return try {
+            val req = Request.Builder().url(url).get().build()
+            getClient().newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.bytes() else null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "downloadBytes($url) failed: ${e.message}")
+            null
         }
     }
 

@@ -23,6 +23,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,16 +84,39 @@ fun CalendarWidgetContent(widget: NativeWidget, palette: ClerePalette) {
 
 @Composable
 fun MiniCalendarWidgetContent(widget: NativeWidget, palette: ClerePalette) {
-    val monthLabel = widget.data.optString("month_label", widget.title.ifBlank { "Calendar" })
-    val weeks = widget.data.optJSONArray("weeks")
-    val todayDay = widget.data.optInt("today_day", -1)
+    val today = remember { java.time.LocalDate.now() }
+    val ym = remember { java.time.YearMonth.of(today.year, today.monthValue) }
+    val fallbackMonthLabel = remember(ym) {
+        "${ym.month.name.lowercase().replaceFirstChar { it.uppercase() }} ${ym.year}"
+    }
+    val monthLabel = widget.data.optString("month_label", "").ifBlank { fallbackMonthLabel }
+    val rawWeeks = widget.data.optJSONArray("weeks")
+    val todayDay = widget.data.optInt("today_day", today.dayOfMonth)
     val dayHeaders = listOf("SU", "MO", "TU", "WE", "TH", "FR", "SA")
 
+    val weeksGrid: List<List<Int>> = remember(rawWeeks, ym) {
+        if (rawWeeks != null && rawWeeks.length() > 0) {
+            buildList {
+                for (r in 0 until rawWeeks.length()) {
+                    val row = rawWeeks.optJSONArray(r) ?: continue
+                    add(List(row.length()) { c -> row.optInt(c, 0) })
+                }
+            }
+        } else {
+            val firstDow = ym.atDay(1).dayOfWeek.value % 7 // Sunday = 0
+            val daysInMonth = ym.lengthOfMonth()
+            val cells = MutableList(firstDow) { 0 } + (1..daysInMonth).toList()
+            val padded = cells + List((7 - (cells.size % 7)) % 7) { 0 }
+            padded.chunked(7)
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val scale = widget.style.fontScale
+        val titleSp = (maxHeight.value * 0.095f * scale).coerceIn(17f, 28f).sp
+        val hdrSp = (maxHeight.value * 0.062f * scale).coerceIn(11f, 17f).sp
+        val numSp = (maxHeight.value * 0.075f * scale).coerceIn(14f, 24f).sp
         val isLarge = maxHeight >= 280.dp
-        val titleSp = if (isLarge) 22.sp else 17.sp
-        val numSp = if (isLarge) 18.sp else 14.sp
-        val hdrSp = if (isLarge) 13.sp else 11.sp
 
         Column(modifier = Modifier.fillMaxSize()) {
             Text(
@@ -105,40 +133,36 @@ fun MiniCalendarWidgetContent(widget: NativeWidget, palette: ClerePalette) {
                         text = d,
                         color = palette.textSecondary,
                         fontSize = hdrSp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-            if (weeks != null && weeks.length() > 0) {
-                for (r in 0 until weeks.length()) {
-                    val row = weeks.optJSONArray(r) ?: continue
-                    Row(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (c in 0 until row.length()) {
-                            val dayVal = row.optInt(c, 0)
-                            val isToday = dayVal > 0 && dayVal == todayDay
+            weeksGrid.forEach { row ->
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    row.forEach { dayVal ->
+                        val isToday = dayVal > 0 && dayVal == todayDay
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Box(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isToday) palette.todayPillBg else Color.Transparent)
+                                    .padding(horizontal = if (isLarge) 12.dp else 9.dp, vertical = if (isLarge) 6.dp else 3.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isToday) palette.accent else Color.Transparent)
-                                        .padding(horizontal = if (isLarge) 12.dp else 8.dp, vertical = if (isLarge) 6.dp else 3.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = if (dayVal > 0) dayVal.toString() else "",
-                                        color = if (isToday) Color.White else palette.textPrimary,
-                                        fontSize = numSp,
-                                        fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Bold,
-                                    )
-                                }
+                                Text(
+                                    text = if (dayVal > 0) dayVal.toString() else "",
+                                    color = if (isToday) palette.todayPillText else palette.textPrimary,
+                                    fontSize = numSp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
                             }
                         }
                     }
@@ -149,35 +173,41 @@ fun MiniCalendarWidgetContent(widget: NativeWidget, palette: ClerePalette) {
 }
 
 @Composable
-fun LocalEventsWidgetContent(widget: NativeWidget, palette: ClerePalette) {
+fun LocalEventsWidgetContent(
+    widget: NativeWidget,
+    palette: ClerePalette,
+    pageId: String = "",
+    repo: BundleRepository? = null,
+) {
     val d = widget.data
     val loc = d.optString("location", widget.title.ifBlank { "Local Events" })
     val sourceSummary = d.optString("source_summary", "")
     val events = d.optJSONArray("events")
+    var selectedIdx by remember { mutableStateOf<Int?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = loc.uppercase(),
-                color = palette.textSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
+                color = palette.textPrimary.copy(alpha = 0.82f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (sourceSummary.isNotBlank()) {
-                Text(sourceSummary, color = palette.textSecondary, fontSize = 11.sp)
+                Text(sourceSummary, color = palette.textSecondary, fontSize = 12.sp)
             }
         }
 
         if (events == null || events.length() == 0) {
-            Text(d.optString("empty_hint", d.optString("error", "No upcoming local events")), color = palette.textSecondary, fontSize = 13.sp)
+            Text(d.optString("empty_hint", d.optString("error", "No upcoming local events")), color = palette.textSecondary, fontSize = 14.sp)
             return
         }
 
@@ -189,54 +219,76 @@ fun LocalEventsWidgetContent(widget: NativeWidget, palette: ClerePalette) {
                 val timeLbl = ev.optString("time_label", "")
                 val venue = ev.optString("venue", "")
                 val cat = ev.optString("category", "")
-                val isToday = ev.optBoolean("is_today", false)
 
-                Column {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { selectedIdx = idx }
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (dateLbl.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isToday) palette.accent else Color(0xE6F8FAFC))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = dateLbl,
-                                    color = if (isToday) Color.White else Color(0xFF0F172A),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                )
+                        Column(modifier = Modifier.width(96.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            if (dateLbl.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFFF8FAFC))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = dateLbl,
+                                        color = Color(0xFF0F172A),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            if (timeLbl.isNotBlank()) {
+                                Text(timeLbl, color = palette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                             }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = title,
                                 color = palette.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
+                                fontSize = (16f * widget.style.fontScale).sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val sub = listOf(timeLbl, venue).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (sub.isNotBlank()) {
-                                Text(sub, color = palette.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val meta = buildList {
+                                if (venue.isNotBlank()) add(venue)
+                                if (cat.isNotBlank()) add(cat.uppercase())
+                            }.joinToString(" · ")
+                            if (meta.isNotBlank()) {
+                                Text(meta, color = palette.textSecondary, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                        }
-                        if (cat.isNotBlank()) {
-                            Text(cat, color = palette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (idx < events.length() - 1) {
-                        HorizontalDivider(modifier = Modifier.padding(top = 8.dp), color = palette.cardBorder.copy(alpha = 0.5f))
+                        HorizontalDivider(modifier = Modifier.padding(top = 8.dp), color = palette.cardBorder.copy(alpha = 0.45f))
                     }
                 }
             }
         }
+    }
+
+    val openIdx = selectedIdx
+    if (openIdx != null && events != null) {
+        LocalEventDetailModal(
+            initialEvents = events,
+            initialIndex = openIdx,
+            location = loc,
+            pageId = pageId,
+            widgetId = widget.id,
+            repo = repo,
+            onDismiss = { selectedIdx = null },
+        )
     }
 }
 
@@ -395,35 +447,43 @@ fun CountdownWidgetContent(widget: NativeWidget, palette: ClerePalette) {
         }
         return
     }
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val count = minOf(items.length(), 4)
-        for (i in 0 until count) {
-            val c = items.optJSONObject(i) ?: continue
-            val lbl = c.optString("label", c.optString("name", ""))
-            val dateStr = c.optString("date_str", "")
-            val daysTxt = c.optString("display", "${c.optInt("days", 0)}d")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(lbl, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (dateStr.isNotBlank()) {
-                        Text(dateStr, color = palette.textSecondary, fontSize = 12.sp, maxLines = 1)
+        val rowH = (maxHeight.value / count.coerceAtLeast(1))
+        val titleSp = (rowH * 0.25f * widget.style.fontScale).coerceIn(16f, 24f).sp
+        val subSp = (rowH * 0.16f * widget.style.fontScale).coerceIn(12f, 16f).sp
+        val badgeSp = (rowH * 0.27f * widget.style.fontScale).coerceIn(18f, 26f).sp
+
+        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+            for (i in 0 until count) {
+                val c = items.optJSONObject(i) ?: continue
+                val lbl = c.optString("label", c.optString("name", ""))
+                val dateStr = c.optString("date_str", c.optString("date", ""))
+                val daysNum = if (c.has("days_left")) c.optInt("days_left", 0) else c.optInt("days", 0)
+                val daysTxt = c.optString("display", "").ifBlank { "${daysNum}d" }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(lbl, color = palette.textPrimary, fontSize = titleSp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (dateStr.isNotBlank()) {
+                            Text(dateStr, color = palette.textSecondary, fontSize = subSp, maxLines = 1)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.8.dp, palette.textPrimary.copy(alpha = 0.78f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(daysTxt, color = palette.textPrimary, fontSize = badgeSp, fontWeight = FontWeight.Black)
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.5.dp, palette.textPrimary.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(daysTxt, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                if (i < count - 1) {
+                    HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.55f))
                 }
-            }
-            if (i < count - 1) {
-                HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.55f))
             }
         }
     }
@@ -488,8 +548,15 @@ fun QuoteWidgetContent(
 }
 
 @Composable
-fun FeedsWidgetContent(widget: NativeWidget, palette: ClerePalette) {
+fun FeedsWidgetContent(
+    widget: NativeWidget,
+    palette: ClerePalette,
+    repo: BundleRepository? = null,
+    onOpenWebOverlay: (WebOverlaySpec) -> Unit = {},
+) {
     val items = widget.data.optJSONArray("items") ?: widget.data.optJSONArray("entries")
+    var selectedIdx by remember { mutableStateOf<Int?>(null) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         if (items == null || items.length() == 0) {
             WidgetHeader(widget.title.ifBlank { "Headlines" }, widget, palette)
@@ -497,65 +564,96 @@ fun FeedsWidgetContent(widget: NativeWidget, palette: ClerePalette) {
             return
         }
         val count = minOf(items.length(), 6)
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-            for (idx in 0 until count) {
-                val it = items.optJSONObject(idx) ?: continue
-                val src = it.optString("source", "")
-                val title = it.optString("title", "")
-                val summary = it.optString("summary", "")
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val rowH = maxHeight.value / count.coerceAtLeast(1)
+            val titleSp = (rowH * 0.24f * widget.style.fontScale).coerceIn(15f, 21f).sp
+            val sumSp = (rowH * 0.18f * widget.style.fontScale).coerceIn(12.5f, 16f).sp
+
+            Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                for (idx in 0 until count) {
+                    val it = items.optJSONObject(idx) ?: continue
+                    val src = it.optString("source", "")
+                    val title = it.optString("title", "")
+                    val summary = it.optString("summary", "")
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { selectedIdx = idx }
+                            .padding(vertical = 2.dp),
                     ) {
-                        if (src.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0x33F59E0B))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = src.uppercase(),
-                                    color = Color(0xFFF59E0B),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (src.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(Color(0xFFE05A2B))
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = src.uppercase(),
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
+                            Text(
+                                text = title,
+                                color = palette.textPrimary,
+                                fontSize = titleSp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                        Text(
-                            text = title,
-                            color = palette.textPrimary,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (summary.isNotBlank()) {
+                            Text(
+                                text = summary,
+                                color = palette.textSecondary,
+                                fontSize = sumSp,
+                                lineHeight = (sumSp.value * 1.28f).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    if (summary.isNotBlank()) {
-                        Text(
-                            text = summary,
-                            color = palette.textSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (idx < count - 1) {
+                        HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.45f))
                     }
-                }
-                if (idx < count - 1) {
-                    HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.45f))
                 }
             }
         }
     }
+
+    val openIdx = selectedIdx
+    if (openIdx != null && items != null) {
+        ArticleDetailModal(
+            items = items,
+            initialIndex = openIdx,
+            repo = repo,
+            onOpenUrl = { t, u -> onOpenWebOverlay(WebOverlaySpec(title = t, url = u)) },
+            onDismiss = { selectedIdx = null },
+        )
+    }
 }
 
 @Composable
-fun StocksWidgetContent(widget: NativeWidget, palette: ClerePalette) {
+fun StocksWidgetContent(
+    widget: NativeWidget,
+    palette: ClerePalette,
+    pageId: String = "",
+    repo: BundleRepository? = null,
+) {
     val quotes = widget.data.optJSONArray("quotes")
+    var selectedIdx by remember { mutableStateOf<Int?>(null) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         if (quotes == null || quotes.length() == 0) {
             WidgetHeader(widget.title.ifBlank { "Markets" }, widget, palette)
@@ -583,104 +681,134 @@ fun StocksWidgetContent(widget: NativeWidget, palette: ClerePalette) {
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { selectedIdx = 0 }
             ) {
-                Text(
-                    text = sym,
-                    color = palette.textPrimary,
-                    fontSize = (18f * widget.style.fontScale).sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(chgColor.copy(alpha = 0.16f))
-                        .border(1.dp, chgColor.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    val arrow = if (isUp) "▲ +" else "▼ "
-                    Text(
-                        text = "$arrow${"%.2f".format(pct)}%",
-                        color = chgColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            Text(
-                text = priceStr,
-                color = palette.textPrimary,
-                fontSize = (30f * widget.style.fontScale).sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+                val cardMaxH = maxHeight.value
+                val symSp = (cardMaxH * 0.11f * widget.style.fontScale).coerceIn(18f, 28f).sp
+                val priceSp = minOf(cardMaxH * 0.30f, maxWidth.value * 0.165f)
+                    .times(widget.style.fontScale)
+                    .coerceIn(34f, 76f).sp
 
-            if (pts.size >= 2) {
-                val minP = pts.minOrNull() ?: 0f
-                val maxP = pts.maxOrNull() ?: 1f
-                val span = (maxP - minP).coerceAtLeast(0.001f)
-                Canvas(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    val stepX = size.width / (pts.size - 1)
-                    val linePath = Path()
-                    val fillPath = Path()
-                    pts.forEachIndexed { idx, v ->
-                        val x = idx * stepX
-                        val y = size.height - ((v - minP) / span) * (size.height * 0.86f) - size.height * 0.06f
-                        if (idx == 0) {
-                            linePath.moveTo(x, y)
-                            fillPath.moveTo(x, size.height)
-                            fillPath.lineTo(x, y)
-                        } else {
-                            linePath.lineTo(x, y)
-                            fillPath.lineTo(x, y)
-                        }
-                    }
-                    fillPath.lineTo(size.width, size.height)
-                    fillPath.close()
-                    drawPath(fillPath, Brush.verticalGradient(listOf(sparkColor.copy(alpha = 0.28f), Color.Transparent)))
-                    drawPath(linePath, sparkColor, style = Stroke(width = 3f, cap = StrokeCap.Round))
-                }
-            }
-            return
-        }
-
-        WidgetHeader(widget.title.ifBlank { "Markets" }, widget, palette)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(minOf(quotes.length(), 10)) { idx ->
-                val q = quotes.optJSONObject(idx) ?: return@items
-                val sym = q.optString("symbol", "")
-                val priceNum = q.optDouble("price", Double.NaN)
-                val price = q.optString("price_str", if (priceNum.isNaN()) "—" else "$${"%.2f".format(priceNum)}")
-                val chg = if (q.has("pct")) q.optDouble("pct", 0.0) else q.optDouble("change_pct", 0.0)
-                val chgColor = if (chg >= 0) palette.positive else palette.negative
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(sym, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(price, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = sym,
+                            color = palette.textPrimary,
+                            fontSize = symSp,
+                            fontWeight = FontWeight.Black,
+                        )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(chgColor.copy(alpha = 0.16f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .border(1.dp, chgColor.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("${if (chg >= 0) "+" else ""}${"%.2f".format(chg)}%", color = chgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            val arrow = if (isUp) "▲ +" else "▼ "
+                            Text(
+                                text = "$arrow${"%.2f".format(pct)}%",
+                                color = chgColor,
+                                fontSize = (symSp.value * 0.72f).coerceIn(13f, 18f).sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = priceStr,
+                        color = palette.textPrimary,
+                        fontSize = priceSp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1.2).sp,
+                        maxLines = 1,
+                    )
+
+                    if (pts.size >= 2) {
+                        val minP = pts.minOrNull() ?: 0f
+                        val maxP = pts.maxOrNull() ?: 1f
+                        val span = (maxP - minP).coerceAtLeast(0.001f)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((cardMaxH * 0.28f).coerceIn(34f, 72f).dp)
+                        ) {
+                            val stepX = size.width / (pts.size - 1)
+                            val linePath = Path()
+                            val fillPath = Path()
+                            pts.forEachIndexed { idx, v ->
+                                val x = idx * stepX
+                                val y = size.height - ((v - minP) / span) * (size.height * 0.82f) - size.height * 0.08f
+                                if (idx == 0) {
+                                    linePath.moveTo(x, y)
+                                    fillPath.moveTo(x, size.height)
+                                    fillPath.lineTo(x, y)
+                                } else {
+                                    linePath.lineTo(x, y)
+                                    fillPath.lineTo(x, y)
+                                }
+                            }
+                            fillPath.lineTo(size.width, size.height)
+                            fillPath.close()
+                            drawPath(fillPath, Brush.verticalGradient(listOf(sparkColor.copy(alpha = 0.28f), Color.Transparent)))
+                            drawPath(linePath, sparkColor, style = Stroke(width = 3f, cap = StrokeCap.Round))
+                        }
+                    }
+                }
+            }
+        } else {
+            WidgetHeader(widget.title.ifBlank { "Markets" }, widget, palette)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(minOf(quotes.length(), 10)) { idx ->
+                    val q = quotes.optJSONObject(idx) ?: return@items
+                    val sym = q.optString("symbol", "")
+                    val priceNum = q.optDouble("price", Double.NaN)
+                    val price = q.optString("price_str", if (priceNum.isNaN()) "—" else "$${"%.2f".format(priceNum)}")
+                    val chg = if (q.has("pct")) q.optDouble("pct", 0.0) else q.optDouble("change_pct", 0.0)
+                    val chgColor = if (chg >= 0) palette.positive else palette.negative
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { selectedIdx = idx }
+                            .padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(sym, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(price, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(chgColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text("${if (chg >= 0) "+" else ""}${"%.2f".format(chg)}%", color = chgColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    val openIdx = selectedIdx
+    if (openIdx != null && quotes != null) {
+        StockDetailModal(
+            quotes = quotes,
+            initialIndex = openIdx,
+            pageId = pageId,
+            widgetId = widget.id,
+            repo = repo,
+            onDismiss = { selectedIdx = null },
+        )
     }
 }
 
