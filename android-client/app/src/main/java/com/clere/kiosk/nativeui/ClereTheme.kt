@@ -932,19 +932,14 @@ fun ClereStatusBarSurface(
         } else {
             Color(0x70EEF4FF)
         }
-        val specularRim = Brush.linearGradient(
-            colors = if (palette.isDark) {
-                listOf(Color(0x80FFFFFF), Color(0x20FFFFFF), Color(0x4893C5FD))
-            } else {
-                listOf(Color(0xE6FFFFFF), Color(0x55FFFFFF), Color(0x400F172A))
-            },
-            start = Offset(0f, 0f),
-            end = Offset(900f, 120f),
-        )
+        val pillBorder = if (palette.isDark) Color(0x24FFFFFF) else Color(0x220F172A)
         Box(
             modifier = modifier
                 .clip(shape)
-                .border(BorderStroke(1.25.dp, specularRim), shape)
+                .then(
+                    if (isPill) Modifier.border(BorderStroke(1.dp, pillBorder), shape)
+                    else Modifier
+                )
         ) {
             if (bgBmp != null) {
                 Box(modifier = Modifier.matchParentSize()) {
@@ -1069,7 +1064,7 @@ fun ClereStatusBarSurface(
             .then(platinumMod)
             .then(win98BevelMod)
             .then(
-                if (borderColor != Color.Transparent && (isPill || barCornerRadius > 0.dp)) {
+                if (borderColor != Color.Transparent && isPill) {
                     Modifier.border(
                         BorderStroke(if (isAntique && mode == "solid") 1.5.dp else 1.dp, borderColor),
                         shape,
