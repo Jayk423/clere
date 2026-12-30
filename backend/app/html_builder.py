@@ -9002,7 +9002,7 @@ async def build_dashboard_html(
   </main>
   {_AUTO_FIT_SCRIPT}
   {_TABLET_LIVE_SCRIPT if is_tablet else ""}
-  {'<script src="/dashboards/kiosk-games.js?v=16" defer></script>' if (is_tablet and any(w.type == "kiosk_games" and str(w.settings.get("mode", "hub")).lower() == "single" for w in page.widgets)) else ""}
+  {'<script src="../kiosk-games.js?v=16" defer></script>' if (is_tablet and any(w.type == "kiosk_games" and str(w.settings.get("mode", "hub")).lower() == "single" for w in page.widgets)) else ""}
 </body>
 </html>
 """
@@ -9304,6 +9304,19 @@ _TABLET_LIVE_SCRIPT = """<script>
   tickClocks();
   setInterval(tickClocks, 1000);
 
+  var _KIOSK_API = (function() {
+    var p = window.location.pathname || '';
+    var idx = p.indexOf('/api/kiosk/');
+    return idx >= 0 ? (p.slice(0, idx) + '/api/kiosk') : '/dashboards/api/kiosk';
+  })();
+  function _postToKioskHost(payload) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(payload, '*');
+    } else if (window.__clereNativeBridgeLoaded) {
+      window.postMessage(payload, '*');
+    }
+  }
+
   // 2. Real-time 1:1 finger-tracking carousel drag + interactive widget taps (live kiosk only)
   if (window.self === window.top || window.location.search.indexOf('live=1') !== -1) {
     var _dragActive = false, _dragLocked = false, _dragIsHoriz = false;
@@ -9408,8 +9421,8 @@ _TABLET_LIVE_SCRIPT = """<script>
       if (!entityId) return;
       var isHue = provider === 'hue';
       var url = isHue
-        ? ('/dashboards/api/kiosk/hue/states?ids=' + encodeURIComponent(entityId))
-        : ('/dashboards/api/kiosk/ha/states?ids=' + encodeURIComponent(entityId));
+        ? (_KIOSK_API + '/hue/states?ids=' + encodeURIComponent(entityId))
+        : (_KIOSK_API + '/ha/states?ids=' + encodeURIComponent(entityId));
       setTimeout(function() {
         if (document.hidden || _haSeq[entityId] !== seq) return;
         fetch(url, { cache: 'no-store' })
@@ -9624,7 +9637,7 @@ _TABLET_LIVE_SCRIPT = """<script>
             if (act === 'set_brightness') body.brightness_pct = v;
             else if (act === 'set_percentage') body.percentage = v;
             else if (act === 'set_position') body.position = v;
-            fetch(isHue ? '/dashboards/api/kiosk/hue/control' : '/dashboards/api/kiosk/ha/control', {
+            fetch(isHue ? (_KIOSK_API + '/hue/control') : (_KIOSK_API + '/ha/control'), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(body)
@@ -9706,7 +9719,7 @@ _TABLET_LIVE_SCRIPT = """<script>
       setInterval(function() {
         if (document.hidden) return;
         if (idsHa.length) {
-          fetch('/dashboards/api/kiosk/ha/states?ids=' + encodeURIComponent(idsHa.join(',')), { cache: 'no-store' })
+          fetch(_KIOSK_API + '/ha/states?ids=' + encodeURIComponent(idsHa.join(',')), { cache: 'no-store' })
             .then(function(r) { return r.ok ? r.json() : null; })
             .then(function(d) {
               if (!d || !d.entities) return;
@@ -9717,7 +9730,7 @@ _TABLET_LIVE_SCRIPT = """<script>
             .catch(function() {});
         }
         if (idsHue.length) {
-          fetch('/dashboards/api/kiosk/hue/states?ids=' + encodeURIComponent(idsHue.join(',')), { cache: 'no-store' })
+          fetch(_KIOSK_API + '/hue/states?ids=' + encodeURIComponent(idsHue.join(',')), { cache: 'no-store' })
             .then(function(r) { return r.ok ? r.json() : null; })
             .then(function(d) {
               if (!d || !d.items) return;
@@ -9759,9 +9772,7 @@ _TABLET_LIVE_SCRIPT = """<script>
         var gId = kgBtn.getAttribute('data-kg-game') || 'wordle';
         var kgAi = kgBtn.getAttribute('data-kg-ai') !== '0';
         var kgDiff = kgBtn.getAttribute('data-kg-diff') || 'standard';
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: 'kiosk-games-open', game: gId, aiEnabled: kgAi, difficulty: kgDiff }, '*');
-        }
+        _postToKioskHost({ type: 'kiosk-games-open', game: gId, aiEnabled: kgAi, difficulty: kgDiff });
         return;
       }
       // 2a. Inline Hue room/zone scene pill clicks
@@ -9785,7 +9796,7 @@ _TABLET_LIVE_SCRIPT = """<script>
           var spSw = spTile.querySelector('[data-ha-switch="1"]');
           if (spSw) spSw.classList.add('on');
         }
-        fetch('/dashboards/api/kiosk/hue/control', {
+        fetch(_KIOSK_API + '/hue/control', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ item_id: spItemId, action: 'activate_scene', scene_id: spSceneId })
@@ -9838,7 +9849,7 @@ _TABLET_LIVE_SCRIPT = """<script>
           var swTog = tileEl.querySelector('[data-ha-switch="1"]');
           if (swTog) swTog.classList.add('on');
         }
-        fetch(swIsHue ? '/dashboards/api/kiosk/hue/control' : '/dashboards/api/kiosk/ha/control', {
+        fetch(swIsHue ? (_KIOSK_API + '/hue/control') : (_KIOSK_API + '/ha/control'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(swBody)
@@ -9873,13 +9884,13 @@ _TABLET_LIVE_SCRIPT = """<script>
         // On Tablet Kiosk, Hue rooms/zones/lights/plugs/master use split taps:
         // pill switch or action-pill toggles directly; tapping tile body opens the full Hue Detail Modal
         var clickedSwitch = !!ev.target.closest('[data-ha-switch="1"], .ha-switch-wrap, [data-ha-action-pill="1"]');
-        if (togIsHue && togDomain !== 'scene' && !clickedSwitch && window.parent && window.parent !== window) {
-          window.parent.postMessage({
+        if (togIsHue && togDomain !== 'scene' && !clickedSwitch && ((window.parent && window.parent !== window) || window.__clereNativeBridgeLoaded)) {
+          _postToKioskHost({
             type: 'kiosk-hue-detail',
             item_id: entityId,
             label: haTarget.getAttribute('data-hue-label') || '',
             kind: togDomain
-          }, '*');
+          });
           return;
         }
         var togSeq = nextHaSeq(entityId);
@@ -9909,7 +9920,7 @@ _TABLET_LIVE_SCRIPT = """<script>
             if (sPctOff) sPctOff.textContent = '0%';
           }
         }
-        fetch(togIsHue ? '/dashboards/api/kiosk/hue/toggle' : '/dashboards/api/kiosk/ha/toggle', {
+        fetch(togIsHue ? (_KIOSK_API + '/hue/toggle') : (_KIOSK_API + '/ha/toggle'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(togIsHue ? { item_id: entityId } : { entity_id: entityId })
@@ -9952,14 +9963,12 @@ _TABLET_LIVE_SCRIPT = """<script>
           }
         }
       }
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({
-          type: 'kiosk-interact',
-          widgetId: wid,
-          widgetType: wtype,
-          itemIndex: itemIdx
-        }, '*');
-      }
+      _postToKioskHost({
+        type: 'kiosk-interact',
+        widgetId: wid,
+        widgetType: wtype,
+        itemIndex: itemIdx
+      });
     });
   }
 
@@ -10023,7 +10032,7 @@ _TABLET_LIVE_SCRIPT = """<script>
         var vh = qs.get('vh') || String(Math.max(320, Math.round(window.innerHeight || 600)));
         var dpr = qs.get('dpr') || String(Math.min(3, Math.max(1, Number(window.devicePixelRatio) || 1)));
         var dev = qs.get('device') || '';
-        var url = '/dashboards/api/kiosk/widgets/' + encodeURIComponent(pageId)
+        var url = _KIOSK_API + '/widgets/' + encodeURIComponent(pageId)
           + '?vw=' + encodeURIComponent(vw)
           + '&vh=' + encodeURIComponent(vh)
           + '&dpr=' + encodeURIComponent(dpr)

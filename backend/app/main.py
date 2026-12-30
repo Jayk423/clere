@@ -64,6 +64,7 @@ from .fetchers.gemini_ai import (
 from .fetchers.stocks import fetch_stock_detail, fetch_stock_news
 from .fetchers.sun_moon_aqi import fetch_sky_detail
 from .fetchers.weather import fetch_weather, geocode_city, reverse_geocode
+from .native_bundle import build_native_kiosk_bundle, build_single_widget_fallback_html
 from .html_builder import (
     _fetch_widget_data,
     build_dashboard_html,
@@ -503,6 +504,10 @@ async def put_config(config: DashboardConfig):
                 await tablet_hub.sync_policy(dev.id, build_tablet_policy(dev, saved))
             except Exception:
                 pass
+    try:
+        await tablet_hub.broadcast_push_event("bundle.invalidated")
+    except Exception:
+        pass
     if prev.battery_save != saved.battery_save:
         await scheduler.reevaluate_battery_save_from_config(saved)
     meta_fields_changed = (
@@ -1100,6 +1105,7 @@ async def kiosk_render(
     device: Optional[str] = Query(default=None),
     fresh: bool = Query(default=False),
     mock: bool = Query(default=False),
+    native_shell: bool = Query(default=False),
     vw: Optional[int] = Query(default=None, ge=320, le=3840),
     vh: Optional[int] = Query(default=None, ge=320, le=2160),
     dpr: float = Query(default=1.0, ge=1.0, le=3.0),
@@ -1121,10 +1127,79 @@ async def kiosk_render(
         dpr=dpr,
         device_id=device,
     )
+    if native_shell:
+        if page.background.kind == "video":
+            import re as _re
+            doc = _re.sub(r"<video\b[^>]*>.*?</video>", "", doc, flags=_re.DOTALL | _re.IGNORECASE)
+            transparent_css = (
+                "<style>html,body,.page,.page-root,.page-bg-video-wrap{background:transparent!important;"
+                "background-image:none!important;}.page-bg-video-wrap{display:none!important;}</style>\n"
+            )
+            if "</head>" in doc:
+                doc = doc.replace("</head>", f"{transparent_css}</head>", 1)
+            else:
+                doc = transparent_css + doc
+        bridge_script = '<script src="../native-bridge.js?v=5" defer></script>\n'
+        if "</body>" in doc:
+            doc = doc.replace("</body>", f"{bridge_script}</body>", 1)
+        else:
+            doc = doc + bridge_script
     return HTMLResponse(
         content=doc,
         headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
     )
+
+
+@app.get("/api/kiosk/native-bridge.js", include_in_schema=False)
+async def kiosk_native_bridge_js():
+    fdir = _resolve_frontend_dir()
+    if fdir and (fdir / "kiosk-native-bridge.js").is_file():
+        return FileResponse(fdir / "kiosk-native-bridge.js", media_type="application/javascript")
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
+@app.get("/api/kiosk/kiosk-games.js", include_in_schema=False)
+async def kiosk_games_js():
+    fdir = _resolve_frontend_dir()
+    if fdir and (fdir / "kiosk-games.js").is_file():
+        return FileResponse(fdir / "kiosk-games.js", media_type="application/javascript")
+    raise HTTPException(status_code=404, detail="Not Found")
+
+
+@app.get("/api/kiosk/game/{game_id}", include_in_schema=False)
+async def kiosk_standalone_game(game_id: str, vw: int = Query(default=1333, ge=320, le=3840), vh: int = Query(default=740, ge=320, le=2160)):
+    from .schemas import PageConfig, WidgetConfig
+    safe_gid = "".join(ch for ch in (game_id or "wordle").lower() if ch.isalnum() or ch == "_") or "wordle"
+    cfg = store.load()
+    game_page = PageConfig(
+        id=f"game-{safe_gid}",
+        name=safe_gid.replace("_", " ").title(),
+        theme="ambient_dark",
+        widgets=[
+            WidgetConfig(
+                id=f"w-game-{safe_gid}",
+                type="kiosk_games",
+                title="",
+                x=0,
+                y=0,
+                w=12,
+                h=16,
+                backdrop="transparent",
+                transparent_bg=True,
+                show_border=False,
+                settings={"mode": "single", "game": safe_gid, "ai_enabled": True, "hide_header": True},
+            )
+        ],
+    )
+    doc = await build_dashboard_html(
+        cfg,
+        game_page,
+        mode="tablet",
+        viewport_width=vw,
+        viewport_height=vh,
+        dpr=1.0,
+    )
+    return HTMLResponse(content=doc, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/kiosk/widgets/{page_id}")
@@ -1155,6 +1230,66 @@ async def kiosk_widget_updates(
     )
     return JSONResponse(
         content=payload,
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.get("/api/kiosk/v2/bundle")
+async def kiosk_v2_bundle(
+    device: Optional[str] = Query(default=None),
+    fresh: bool = Query(default=False),
+    mock: bool = Query(default=False),
+    vw: Optional[int] = Query(default=None, ge=320, le=3840),
+    vh: Optional[int] = Query(default=None, ge=320, le=2160),
+):
+    raw_cfg = store.load()
+    config = _apply_tablet_device_overrides(raw_cfg, device)
+    eff_vw, eff_vh = _resolve_tablet_viewport(raw_cfg, device, vw, vh)
+    bundle = await build_native_kiosk_bundle(
+        config,
+        device_id=device,
+        offline_mock=mock,
+        bypass_cache=fresh,
+        viewport_width=eff_vw,
+        viewport_height=eff_vh,
+    )
+    return JSONResponse(
+        content=bundle,
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.get("/api/kiosk/v2/widget/{page_id}/{widget_id}.html", response_class=HTMLResponse)
+async def kiosk_v2_widget_fallback(
+    page_id: str,
+    widget_id: str,
+    device: Optional[str] = Query(default=None),
+    fresh: bool = Query(default=False),
+    mock: bool = Query(default=False),
+    vw: int = Query(default=800, ge=160, le=3840),
+    vh: int = Query(default=600, ge=120, le=2160),
+    dpr: float = Query(default=1.0, ge=1.0, le=3.0),
+):
+    raw_cfg = store.load()
+    config = _apply_tablet_device_overrides(raw_cfg, device)
+    page = next((p for p in config.tablet_pages if p.id == page_id), None)
+    if page is None:
+        raise HTTPException(status_code=404, detail=f"Tablet page '{page_id}' not found.")
+    doc = await build_single_widget_fallback_html(
+        config,
+        page,
+        widget_id,
+        device_id=device,
+        offline_mock=mock,
+        bypass_cache=fresh,
+        viewport_width=vw,
+        viewport_height=vh,
+        dpr=dpr,
+    )
+    if doc is None:
+        raise HTTPException(status_code=404, detail=f"Widget '{widget_id}' not found on page '{page_id}'.")
+    return HTMLResponse(
+        content=doc,
         headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
     )
 

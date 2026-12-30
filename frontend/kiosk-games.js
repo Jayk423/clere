@@ -1,7 +1,11 @@
 (() => {
   "use strict";
 
-  const API_GAMES = "/dashboards/api/kiosk/games";
+  const API_GAMES = (() => {
+    const p = window.location.pathname || "";
+    const idx = p.indexOf("/api/kiosk/");
+    return idx >= 0 ? p.slice(0, idx) + "/api/kiosk/games" : "/dashboards/api/kiosk/games";
+  })();
   const STATS_KEY = "kiosk_games_stats_v1";
   const STATE_KEY = "kiosk_games_daily_v1";
 

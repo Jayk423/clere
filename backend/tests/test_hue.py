@@ -436,8 +436,8 @@ def test_html_builder_renders_philips_hue_eink_and_tablet():
     tablet_html = asyncio.run(build_dashboard_html(cfg, cfg.tablet_pages[0], mode="tablet", offline_mock=True))
     assert 'data-hue-label="Living Room"' in tablet_html
     assert 'hue-tiles-adaptive' in tablet_html
-    assert "/dashboards/api/kiosk/hue/control" in tablet_html
-    assert "/dashboards/api/kiosk/hue/states" in tablet_html
+    assert "_KIOSK_API + '/hue/control'" in tablet_html
+    assert "_KIOSK_API + '/hue/states" in tablet_html
 
 
 def test_hue_tablet_adaptive_grid_hero_and_list_layouts():

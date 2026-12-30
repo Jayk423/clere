@@ -49,6 +49,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_brightness", false)
         set(value) = sp.edit().putBoolean("auto_brightness", value).apply()
 
+    var autoScreenOffEnabled: Boolean
+        get() = sp.getBoolean("auto_screen_off_enabled", false)
+        set(value) = sp.edit().putBoolean("auto_screen_off_enabled", value).apply()
+
+    var autoScreenOffSeconds: Int
+        get() = sp.getInt("auto_screen_off_seconds", 300)
+        set(value) = sp.edit().putInt("auto_screen_off_seconds", value.coerceIn(15, 7200)).apply()
+
     var dayBrightness: Int
         get() = sp.getInt("day_brightness", 180)
         set(value) = sp.edit().putInt("day_brightness", value.coerceIn(1, 255)).apply()
@@ -133,6 +141,12 @@ class Prefs(context: Context) {
         }
         if (policy.has("auto_brightness")) {
             autoBrightness = policy.optBoolean("auto_brightness", false)
+        }
+        if (policy.has("auto_screen_off_enabled")) {
+            autoScreenOffEnabled = policy.optBoolean("auto_screen_off_enabled", false)
+        }
+        if (policy.has("auto_screen_off_seconds")) {
+            autoScreenOffSeconds = policy.optInt("auto_screen_off_seconds", 300)
         }
         if (policy.has("day_brightness")) {
             dayBrightness = policy.optInt("day_brightness", 180)

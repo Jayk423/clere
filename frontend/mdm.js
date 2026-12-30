@@ -869,6 +869,8 @@
       $("#def-qbr").value = String(t.quiet_brightness ?? 15);
       $("#def-dbr").value = String(t.day_brightness ?? 180);
       setBi("def-autobr", Boolean(t.auto_brightness));
+      setBi("def-auto-screen-off", Boolean(t.auto_screen_off_enabled));
+      $("#def-auto-screen-off-sec").value = String(t.auto_screen_off_seconds ?? 300);
       $("#def-tab-orient").value = t.tablet_orientation || "landscape_cw";
       $("#def-tab-theme").value = t.tablet_theme || "ambient_dark";
       $("#def-tab-idle").value = String(t.tablet_idle_return_seconds ?? 180);
@@ -974,6 +976,8 @@
         quiet_brightness: Number($("#def-qbr").value || 15),
         day_brightness: Number($("#def-dbr").value || 180),
         auto_brightness: getBi("def-autobr"),
+        auto_screen_off_enabled: getBi("def-auto-screen-off"),
+        auto_screen_off_seconds: Math.max(15, Math.min(7200, Number($("#def-auto-screen-off-sec").value || 300))),
         tablet_orientation: $("#def-tab-orient").value || "landscape_cw",
         tablet_theme: $("#def-tab-theme").value || "ambient_dark",
         tablet_idle_return_seconds: Number($("#def-tab-idle").value || 0),
@@ -1062,7 +1066,7 @@
 
   const POLICY_CATEGORY_FIELDS = {
     location: ["location_name", "latitude", "longitude", "units", "timezone"],
-    quiet_hours: ["schedule_interval_minutes", "schedule_mode", "quiet_hours_enabled", "quiet_interval_minutes", "quiet_fl_intensity", "quiet_fl_override", "quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour", "quiet_brightness", "day_brightness", "auto_brightness"],
+    quiet_hours: ["schedule_interval_minutes", "schedule_mode", "quiet_hours_enabled", "quiet_interval_minutes", "quiet_fl_intensity", "quiet_fl_override", "quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour", "quiet_brightness", "day_brightness", "auto_brightness", "auto_screen_off_enabled", "auto_screen_off_seconds"],
     tablet_display: ["tablet_orientation", "tablet_theme", "tablet_idle_return_seconds", "tablet_padding_px", "tablet_gap_px", "tablet_is_eink_webview"],
     motion_wake: ["motion_wake_enabled", "motion_sensitivity", "motion_wake_in_quiet_hours", "motion_timeout_seconds"],
     guardrails: ["kiosk_pin", "lock_task_enabled", "disallow_volume_keys", "disallow_usb_file_transfer", "disallow_factory_reset", "disallow_mount_physical_media", "orientation_lock"],
@@ -1598,6 +1602,8 @@
     setInputOrBlank("pe-qbr", pol?.quiet_brightness);
     setInputOrBlank("pe-dbr", pol?.day_brightness);
     setTri("pe-autobr", pol?.auto_brightness ?? null);
+    setTri("pe-auto-screen-off", pol?.auto_screen_off_enabled ?? null);
+    setInputOrBlank("pe-auto-screen-off-sec", pol?.auto_screen_off_seconds);
 
     // Tablet Display & Layout
     setInputOrBlank("pe-tab-orient", pol?.tablet_orientation);
@@ -2666,6 +2672,8 @@
         quiet_brightness: target === "tablet" ? readIntOrNull("pe-qbr") : null,
         day_brightness: target === "tablet" ? readIntOrNull("pe-dbr") : null,
         auto_brightness: target === "tablet" ? getTri("pe-autobr") : null,
+        auto_screen_off_enabled: target === "tablet" ? getTri("pe-auto-screen-off") : null,
+        auto_screen_off_seconds: target === "tablet" ? readIntOrNull("pe-auto-screen-off-sec") : null,
         tablet_orientation: target === "tablet" ? readStrOrNull("pe-tab-orient") : null,
         tablet_theme: target === "tablet" ? readStrOrNull("pe-tab-theme") : null,
         tablet_idle_return_seconds: target === "tablet" ? readIntOrNull("pe-tab-idle") : null,
@@ -4004,6 +4012,8 @@
             ["Quiet Brightness", "quiet_brightness"],
             ["Day Brightness", "day_brightness"],
             ["Auto Brightness", "auto_brightness"],
+            ["Auto Screen Off", "auto_screen_off_enabled"],
+            ["Idle Screen-Off Timeout", "auto_screen_off_seconds", "sec"],
           ],
         },
         {

@@ -387,6 +387,8 @@ class AndroidKioskConfig(BaseModel):
     quiet_brightness: int = Field(ge=0, le=255, default=15)
     day_brightness: int = Field(ge=1, le=255, default=180)
     auto_brightness: bool = False
+    auto_screen_off_enabled: bool = False
+    auto_screen_off_seconds: int = Field(ge=15, le=7200, default=300)
     motion_wake_enabled: bool = False
     motion_sensitivity: MotionSensitivity = "medium"
     motion_wake_in_quiet_hours: bool = False
@@ -479,6 +481,8 @@ POLICY_SECTION_FIELDS: Dict[str, List[str]] = {
         "quiet_brightness",
         "day_brightness",
         "auto_brightness",
+        "auto_screen_off_enabled",
+        "auto_screen_off_seconds",
     ],
     "tablet_display": [
         "tablet_orientation",
@@ -595,6 +599,8 @@ class MdmPolicy(BaseModel):
     quiet_brightness: Optional[int] = Field(default=None, ge=0, le=255)
     day_brightness: Optional[int] = Field(default=None, ge=1, le=255)
     auto_brightness: Optional[bool] = None
+    auto_screen_off_enabled: Optional[bool] = None
+    auto_screen_off_seconds: Optional[int] = Field(default=None, ge=15, le=7200)
     # Tablet Display & Layout (Hardware W/H & HiDPI Scale stay per-device)
     tablet_orientation: Optional[Literal["landscape_cw", "portrait"]] = None
     tablet_theme: Optional[str] = None

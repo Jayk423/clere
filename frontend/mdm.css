@@ -160,25 +160,39 @@
 .mdm-slider-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; }
 .mdm-slider-row { display: flex; align-items: center; gap: 8px; }
 .mdm-slider-row input[type="range"] { flex: 1; }
-.mdm-inline { display: inline-flex; align-items: center; gap: 6px; }
-.mdm-check-inline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
-.mdm-check-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; cursor: pointer; }
+.mdm-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+#view-devices label.mdm-check-inline,
+.mdm-check-inline { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+#view-devices label.mdm-check-row,
+.mdm-check-row { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; cursor: pointer; }
 .mdm-btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .mdm-checklist { display: flex; flex-direction: column; gap: 6px; }
 .mdm-checklist-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .mdm-multi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-  gap: 8px;
-  max-height: 270px;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 6px;
+  max-height: 360px;
   overflow: auto;
   padding: 2px;
 }
+#view-devices label.mdm-chip-check,
 .mdm-chip-check {
-  display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--surface-alt); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
   min-width: 0;
+  text-align: left;
 }
 .mdm-chip-check.is-locked {
   opacity: 0.62;
@@ -187,16 +201,29 @@
 }
 .mdm-chip-check.is-locked input[type="checkbox"] { cursor: not-allowed; }
 .mdm-chip-check img { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; }
-.mdm-chip-check .mdm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.mdm-chip-check .mdm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; line-height: 1.25; }
 .mdm-chip-check .mdm-chip-sub { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mdm-effective-list { display: flex; flex-direction: column; gap: 6px; }
-.mdm-eff-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 12.5px; }
+#view-devices label.mdm-eff-row,
+.mdm-eff-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
 
 /* Policy Section Toggle Cards */
 .mdm-section-cards { display: flex; flex-direction: column; gap: 10px; }
 .mdm-sec-card { margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .mdm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: var(--surface-alt); }
-.mdm-sec-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; }
+#view-devices label.mdm-sec-toggle,
+.mdm-sec-toggle { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; }
 .mdm-sec-body { padding: 14px 16px; border-top: 1px solid var(--border); }
 
 .mdm-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }

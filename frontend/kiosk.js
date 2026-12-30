@@ -1,11 +1,25 @@
 (() => {
   "use strict";
 
-  const API_BASE = "/dashboards/api/kiosk";
-  const DEVICE_ID = new URLSearchParams(window.location.search).get("device") || window.__CLERE_DEVICE_ID__ || "";
+  const KIOSK_ROOT = new URL(window.location.pathname.endsWith("/") ? ".." : ".", window.location.href).href.replace(/\/+$/, "");
+  const API_BASE = `${KIOSK_ROOT}/api/kiosk`;
+  const URL_QS = new URLSearchParams(window.location.search);
+  const DEVICE_ID = URL_QS.get("device") || window.__CLERE_DEVICE_ID__ || "";
+  const SINGLE_PAGE_ID = URL_QS.get("single_page") || "";
+  const NATIVE_SHELL = URL_QS.get("native_shell") === "1";
   const trackEl = document.getElementById("kiosk-track");
   const dotsEl = document.getElementById("kiosk-dots");
   const offlineEl = document.getElementById("kiosk-offline");
+
+  if (NATIVE_SHELL) {
+    document.documentElement.style.background = "transparent";
+    document.body.style.background = "transparent";
+    const stageEl = document.getElementById("kiosk-stage");
+    if (stageEl) stageEl.style.background = "transparent";
+    if (trackEl) trackEl.style.background = "transparent";
+    if (dotsEl) dotsEl.style.display = "none";
+    if (offlineEl) offlineEl.style.display = "none";
+  }
 
   let pages = [];
   let displayCfg = { width: 2000, height: 1200, refresh_seconds: 60 };
@@ -86,8 +100,14 @@
       const prevD = circularDelta(idx, prevIdx, n, dragOffsetPx);
       const shouldAnim = animate && Math.abs(d) <= 1 && Math.abs(prevD) <= 1;
       entry.slide.classList.toggle("anim", shouldAnim);
-      const xPx = d * vw + dragOffsetPx;
-      entry.slide.style.transform = `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
+      if (NATIVE_SHELL && n === 1) {
+        entry.slide.style.transform = "none";
+        entry.slide.style.willChange = "auto";
+        entry.slide.style.backfaceVisibility = "visible";
+      } else {
+        const xPx = d * vw + dragOffsetPx;
+        entry.slide.style.transform = `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
+      }
       const visible = Math.abs(d) <= 1 || Math.abs(prevD) <= 1;
       entry.slide.style.visibility = visible ? "visible" : "hidden";
       entry.slide.style.zIndex = idx === activeIndex ? "2" : visible ? "1" : "0";
@@ -158,7 +178,17 @@
       doc.querySelectorAll("a[data-kl-url]").forEach((a) => {
         const klType = (a.getAttribute("data-kl-type") || "url").toLowerCase();
         if (klType === "url") {
-          a.setAttribute("target", "_top");
+          if (NATIVE_SHELL && window.clereAndroid && typeof window.clereAndroid.openUrl === "function") {
+            a.addEventListener("click", (ev) => {
+              const targetUrl = a.getAttribute("data-kl-url") || a.getAttribute("href") || "";
+              if (!targetUrl || targetUrl === "#") return;
+              ev.preventDefault();
+              const lbl = (a.querySelector(".kl-label")?.textContent || a.textContent || "").trim();
+              window.clereAndroid.openUrl(lbl, targetUrl);
+            });
+          } else {
+            a.setAttribute("target", "_top");
+          }
           return;
         }
         a.addEventListener("click", (ev) => {
@@ -251,7 +281,8 @@
     lastVw = vw;
     lastVh = vh;
     const devQs = DEVICE_ID ? `&device=${encodeURIComponent(DEVICE_ID)}` : "";
-    const url = `${API_BASE}/render/${encodeURIComponent(pageId)}?live=1&vw=${vw}&vh=${vh}&dpr=${dpr.toFixed(2)}${devQs}${fresh ? "&fresh=1" : ""}&t=${Date.now()}`;
+    const nsQs = NATIVE_SHELL ? "&native_shell=1" : "";
+    const url = `${API_BASE}/render/${encodeURIComponent(pageId)}?live=1&vw=${vw}&vh=${vh}&dpr=${dpr.toFixed(2)}${devQs}${nsQs}${fresh ? "&fresh=1" : ""}&t=${Date.now()}`;
     entry.frame.onload = () => {
       setOffline(false);
       wireFrameLinks(entry.frame);
@@ -316,7 +347,8 @@
         displayCfg = { ...displayCfg, ...data.display };
         document.body.classList.toggle("eink-webview", Boolean(displayCfg.eink_webview));
       }
-      pages = Array.isArray(data.pages) ? data.pages : [];
+      const allPages = Array.isArray(data.pages) ? data.pages : [];
+      pages = SINGLE_PAGE_ID ? allPages.filter((p) => p.id === SINGLE_PAGE_ID) : allPages;
       if (!pages.length) return;
 
       const prevIdx = activeIndex;
@@ -352,6 +384,8 @@
 
   let dragRafId = 0;
   let pendingDragDx = 0;
+
+  window.clereNativeRefresh = () => syncPages(true);
 
   function handleDragMove(rawDx, unit) {
     if (pages.length <= 1) return;

@@ -258,6 +258,8 @@ def resolve_effective_android_kiosk(
         ("quiet_brightness", "quiet_brightness"),
         ("day_brightness", "day_brightness"),
         ("auto_brightness", "auto_brightness"),
+        ("auto_screen_off_enabled", "auto_screen_off_enabled"),
+        ("auto_screen_off_seconds", "auto_screen_off_seconds"),
         ("motion_wake_enabled", "motion_wake_enabled"),
         ("motion_sensitivity", "motion_sensitivity"),
         ("motion_wake_in_quiet_hours", "motion_wake_in_quiet_hours"),
@@ -300,7 +302,7 @@ def resolve_effective_android_kiosk(
         sources["allowed_apps"] = pkg_policies[0] if len(pkg_policies) == 1 else f"{pkg_policies[0]} (+{len(pkg_policies) - 1})"
 
     section_map = {
-        "quiet_hours": ["quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour", "quiet_brightness", "day_brightness", "auto_brightness"],
+        "quiet_hours": ["quiet_mode", "quiet_use_custom_hours", "quiet_start_hour", "quiet_end_hour", "quiet_brightness", "day_brightness", "auto_brightness", "auto_screen_off_enabled", "auto_screen_off_seconds"],
         "motion_wake": ["motion_wake_enabled", "motion_sensitivity", "motion_wake_in_quiet_hours", "motion_timeout_seconds"],
         "guardrails": ["kiosk_pin", "lock_task_enabled", "disallow_volume_keys", "disallow_usb_file_transfer", "disallow_factory_reset", "disallow_mount_physical_media", "orientation_lock"],
         "scheduled_reboot": ["reboot_schedule", "reboot_hour", "reboot_weekday"],
@@ -831,6 +833,8 @@ def build_tablet_policy(device: DeviceProfile, config: DashboardConfig) -> Dict[
         "quiet_brightness": int(ak.quiet_brightness),
         "day_brightness": int(ak.day_brightness),
         "auto_brightness": bool(ak.auto_brightness),
+        "auto_screen_off_enabled": bool(ak.auto_screen_off_enabled),
+        "auto_screen_off_seconds": int(ak.auto_screen_off_seconds),
         "motion_wake_enabled": bool(ak.motion_wake_enabled),
         "motion_sensitivity": ak.motion_sensitivity,
         "motion_wake_in_quiet_hours": bool(ak.motion_wake_in_quiet_hours),
@@ -1281,6 +1285,34 @@ class AndroidAgentHub:
 
     async def sync_policy(self, device_id: str, policy: Dict[str, Any]) -> Dict[str, Any]:
         return await self.run_action(device_id, "policy.sync", policy, timeout=8.0)
+
+    async def broadcast_push_event(
+        self,
+        event_type: str,
+        payload: Optional[Dict[str, Any]] = None,
+        *,
+        device_id: Optional[str] = None,
+    ) -> int:
+        """Fire-and-forget push notification over connected native tablet WebSockets."""
+        frame = {
+            "type": "push",
+            "event": event_type,
+            "payload": payload or {},
+            "ts": datetime.now(timezone.utc).isoformat(),
+        }
+        targets = (
+            [self._sessions[device_id]]
+            if device_id and device_id in self._sessions
+            else list(self._sessions.values())
+        )
+        sent = 0
+        for sess in targets:
+            try:
+                await sess.websocket.send_json(frame)
+                sent += 1
+            except Exception:
+                continue
+        return sent
 
 
 # --- Short-Lived Auto-Enrollment Token Store ---
